@@ -7,7 +7,7 @@
 ## 里程碑 M1 — 内核与首胜（W1）
 
 ### T-01 — 完成工具链与 CLI 骨架
-- 状态：本地完成，待 CI 验证（2026-12-19）。本地 `npm run build` 与测试通过；`npm test`（`node --test`）在本机沙箱受子进程限制；smoke 使用进程内 `main()` 调用，另以 `node dist/cli.js --version` 人工验证。
+- 状态：完成（2026-12-19）。本地 `npm run build` 与测试通过；`npm test`（`node --test`）在本机沙箱受子进程限制，CI（Node 20/22/24，run 50504126818）验证通过；smoke 使用进程内 `main()` 调用，另以 `node dist/cli.js --version` 人工验证。
 - 标签：`area:core, area:cli, priority:P0, size:S`
 - 依赖：无
 - 目标：仓库可构建、可测试、可运行 `tailor --help/--version`。

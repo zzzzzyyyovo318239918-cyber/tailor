@@ -18,7 +18,12 @@
 - `node test/core.test.mjs`：9/9 通过。
 - `node test/smoke.test.mjs`：2/2 通过。
 - `node dist/cli.js --version`：输出 `0.0.0`；`node dist/cli.js --help` 输出命令列表。
-- 说明：`npm test` 使用 `node --test test/*.test.mjs`；本机沙箱不允许 `node --test` 启动子进程（`spawn EPERM`），因此本地按文件直接运行测试文件。CI 尚未运行。
+- 说明：`npm test` 使用 `node --test test/*.test.mjs`；本机沙箱不允许 `node --test` 启动子进程（`spawn EPERM`），因此本地按文件直接运行测试文件。
+
+### 2026-12-19 — CI（GitHub Actions）
+
+- 推送 `b34d730` 后，工作流 `CI`（run 50504126818）成功：`test (20)`、`test (22)`、`test (24)` 三个 job 均 success。
+- 结论：Node 20/22/24 下 `npm install`、`npm run build`、`npm test` 通过；本机沙箱中的 `spawn EPERM` 属本地限制。
 
 ### 2026-12-19 — W1 首胜（DSH 全局规则）
 
@@ -41,7 +46,7 @@
 
 ## 未实测 / 已知限制
 
-- `npm test` 在本机沙箱因 `spawn EPERM` 失败（测试断言本身通过）；CI（Node 20/22/24）尚未推送验证。
+- `npm test` 在本机沙箱因 `spawn EPERM` 失败（测试断言本身通过）；CI 已用 Node 20/22/24 验证 `npm test` 通过（run 50504126818）。
 - 真实 Codex 会话：当前环境 `codex` 不在 PATH；待订阅 Plus 并安装后补测。`tailor sync --target codex` 目前仅完成文件级单测。
 - 真实 Claude Code 会话：当前环境 `claude` 不在 PATH；`tailor sync --target claude-code` 仅完成文件级单测。
 - DSH 当前会话是否“实时热加载”未精确测量；本次观察到同步后当前会话被重新注入该文件，跨会话按 DSH 文档为新会话生效。
