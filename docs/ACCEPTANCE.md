@@ -1,7 +1,7 @@
 # Tailor — 验收记录
 
 > 每次人工验收 / DSH 实测后追加一条；写清日期、环境、命令、结果、未验证项。
-> 当前阶段：W1（T-01–T-05）与 T-06 已实现，DSH 首胜已实测；T-06 的两条人工脚本待执行。
+> 当前阶段：W1（T-01–T-05）与 T-06 已实现，DSH 首胜已实测；T-06 的「复盘」人工脚本已实测通过，「记下来」人工脚本待执行。
 
 ## 环境基线（2026-12-19 实测）
 
@@ -44,14 +44,30 @@
 - DSH 加载验证：同步后，当前 DSH 会话重新注入 `~/.dsh/AGENTS.md`，受管区块中出现 `### workflow` 下的 `- (r-0001) 回答先给结论，再给步骤`；新规则路径可用。
 - 结论：`add → sync → DSH 读取` 链路通过；受管区块外的内容保持不变，备份文件可回退。
 
+### 2026-12-19 — 新会话生效验证（W1）
+
+- 用户新开 DSH 会话（`session-76ae70cd…`，标题“明确项目下一步计划”，cwd 为 `D:\DSH PROGRAM`）并提问“这个项目下一步做什么？”。
+- 新会话的系统注入包含 `~/.dsh/AGENTS.md` 全文（Tailor 受管区块中含 `r-0001` 与 legacy `l-0001`）。
+- 助手回复以“老大，结论：……”开头并先给结论、再给依据与步骤，说明 `r-0001` 在新会话生效。另观察到助手提到本机当时 GitHub 代理 `127.0.0.1` 不通、推送前需恢复网络；该会话只读、未改文件。
+- 结论：`sync → 新会话自动加载 → 规则生效` 通过。
+
 ### 2026-12-20 — T-06 DSH skill 实现与安装（自动检查）
 
 - `npm run build`：通过；`npm test`：15/15 通过（含新增 `test/skill.test.mjs` 4 项：安装/覆盖/默认路径/`candidate → confirm → sync` 协议路径）。
+- 推送 `5ce79a4` 后，CI run `50510910590` 成功：`test (20)`、`test (22)`、`test (24)` 三个 job 均 success。
 - `node dist/cli.js install-skill` → `Installed Tailor skill at %USERPROFILE%\.agents\skills\tailor`；`install-skill --force` 替换已安装副本并写入 `skill.installed` 事件。
 - 技能文件 `skills/tailor/SKILL.md` 已同步当前 CLI 参数（`--source-agent dsh --source-quote`、`--quote --agent dsh`、`--conflicts-with`）、`install-skill` 用法、T-07 未启用时的冲突降级（存候选、不覆盖）以及 Windows PowerShell 下 `tailor.cmd` 提示。
 - `npm link` 后 `tailor.cmd --version` 输出 `0.0.0`、`tailor.cmd --help` 正常；`npm link` 生成的 `tailor.ps1` 在本机 PowerShell 执行策略下被拒绝，因此技能文档提示改用 `tailor.cmd`。同时修复了 CLI 入口判断：通过 junction/symlink 调用时用 realpath 比较 `argv[1]` 与 `import.meta.url`。
 - DSH 技能发现与加载：安装后 DSH 会话的技能目录列出 `tailor`（描述包含“记下来”“复盘”触发词）；在该会话调用技能成功，返回内容取自 `%USERPROFILE%\.agents\skills\tailor\SKILL.md`（base directory 为 `C:\Users\zzy\.agents\skills\tailor`）。
 - 说明：T-06 的两条人工脚本（①“记下来”→确认→新会话生效；②“复盘”→多条候选→逐条确认/拒绝→sync）尚未在真实 DSH 会话中由用户触发；自动测试覆盖了候选→确认→同步与技能安装路径。
+
+### 2026-12-20 — T-06 人工验收：「复盘」
+
+- 用户发送 `复盘` 后，助手执行 `tailor.cmd --version`（`0.0.0`）与 `tailor.cmd list --json`（当时仅有 `r-0001`）。
+- 助手从当前会话提取 3 条候选（均附原话）：`boundary`“涉及系统/环境级改动时，先说明目的、影响范围并取得批准；未经批准不改变环境。”、`workflow`“每次对话根据任务复杂度自动选择最合适的推理等级，并在适合时使用 Agent Teams 协作。”、`communication`“向你提问时，优先用带选项的小窗口（ask_user_question）呈现。”
+- 通过 `ask_user_question` 逐条询问；用户对 3 条均选择「确认写入」；助手才执行 `tailor add … --source-agent dsh --source-quote …`，生成 `r-0002`、`r-0003`、`r-0004`。
+- `tailor sync --target dsh` → `Synced C:\Users\zzy\.dsh\AGENTS.md (4 rule(s), 1 legacy pack(s))`；`tailor sync --target dsh --check` → passed；DSH 会话随后重新注入该文件，受管区块出现 3 条新规则。
+- 未验证项：本轮没有冲突、没有事实/记忆请求，因此冲突裁决降级与事实拒绝未实测；「记下来」人工脚本待执行。
 
 ## 未实测 / 已知限制
 
