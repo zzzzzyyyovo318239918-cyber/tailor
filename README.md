@@ -3,7 +3,9 @@
 > **Make every AI suit you.**
 > Tailor turns the corrections you already make into confirmed, auditable, portable rules that any AI agent can follow.
 
-**Status: pre-alpha / planning.** There is no usable release yet.
+**Status: early alpha — W1 implemented.** The local rule store, candidate/confirm flow,
+legacy import, and managed-block sync work and are tested. The DSH skill, conflict
+resolution, project sync, `doctor`, and `report` are the next milestones.
 Read the initial plan in [docs/PLAN.md](docs/PLAN.md) (Chinese) and the work queue in [docs/ISSUES.md](docs/ISSUES.md).
 中文说明见 [README.zh-CN.md](README.zh-CN.md)。
 
@@ -26,6 +28,29 @@ Memory features make it worse in a different way: they remember automatically, o
 Every rule keeps its source: the original quote, the agent, the project, the time. Conflicts are surfaced and resolved explicitly. Disabling a rule is one command away.
 
 This is not "the AI learns you." It is a local, inspectable rule layer that makes any AI **fit you** — and travels with you when you switch tools.
+
+## Quick start (W1)
+
+```powershell
+npm install
+npm run build
+node dist/cli.js init
+node dist/cli.js import "$env:USERPROFILE\.codex\AGENTS.md"
+node dist/cli.js sync --target dsh --dry-run
+node dist/cli.js sync --target dsh
+```
+
+What works today: `init`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, and `sync` for the `dsh`, `codex`, and `claude-code` global targets (with `--dry-run` and `--check`).
+
+Not yet implemented: project sync (`--project`), conflict resolution (`--supersede` / `--keep-both`), the DSH skill, `doctor`, `report`, and `install-skill`.
+
+### Where the global rules are installed
+
+- Tailor's own data lives in `~/.tailor/` (`rules/`, `candidates/`, `legacy/`, `reports/`, `events.jsonl`, `config.json`). Override it with `TAILOR_HOME` or `--home`.
+- `tailor sync --target dsh` writes `$DSH_HOME/AGENTS.md` (default `~/.dsh/AGENTS.md`).
+- `--target codex` writes `$CODEX_HOME/AGENTS.md` (default `~/.codex/AGENTS.md`); `--target claude-code` writes `~/.claude/CLAUDE.md` (or `$CLAUDE_CONFIG_DIR/CLAUDE.md`).
+- Tailor only edits its `<!-- tailor:begin ... -->` / `<!-- tailor:end -->` managed block. Before the first change to an existing file it copies the file to `<file>.tailor.bak`. It never writes outside the block, never syncs candidates or disabled rules, and skips a legacy pack whose source path is the target file.
+- New DSH sessions read `~/.dsh/AGENTS.md`; the current session may pick it up later depending on DSH's reload timing.
 
 ## What v0.1 will include
 

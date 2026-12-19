@@ -1,12 +1,13 @@
 # Tailor — 首批 issues
 
-> 仓库尚未在 GitHub 创建；先把 issue 存在这里。创建仓库后用 `gh issue create` 或 GitHub 网页逐条录入。
+> 仓库已创建并推送到 GitHub（`https://github.com/zzzzzyyyovo318239918-cyber/tailor`）；issues 先保存在这里，后续用 `gh issue create` 或 GitHub 网页逐条录入。
 > 标签约定：`area:core` / `area:cli` / `area:dsh` / `area:export` / `area:report` / `area:docs`；`priority:P0`（闭环必需）/ `priority:P1`（4 周目标）/ `priority:P2`（可选）；`size:S`（≤ 2h）/ `size:M`（2–5h）。
 > 所有 issue 的验收都要求：不碰真实 home 的自动化测试（临时 `TAILOR_HOME`、临时 target 目录）、`npm run build`、`npm test` 通过、相关文档更新。
 
 ## 里程碑 M1 — 内核与首胜（W1）
 
 ### T-01 — 完成工具链与 CLI 骨架
+- 状态：本地完成，待 CI 验证（2026-12-19）。本地 `npm run build` 与测试通过；`npm test`（`node --test`）在本机沙箱受子进程限制；smoke 使用进程内 `main()` 调用，另以 `node dist/cli.js --version` 人工验证。
 - 标签：`area:core, area:cli, priority:P0, size:S`
 - 依赖：无
 - 目标：仓库可构建、可测试、可运行 `tailor --help/--version`。
@@ -14,6 +15,7 @@
 - 验收：干净克隆后按 README 执行三条命令通过；CI 绿。
 
 ### T-02 — 规则 / 候选 / legacy 存储与 schema
+- 状态：完成（2026-12-19）。
 - 标签：`area:core, priority:P0, size:M`
 - 依赖：T-01
 - 目标：`~/.tailor` 数据模型落地，纯 Node、运行时零依赖。
@@ -21,6 +23,7 @@
 - 验收：临时 home 下可创建/读取/更新三种文件；非法输入给出清晰错误；`events.jsonl` 可逐行解析；单测覆盖边界。
 
 ### T-03 — 基础 CLI：init / add / list / show / disable / enable / import
+- 状态：完成（2026-12-19）。
 - 标签：`area:cli, priority:P0, size:M`
 - 依赖：T-02
 - 目标：手动管理规则与导入 legacy 可用。
@@ -33,6 +36,7 @@
 - 验收：以上命令各有单测；`list --json` 可被脚本解析；`show` 打印原话；重复导入不产生重复包。
 
 ### T-04 — 候选与确认流（不自动入库）
+- 状态：完成（2026-12-19）。
 - 标签：`area:core, area:cli, priority:P0, size:M`
 - 依赖：T-02
 - 目标：候选规则与生效规则物理分离；只有显式确认才变成 active。
@@ -40,6 +44,7 @@
 - 验收：单测覆盖 candidate → confirm / reject；未确认候选不出现在 `list`（默认）与同步输出；`show` 能看到候选；事件记录完整。
 
 ### T-05 — DSH 全局同步（受管区块）+ 首胜验收
+- 状态：完成（2026-12-19，DSH 首胜已记录于 `docs/ACCEPTANCE.md`）。
 - 标签：`area:export, area:dsh, priority:P0, size:M`
 - 依赖：T-03
 - 目标：legacy 规则与 active 全局规则可安全写入 DSH 全局 AGENTS.md。

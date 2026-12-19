@@ -1,30 +1,796 @@
 #!/usr/bin/env node
-/**
- * Tailor CLI — skeleton.
- * The real implementation starts with T-01..T-03 in docs/ISSUES.md.
- */
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { VERSION } from './index.js';
+import {
+  CATEGORIES,
+  SCOPES,
+  TARGET_NAMES,
+  type CandidateMeta,
+  type Category,
+  type LegacyMeta,
+  type RuleMeta,
+  type Scope,
+  type SourceAgent,
+  type TargetName,
+} from './types.js';
+import {
+  appendEvent,
+  allocateId,
+  createCandidateDraft,
+  createRuleDraft,
+  disableRule,
+  enableRule,
+  findDoc,
+  findDuplicateCandidate,
+  findDuplicateRule,
+  importLegacy,
+  initStore,
+  listCandidates,
+  listRules,
+  loadConfig,
+  nowIso,
+  removeCandidate,
+  resolveTailorHome,
+  ruleText,
+  writeCandidate,
+  writeRule,
+  type StoredCandidate,
+  type StoredLegacy,
+  type StoredRule,
+} from './store.js';
+import { formatSyncOutput, syncTarget, type SyncResult } from './sync.js';
 
-function printHelp(): void {
-  console.log(`tailor ${VERSION} — make every AI suit you
-
-Usage:
-  tailor --help
-  tailor --version
-
-This is a planning skeleton. See docs/PLAN.md and docs/ISSUES.md.`);
+export interface CliEnvironment {
+  env: NodeJS.ProcessEnv;
+  cwd: string;
 }
 
-export function main(argv: string[]): void {
-  if (argv.includes('--version') || argv.includes('-v')) {
-    console.log(VERSION);
-  } else {
-    printHelp();
+export interface CliResult {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+}
+
+export interface MainIO extends Partial<CliEnvironment> {
+  stdout?: (line: string) => void;
+  stderr?: (line: string) => void;
+}
+
+const HELP_TEXT = `tailor ${VERSION} — make every AI suit you
+
+Usage:
+  tailor init [--git]
+  tailor import <file> [--scope global|project] [--project <dir>]
+  tailor add "<rule>" [--category <cat>] [--scope global|project] [--project <dir>]
+             [--source-agent manual|dsh] [--source-quote "<text>"]
+  tailor candidate "<rule>" [--category <cat>] [--scope global|project] [--project <dir>]
+             --quote "<text>" [--agent manual|dsh] [--conflicts-with <ids>]
+  tailor candidates [--json]
+  tailor confirm <candidate-id>
+  tailor reject <candidate-id>
+  tailor list [--all] [--json] [--scope global|project] [--category <cat>]
+  tailor show <id> [--json]
+  tailor disable <rule-id>
+  tailor enable <rule-id>
+  tailor sync [--target dsh|codex|claude-code] [--dry-run] [--check]
+
+Global options:
+  --home <dir>   Tailor data directory (default: ~/.tailor or $TAILOR_HOME)
+  --help, -h     Show this help
+  --version, -v  Show the version
+
+Data (default ~/.tailor):
+  config.json, rules/, candidates/, legacy/, reports/, events.jsonl
+
+Targets for sync:
+  dsh         $DSH_HOME/AGENTS.md (default ~/.dsh/AGENTS.md)
+  codex       $CODEX_HOME/AGENTS.md (default ~/.codex/AGENTS.md)
+  claude-code ~/.claude/CLAUDE.md (or $CLAUDE_CONFIG_DIR/CLAUDE.md)
+
+Sync writes only the <!-- tailor:begin ... --> managed block and never edits content
+outside it. Candidates are never synced; only confirmed rules and imported legacy packs
+are written. Project sync, conflict resolution, report and install-skill are planned for
+later milestones (see docs/ISSUES.md).
+`;
+
+interface Spec {
+  values: string[];
+  booleans: string[];
+}
+
+interface ParsedArgs {
+  positionals: string[];
+  values: Record<string, string>;
+  booleans: Record<string, boolean>;
+}
+
+class CliUsageError extends Error {}
+
+function parseArgs(argv: string[], spec: Spec): ParsedArgs {
+  const positionals: string[] = [];
+  const values: Record<string, string> = {};
+  const booleans: Record<string, boolean> = {};
+  const valueSet = new Set(spec.values);
+  const booleanSet = new Set(spec.booleans);
+  let afterDoubleDash = false;
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (afterDoubleDash) {
+      positionals.push(token);
+      continue;
+    }
+    if (token === '--') {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (token.startsWith('--')) {
+      const equals = token.indexOf('=');
+      const name = equals >= 0 ? token.slice(2, equals) : token.slice(2);
+      const inline = equals >= 0 ? token.slice(equals + 1) : null;
+      if (booleanSet.has(name)) {
+        if (inline !== null) throw new CliUsageError(`Option "--${name}" does not take a value.`);
+        booleans[name] = true;
+        continue;
+      }
+      if (valueSet.has(name)) {
+        let value: string;
+        if (inline !== null) {
+          value = inline;
+        } else {
+          if (index + 1 >= argv.length) {
+            throw new CliUsageError(`Option "--${name}" requires a value.`);
+          }
+          index += 1;
+          value = argv[index];
+        }
+        values[name] = value;
+        continue;
+      }
+      throw new CliUsageError(`Unknown option "--${name}".`);
+    }
+    positionals.push(token);
   }
+  return { positionals, values, booleans };
+}
+
+function parseCategory(value: string | undefined, fallback: Category): Category {
+  const category = (value ?? fallback) as Category;
+  if (!CATEGORIES.includes(category)) {
+    throw new CliUsageError(`Invalid category "${value}". Expected one of: ${CATEGORIES.join(', ')}`);
+  }
+  return category;
+}
+
+function parseScope(value: string | undefined): { scope: Scope; projectArg: string | null } {
+  const scope = (value ?? 'global') as Scope;
+  if (!SCOPES.includes(scope)) {
+    throw new CliUsageError(`Invalid scope "${value}". Expected one of: ${SCOPES.join(', ')}`);
+  }
+  return { scope, projectArg: null };
+}
+
+function requireHome(homeArg: string | undefined, env: NodeJS.ProcessEnv, cwd: string): string {
+  return resolveTailorHome(homeArg, env, cwd);
+}
+
+function jsonLine(value: unknown): string {
+  return `${JSON.stringify(value, null, 2)}\n`;
+}
+
+function ruleView(doc: StoredRule): Record<string, unknown> {
+  return {
+    id: doc.meta.id,
+    scope: doc.meta.scope,
+    project_path: doc.meta.project_path,
+    category: doc.meta.category,
+    state: doc.meta.state,
+    text: ruleText(doc),
+    source: doc.meta.source,
+    created: doc.meta.created,
+    updated: doc.meta.updated,
+    confirmed_at: doc.meta.confirmed_at ?? null,
+    superseded_by: doc.meta.superseded_by ?? null,
+  };
+}
+
+function candidateView(doc: StoredCandidate): Record<string, unknown> {
+  return {
+    id: doc.meta.id,
+    scope: doc.meta.scope,
+    project_path: doc.meta.project_path,
+    category: doc.meta.category,
+    state: doc.meta.state,
+    text: ruleText(doc),
+    source: doc.meta.source,
+    conflicts: doc.meta.conflicts,
+    created: doc.meta.created,
+    updated: doc.meta.updated,
+  };
+}
+
+function legacyView(doc: StoredLegacy): Record<string, unknown> {
+  return {
+    id: doc.meta.id,
+    kind: doc.meta.kind,
+    scope: doc.meta.scope,
+    project_path: doc.meta.project_path,
+    source_path: doc.meta.source_path,
+    sha256: doc.meta.sha256,
+    imported_at: doc.meta.imported_at,
+    text: doc.body,
+  };
+}
+
+function formatRuleLine(doc: StoredRule): string {
+  const scope = doc.meta.scope === 'project' ? `project:${doc.meta.project_path}` : 'global';
+  return `${doc.meta.id}  [${scope}]  ${doc.meta.category}  ${doc.meta.state}  ${ruleText(doc)}`;
+}
+
+function formatCandidateLine(doc: StoredCandidate): string {
+  const scope = doc.meta.scope === 'project' ? `project:${doc.meta.project_path}` : 'global';
+  const conflicts = doc.meta.conflicts.length > 0 ? `  conflicts=${doc.meta.conflicts.join(',')}` : '';
+  return `${doc.meta.id}  [${scope}]  ${doc.meta.category}${conflicts}  ${ruleText(doc)}`;
+}
+
+function cmdInit(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  const result = initStore(home, args.booleans.git === true);
+  const lines: string[] = [];
+  lines.push(result.created ? `Initialized Tailor home at ${home}.` : `Tailor home already initialized at ${home}.`);
+  lines.push(`Config: ${path.join(home, 'config.json')}`);
+  lines.push(`Rules: ${path.join(home, 'rules')}`);
+  lines.push(`Candidates: ${path.join(home, 'candidates')}`);
+  lines.push(`Legacy packs: ${path.join(home, 'legacy')}`);
+  lines.push('Next: tailor import <file> or tailor add "<rule>"; then tailor sync --target dsh.');
+  return { exitCode: 0, stdout: `${lines.join('\n')}\n`, stderr: '' };
+}
+
+function cmdAdd(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  if (args.booleans.supersede === true || args.booleans['keep-both'] === true || args.values.supersede) {
+    throw new CliUsageError('--supersede/--keep-both are planned for T-07 and are not available yet.');
+  }
+  const text = args.positionals.join(' ').trim();
+  if (text === '') {
+    throw new CliUsageError('Missing rule text. Usage: tailor add "<rule>" [options]');
+  }
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  loadConfig(home);
+  const category = parseCategory(args.values.category, 'workflow');
+  const scopeParse = parseScope(args.values.scope);
+  const scope = scopeParse.scope;
+  const projectArg = args.values.project ?? null;
+  if (scope === 'global' && projectArg) {
+    throw new CliUsageError('--project is only valid with --scope project.');
+  }
+  if (scope === 'project' && !projectArg) {
+    throw new CliUsageError('--scope project requires --project <dir>.');
+  }
+  const projectPath = scope === 'project' ? path.resolve(ctx.cwd, projectArg as string) : null;
+  const agentValue = args.values['source-agent'] ?? 'manual';
+  if (agentValue !== 'manual' && agentValue !== 'dsh') {
+    throw new CliUsageError(`Invalid source agent "${agentValue}". Expected "manual" or "dsh".`);
+  }
+  const sourceAgent = agentValue as SourceAgent;
+  const quote = args.values['source-quote'] ?? null;
+  if (sourceAgent === 'dsh' && (!quote || quote.trim() === '')) {
+    throw new CliUsageError('--source-agent dsh requires --source-quote "<text>".');
+  }
+  const duplicate = findDuplicateRule(home, scope, projectPath, text);
+  if (duplicate) {
+    throw new CliUsageError(`Rule already exists: ${duplicate.meta.id} (${duplicate.meta.state}) has the same text in this scope.`);
+  }
+  const draft = createRuleDraft(home, {
+    text,
+    scope,
+    projectArg,
+    category,
+    sourceAgent,
+    sourceQuote: quote,
+    cwd: ctx.cwd,
+  });
+  const doc = writeRule(home, draft.meta, draft.text);
+  appendEvent(home, {
+    type: 'rule.added',
+    id: doc.meta.id,
+    scope: doc.meta.scope,
+    project_path: doc.meta.project_path,
+    category: doc.meta.category,
+    source: doc.meta.source,
+    text: ruleText(doc),
+  });
+  return {
+    exitCode: 0,
+    stdout: `Added ${doc.meta.id} [${doc.meta.scope}] ${doc.meta.category}: ${ruleText(doc)}\n`,
+    stderr: '',
+  };
+}
+
+function cmdCandidate(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  const text = args.positionals.join(' ').trim();
+  if (text === '') {
+    throw new CliUsageError('Missing candidate text. Usage: tailor candidate "<rule>" --quote "<text>"');
+  }
+  const quote = args.values.quote;
+  if (!quote || quote.trim() === '') {
+    throw new CliUsageError('--quote "<text>" is required for candidates.');
+  }
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  loadConfig(home);
+  const category = parseCategory(args.values.category, 'workflow');
+  const scopeParse = parseScope(args.values.scope);
+  const scope = scopeParse.scope;
+  const projectArg = args.values.project ?? null;
+  if (scope === 'global' && projectArg) {
+    throw new CliUsageError('--project is only valid with --scope project.');
+  }
+  if (scope === 'project' && !projectArg) {
+    throw new CliUsageError('--scope project requires --project <dir>.');
+  }
+  const projectPath = scope === 'project' ? path.resolve(ctx.cwd, projectArg as string) : null;
+  const agentValue = args.values.agent ?? 'dsh';
+  if (agentValue !== 'manual' && agentValue !== 'dsh') {
+    throw new CliUsageError(`Invalid agent "${agentValue}". Expected "manual" or "dsh".`);
+  }
+  const sourceAgent = agentValue as SourceAgent;
+  const conflicts = (args.values['conflicts-with'] ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item !== '');
+  for (const conflictId of conflicts) {
+    const existing = findDoc(home, conflictId);
+    if (!existing) throw new CliUsageError(`Conflict target not found: ${conflictId}`);
+  }
+  const duplicateCandidate = findDuplicateCandidate(home, scope, projectPath, text);
+  if (duplicateCandidate) {
+    throw new CliUsageError(`Candidate already exists with the same text in this scope: ${duplicateCandidate.meta.id}.`);
+  }
+  const duplicateRule = findDuplicateRule(home, scope, projectPath, text);
+  if (duplicateRule) {
+    throw new CliUsageError(`An active rule with the same text already exists: ${duplicateRule.meta.id}.`);
+  }
+  const draft = createCandidateDraft(home, {
+    text,
+    scope,
+    projectArg,
+    category,
+    sourceAgent,
+    quote,
+    conflicts,
+    cwd: ctx.cwd,
+  });
+  const doc = writeCandidate(home, draft.meta, draft.text);
+  appendEvent(home, {
+    type: 'candidate.created',
+    id: doc.meta.id,
+    scope: doc.meta.scope,
+    project_path: doc.meta.project_path,
+    category: doc.meta.category,
+    source: doc.meta.source,
+    text: ruleText(doc),
+    conflicts: doc.meta.conflicts,
+  });
+  return {
+    exitCode: 0,
+    stdout: `Candidate ${doc.meta.id} [${doc.meta.scope}] ${doc.meta.category}: ${ruleText(doc)}\nPending confirmation. Run "tailor confirm ${doc.meta.id}" or "tailor reject ${doc.meta.id}".\n`,
+    stderr: '',
+  };
+}
+
+function cmdCandidates(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  loadConfig(home);
+  const docs = listCandidates(home);
+  if (args.booleans.json === true) {
+    return { exitCode: 0, stdout: jsonLine(docs.map(candidateView)), stderr: '' };
+  }
+  if (docs.length === 0) return { exitCode: 0, stdout: 'No pending candidates.\n', stderr: '' };
+  return { exitCode: 0, stdout: `${docs.map(formatCandidateLine).join('\n')}\n`, stderr: '' };
+}
+
+function cmdConfirm(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  if (args.booleans.supersede === true || args.booleans['keep-both'] === true || args.values.supersede) {
+    throw new CliUsageError('--supersede/--keep-both are planned for T-07 and are not available yet.');
+  }
+  const id = args.positionals[0];
+  if (!id) throw new CliUsageError('Missing candidate id. Usage: tailor confirm <candidate-id>');
+  if (args.positionals.length > 1) throw new CliUsageError('confirm takes exactly one candidate id.');
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  loadConfig(home);
+  const doc = findDoc(home, id);
+  if (!doc) throw new CliUsageError(`No rule, candidate, or legacy pack with id "${id}".`);
+  if (!id.startsWith('c-')) {
+    throw new CliUsageError(`"${id}" is not a candidate. Only candidates can be confirmed.`);
+  }
+  const candidate = doc as StoredCandidate;
+  if (candidate.meta.conflicts.length > 0) {
+    throw new CliUsageError(
+      `Candidate ${id} has unresolved conflicts (${candidate.meta.conflicts.join(', ')}). Conflict resolution is planned for T-07.`,
+    );
+  }
+  const duplicate = findDuplicateRule(home, candidate.meta.scope, candidate.meta.project_path, ruleText(candidate));
+  if (duplicate) {
+    throw new CliUsageError(`Cannot confirm ${id}: rule ${duplicate.meta.id} already has the same text in this scope.`);
+  }
+  const now = nowIso();
+  const ruleId = allocateId(home, 'rule');
+  const ruleMeta: RuleMeta = {
+    id: ruleId,
+    scope: candidate.meta.scope,
+    project_path: candidate.meta.project_path,
+    category: candidate.meta.category,
+    state: 'active',
+    created: now,
+    updated: now,
+    tags: [...candidate.meta.tags],
+    source: candidate.meta.source,
+    confirmed_at: now,
+    superseded_by: null,
+  };
+  const text = ruleText(candidate);
+  const ruleDoc = writeRule(home, ruleMeta, text);
+  removeCandidate(home, id);
+  appendEvent(home, {
+    type: 'rule.confirmed',
+    rule_id: ruleDoc.meta.id,
+    candidate_id: id,
+    scope: ruleDoc.meta.scope,
+    project_path: ruleDoc.meta.project_path,
+    category: ruleDoc.meta.category,
+    source: ruleDoc.meta.source,
+    text,
+  });
+  return {
+    exitCode: 0,
+    stdout: `Confirmed ${id} as ${ruleDoc.meta.id} [${ruleDoc.meta.scope}] ${ruleDoc.meta.category}: ${text}\nRun "tailor sync --target dsh" to apply active rules.\n`,
+    stderr: '',
+  };
+}
+
+function cmdReject(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  const id = args.positionals[0];
+  if (!id) throw new CliUsageError('Missing candidate id. Usage: tailor reject <candidate-id>');
+  if (args.positionals.length > 1) throw new CliUsageError('reject takes exactly one candidate id.');
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  loadConfig(home);
+  const doc = findDoc(home, id);
+  if (!doc) throw new CliUsageError(`No rule, candidate, or legacy pack with id "${id}".`);
+  if (!id.startsWith('c-')) {
+    throw new CliUsageError(`"${id}" is not a candidate. Only candidates can be rejected.`);
+  }
+  const candidate = doc as StoredCandidate;
+  const text = ruleText(candidate);
+  removeCandidate(home, id);
+  appendEvent(home, {
+    type: 'candidate.rejected',
+    id,
+    scope: candidate.meta.scope,
+    project_path: candidate.meta.project_path,
+    category: candidate.meta.category,
+    source: candidate.meta.source,
+    text,
+  });
+  return { exitCode: 0, stdout: `Rejected ${id}.\n`, stderr: '' };
+}
+
+function cmdList(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  loadConfig(home);
+  const scopeFilter = args.values.scope;
+  if (scopeFilter !== undefined && scopeFilter !== 'global' && scopeFilter !== 'project') {
+    throw new CliUsageError(`Invalid scope "${scopeFilter}". Expected one of: ${SCOPES.join(', ')}`);
+  }
+  const categoryFilter = args.values.category;
+  if (categoryFilter !== undefined && !CATEGORIES.includes(categoryFilter as Category)) {
+    throw new CliUsageError(`Invalid category "${categoryFilter}". Expected one of: ${CATEGORIES.join(', ')}`);
+  }
+  const includeAll = args.booleans.all === true;
+  const docs = listRules(home).filter((doc) => {
+    if (!includeAll && doc.meta.state !== 'active') return false;
+    if (scopeFilter && doc.meta.scope !== scopeFilter) return false;
+    if (categoryFilter && doc.meta.category !== categoryFilter) return false;
+    return true;
+  });
+  if (args.booleans.json === true) {
+    return { exitCode: 0, stdout: jsonLine(docs.map(ruleView)), stderr: '' };
+  }
+  if (docs.length === 0) return { exitCode: 0, stdout: 'No rules.\n', stderr: '' };
+  return { exitCode: 0, stdout: `${docs.map(formatRuleLine).join('\n')}\n`, stderr: '' };
+}
+
+function cmdShow(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  const id = args.positionals[0];
+  if (!id) throw new CliUsageError('Missing id. Usage: tailor show <id>');
+  if (args.positionals.length > 1) throw new CliUsageError('show takes exactly one id.');
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  loadConfig(home);
+  const doc = findDoc(home, id);
+  if (!doc) throw new CliUsageError(`No rule, candidate, or legacy pack with id "${id}".`);
+  const kind = id.startsWith('r-') ? 'rule' : id.startsWith('c-') ? 'candidate' : 'legacy';
+  if (args.booleans.json === true) {
+    const payload =
+      kind === 'rule'
+        ? { kind, ...ruleView(doc as StoredRule) }
+        : kind === 'candidate'
+          ? { kind, ...candidateView(doc as StoredCandidate) }
+          : { kind, ...legacyView(doc as StoredLegacy) };
+    return { exitCode: 0, stdout: jsonLine(payload), stderr: '' };
+  }
+  if (kind === 'rule') {
+    const rule = doc as StoredRule;
+    const lines = [
+      `id: ${rule.meta.id}`,
+      `kind: rule`,
+      `state: ${rule.meta.state}`,
+      `scope: ${rule.meta.scope}${rule.meta.project_path ? ` (${rule.meta.project_path})` : ''}`,
+      `category: ${rule.meta.category}`,
+      `text: ${ruleText(rule)}`,
+      `source.kind: ${rule.meta.source.kind}`,
+      `source.agent: ${rule.meta.source.agent}`,
+      `source.quote: ${rule.meta.source.quote ?? '(none)'}`,
+      `source.project: ${rule.meta.source.project ?? '(none)'}`,
+      `source.at: ${rule.meta.source.at}`,
+      `created: ${rule.meta.created}`,
+      `updated: ${rule.meta.updated}`,
+      `confirmed_at: ${rule.meta.confirmed_at ?? '(none)'}`,
+      `superseded_by: ${rule.meta.superseded_by ?? '(none)'}`,
+    ];
+    return { exitCode: 0, stdout: `${lines.join('\n')}\n`, stderr: '' };
+  }
+  if (kind === 'candidate') {
+    const candidate = doc as StoredCandidate;
+    const lines = [
+      `id: ${candidate.meta.id}`,
+      `kind: candidate`,
+      `state: ${candidate.meta.state}`,
+      `scope: ${candidate.meta.scope}${candidate.meta.project_path ? ` (${candidate.meta.project_path})` : ''}`,
+      `category: ${candidate.meta.category}`,
+      `text: ${ruleText(candidate)}`,
+      `source.kind: ${candidate.meta.source.kind}`,
+      `source.agent: ${candidate.meta.source.agent}`,
+      `source.quote: ${candidate.meta.source.quote ?? '(none)'}`,
+      `source.project: ${candidate.meta.source.project ?? '(none)'}`,
+      `source.at: ${candidate.meta.source.at}`,
+      `conflicts: ${candidate.meta.conflicts.length > 0 ? candidate.meta.conflicts.join(', ') : '(none)'}`,
+      `created: ${candidate.meta.created}`,
+      `updated: ${candidate.meta.updated}`,
+    ];
+    return { exitCode: 0, stdout: `${lines.join('\n')}\n`, stderr: '' };
+  }
+  const legacy = doc as StoredLegacy;
+  const lines = [
+    `id: ${legacy.meta.id}`,
+    `kind: legacy`,
+    `scope: ${legacy.meta.scope}${legacy.meta.project_path ? ` (${legacy.meta.project_path})` : ''}`,
+    `source_path: ${legacy.meta.source_path}`,
+    `sha256: ${legacy.meta.sha256}`,
+    `imported_at: ${legacy.meta.imported_at}`,
+    '--- content ---',
+    legacy.body,
+  ];
+  return { exitCode: 0, stdout: `${lines.join('\n')}`, stderr: '' };
+}
+
+function cmdDisable(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  const id = args.positionals[0];
+  if (!id) throw new CliUsageError('Missing rule id. Usage: tailor disable <rule-id>');
+  if (args.positionals.length > 1) throw new CliUsageError('disable takes exactly one rule id.');
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  loadConfig(home);
+  const doc = findDoc(home, id);
+  if (!doc) throw new CliUsageError(`No rule, candidate, or legacy pack with id "${id}".`);
+  if (!id.startsWith('r-')) throw new CliUsageError(`"${id}" is not a rule.`);
+  const rule = doc as StoredRule;
+  if (rule.meta.state === 'disabled') {
+    return { exitCode: 0, stdout: `${id} is already disabled.\n`, stderr: '' };
+  }
+  disableRule(home, rule);
+  appendEvent(home, { type: 'rule.disabled', id, text: ruleText(rule) });
+  return { exitCode: 0, stdout: `Disabled ${id}.\n`, stderr: '' };
+}
+
+function cmdEnable(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  const id = args.positionals[0];
+  if (!id) throw new CliUsageError('Missing rule id. Usage: tailor enable <rule-id>');
+  if (args.positionals.length > 1) throw new CliUsageError('enable takes exactly one rule id.');
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  loadConfig(home);
+  const doc = findDoc(home, id);
+  if (!doc) throw new CliUsageError(`No rule, candidate, or legacy pack with id "${id}".`);
+  if (!id.startsWith('r-')) throw new CliUsageError(`"${id}" is not a rule.`);
+  const rule = doc as StoredRule;
+  if (rule.meta.state === 'active') {
+    return { exitCode: 0, stdout: `${id} is already active.\n`, stderr: '' };
+  }
+  enableRule(home, rule);
+  appendEvent(home, { type: 'rule.enabled', id, text: ruleText(rule) });
+  return { exitCode: 0, stdout: `Enabled ${id}.\n`, stderr: '' };
+}
+
+function cmdImport(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  const fileArg = args.positionals[0];
+  if (!fileArg) throw new CliUsageError('Missing file to import. Usage: tailor import <file> [--scope ...]');
+  if (args.positionals.length > 1) throw new CliUsageError('import takes exactly one file path.');
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  loadConfig(home);
+  const scopeParse = parseScope(args.values.scope);
+  const scope = scopeParse.scope;
+  const projectArg = args.values.project ?? null;
+  if (scope === 'global' && projectArg) {
+    throw new CliUsageError('--project is only valid with --scope project.');
+  }
+  if (scope === 'project' && !projectArg) {
+    throw new CliUsageError('--scope project requires --project <dir>.');
+  }
+  const projectPath = scope === 'project' ? path.resolve(ctx.cwd, projectArg as string) : null;
+  const result = importLegacy(home, path.resolve(ctx.cwd, fileArg), scope, projectPath);
+  if (result.created) {
+    appendEvent(home, {
+      type: 'legacy.imported',
+      id: result.doc.meta.id,
+      source_path: result.doc.meta.source_path,
+      sha256: result.doc.meta.sha256,
+      scope: result.doc.meta.scope,
+      project_path: result.doc.meta.project_path,
+    });
+    return {
+      exitCode: 0,
+      stdout: `Imported ${result.doc.meta.id} from ${result.doc.meta.source_path} (${result.doc.meta.sha256.slice(0, 12)}...)\n`,
+      stderr: '',
+    };
+  }
+  return {
+    exitCode: 0,
+    stdout: `Already imported as ${result.doc.meta.id} (no-op).\n`,
+    stderr: '',
+  };
+}
+
+function cmdSync(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  const config = loadConfig(home);
+  let target: TargetName;
+  if (args.values.target) {
+    if (!TARGET_NAMES.includes(args.values.target as TargetName)) {
+      throw new CliUsageError(`Invalid target "${args.values.target}". Expected one of: ${TARGET_NAMES.join(', ')}`);
+    }
+    target = args.values.target as TargetName;
+  } else {
+    target = config.default_target;
+  }
+  const result: SyncResult = syncTarget({
+    home,
+    env: ctx.env,
+    cwd: ctx.cwd,
+    target,
+    project: args.values.project ?? null,
+    dryRun: args.booleans['dry-run'] === true,
+    check: args.booleans.check === true,
+  });
+  return { exitCode: result.exitCode, stdout: formatSyncOutput(result), stderr: '' };
+}
+
+export function runCli(argv: string[], environment: CliEnvironment): CliResult {
+  try {
+    let args = [...argv];
+    let leadingHome: string | undefined;
+    while (args.length >= 2 && args[0] === '--home') {
+      leadingHome = args[1];
+      args = args.slice(2);
+    }
+    if (args.length === 0) {
+      return { exitCode: 0, stdout: HELP_TEXT, stderr: '' };
+    }
+    if (args[0] === '--help' || args[0] === '-h') {
+      return { exitCode: 0, stdout: HELP_TEXT, stderr: '' };
+    }
+    if (args[0] === '--version' || args[0] === '-v') {
+      return { exitCode: 0, stdout: `${VERSION}\n`, stderr: '' };
+    }
+    const command = args[0];
+    const rest = args.slice(1);
+    const common = { values: ['home'], booleans: [] as string[] };
+    const specFor = (extraValues: string[], extraBooleans: string[]): Spec => ({
+      values: [...common.values, ...extraValues],
+      booleans: [...common.booleans, ...extraBooleans],
+    });
+    const ctx: CliEnvironment = {
+      env: environment.env,
+      cwd: environment.cwd,
+    };
+    let parsed: ParsedArgs;
+    let result: CliResult;
+    switch (command) {
+      case 'init':
+        parsed = parseArgs(rest, specFor([], ['git']));
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdInit(parsed, ctx);
+        break;
+      case 'add':
+        parsed = parseArgs(rest, specFor(['category', 'scope', 'project', 'source-agent', 'source-quote'], []));
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdAdd(parsed, ctx);
+        break;
+      case 'candidate':
+        parsed = parseArgs(
+          rest,
+          specFor(['category', 'scope', 'project', 'agent', 'quote', 'conflicts-with'], []),
+        );
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdCandidate(parsed, ctx);
+        break;
+      case 'candidates':
+        parsed = parseArgs(rest, specFor([], ['json']));
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdCandidates(parsed, ctx);
+        break;
+      case 'confirm':
+        parsed = parseArgs(rest, specFor(['supersede'], ['keep-both']));
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdConfirm(parsed, ctx);
+        break;
+      case 'reject':
+        parsed = parseArgs(rest, specFor([], []));
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdReject(parsed, ctx);
+        break;
+      case 'list':
+        parsed = parseArgs(rest, specFor(['scope', 'category'], ['all', 'json']));
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdList(parsed, ctx);
+        break;
+      case 'show':
+        parsed = parseArgs(rest, specFor([], ['json']));
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdShow(parsed, ctx);
+        break;
+      case 'disable':
+        parsed = parseArgs(rest, specFor([], []));
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdDisable(parsed, ctx);
+        break;
+      case 'enable':
+        parsed = parseArgs(rest, specFor([], []));
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdEnable(parsed, ctx);
+        break;
+      case 'import':
+        parsed = parseArgs(rest, specFor(['scope', 'project'], []));
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdImport(parsed, ctx);
+        break;
+      case 'sync':
+        parsed = parseArgs(rest, specFor(['target', 'project'], ['dry-run', 'check']));
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdSync(parsed, ctx);
+        break;
+      default:
+        throw new CliUsageError(`Unknown command "${command}". Run "tailor --help" for usage.`);
+    }
+    return result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { exitCode: 1, stdout: '', stderr: `tailor: error: ${message}\n` };
+  }
+}
+
+export function main(argv: string[], io: MainIO = {}): number {
+  const result = runCli(argv, {
+    env: io.env ?? process.env,
+    cwd: io.cwd ?? process.cwd(),
+  });
+  if (result.stdout !== '') {
+    const write = io.stdout ?? ((line: string) => console.log(line.replace(/\n$/, '')));
+    write(result.stdout);
+  }
+  if (result.stderr !== '') {
+    const write = io.stderr ?? ((line: string) => console.error(line.replace(/\n$/, '')));
+    write(result.stderr);
+  }
+  return result.exitCode;
 }
 
 const entry = process.argv[1];
 if (entry && import.meta.url === pathToFileURL(entry).href) {
-  main(process.argv.slice(2));
+  process.exitCode = main(process.argv.slice(2));
 }

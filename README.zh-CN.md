@@ -3,7 +3,7 @@
 > **让每个 AI 都适合你。**
 > Tailor 把你已经做过的纠正，变成经你确认、可审计、可迁移的规则，让任何 AI agent 都能按适合你的方式工作。
 
-**状态：pre-alpha / 计划阶段。** 目前还没有可用版本。
+**状态：早期 alpha —— W1 已实现。** 本地规则库、候选/确认流、legacy 导入和受管区块同步已可用并有测试。DSH 技能、冲突裁决、项目同步、`doctor` 和周报是后续里程碑。
 先读 [docs/PLAN.md](docs/PLAN.md)（初始计划）和 [docs/ISSUES.md](docs/ISSUES.md)（首批 issues）。English: [README.md](README.md)。
 
 ## 问题
@@ -25,6 +25,29 @@
 每条规则都带着来源：原话、工具、项目、时间。冲突会提示你裁决；停用一条规则只需要一条命令。
 
 这不是“AI 学习你”，而是一层本地、可检查的规则，让任何 AI **适合你**——换工具、换模型也能带走。
+
+## 快速开始（W1）
+
+```powershell
+npm install
+npm run build
+node dist/cli.js init
+node dist/cli.js import "$env:USERPROFILE\.codex\AGENTS.md"
+node dist/cli.js sync --target dsh --dry-run
+node dist/cli.js sync --target dsh
+```
+
+现已可用：`init`、`import`、`add`、`candidate` / `candidates`、`confirm` / `reject`、`list`、`show`、`disable` / `enable`，以及 `dsh` / `codex` / `claude-code` 全局目标的 `sync`（支持 `--dry-run` / `--check`）。
+
+尚未实现：项目级同步（`--project`）、冲突裁决（`--supersede` / `--keep-both`）、DSH 技能、`doctor`、`report`、`install-skill`。
+
+### 全局规则装在哪
+
+- Tailor 自己的数据在 `~/.tailor/`（`rules/`、`candidates/`、`legacy/`、`reports/`、`events.jsonl`、`config.json`）；可用 `TAILOR_HOME` 或 `--home` 覆盖。
+- `tailor sync --target dsh` 写入 `$DSH_HOME/AGENTS.md`（默认 `~/.dsh/AGENTS.md`）。
+- `--target codex` 写入 `$CODEX_HOME/AGENTS.md`（默认 `~/.codex/AGENTS.md`）；`--target claude-code` 写入 `~/.claude/CLAUDE.md`（或 `$CLAUDE_CONFIG_DIR/CLAUDE.md`）。
+- Tailor 只改自己的 `<!-- tailor:begin ... -->` / `<!-- tailor:end -->` 受管区块；首次改已有文件前会备份为 `<file>.tailor.bak`。不碰区块外内容，不同步候选或已停用规则；若 legacy 的来源文件就是目标文件则跳过该包。
+- 新的 DSH 会话会读取 `~/.dsh/AGENTS.md`；当前会话能否立即读到取决于 DSH 的刷新时机。
 
 ## v0.1 会包含
 
