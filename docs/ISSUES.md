@@ -87,7 +87,7 @@
   - target 路径：`codex` 全局 `$CODEX_HOME/AGENTS.md`（默认 `~/.codex/AGENTS.md`）、项目 `AGENTS.md`；`claude-code` 全局 `~/.claude/CLAUDE.md`（`CLAUDE_CONFIG_DIR` 可覆盖）、项目 `CLAUDE.md`。
   - 当 legacy 的 `source_path` 等于目标文件时跳过该 legacy 包（避免 Codex 自己文件重复）；对 Claude Code 则照常包含。
   - `tailor sync --target codex --dry-run` / `--target claude-code --dry-run`；`--check`；测试夹具（临时目录模拟 home 与项目）。
-  - 文档明确：真实 Codex 会话验收等订阅 Plus 后补测；Claude Code 需先确认本机 CLI 可调用。
+  - 文档明确：真实 Codex 会话验收等订阅 Plus 后补测；Claude Code 需先确认当前环境 CLI 可调用。
 - 验收：夹具测试覆盖全局/项目、幂等、legacy 跳过、受管区块不破坏外部内容；`--dry-run` 输出可读 diff；README/PLAN 写明未实测项。
 
 ### T-10 — doctor 与同步校验
@@ -127,6 +127,24 @@
 - 范围：`tailor card [--project <dir>] [--out <file>]` 或等价命令；只用 `state=active` 规则（全局 + 可选项目）；Markdown 输出，不含来源引用；不包含候选/停用；测试。
 - 验收：输出可读、可复制；单测覆盖 active/候选/停用过滤；README 或 PLAN 提及“这是 V2 网页集成的雏形，不是集成本身”。
 
+## V2 生态线（P2，MVP 后第一优先）
+
+### T-15 —（V2）Tailor Pack 导出/导入 + starter packs
+- 标签：`area:ecosystem, priority:P2, size:M`
+- 依赖：T-02、T-04、T-05
+- 目标：把规则做成可版本化分享的“规则包”，解决新用户空规则库的冷启动。
+- 范围：`pack.json`（name/version/author/license/targets/minTailorVersion/tags）+ `rules/*.md` + README；`tailor pack export <dir>`、`tailor pack import <dir|file>`；导入先展示将新增/冲突的规则，确认后才写入规则库；保留 `source.pack`（repo/commit/author/license）；starter packs 目录（可安装、可禁用、可 fork）；校验路径穿越/超长/密钥/可执行内容；不自动激活未确认规则、不自动 sync。
+- 验收：export→import round-trip；冲突/重复/坏包测试；未确认不生效；starter pack 可安装并停用；测试用临时 home。
+- 备注：这是“下载别人培养好的 AI”的载体；下载的是规则/适配层，不是模型。
+
+### T-16 —（V2）社区市场 v0（Git-based registry）
+- 标签：`area:ecosystem, priority:P2, size:L`
+- 依赖：T-15
+- 目标：用最低成本让用户发现、安装、分享规则包，形成生态。
+- 范围：注册表仓库（如 `tailor-packs`）的索引格式；`tailor pack search <query>` / `tailor pack install <name>`；显示 author/version/来源/校验和；安装前预览 + 确认；举报/下架流程；不建账号/后端、不存 token；LICENSE 与归属；恶意指令与冲突审查。
+- 验收：本地 fixture registry 可 search/install；无效/被篡改包拒绝；无 registry 时核心功能离线正常；文档写清审核与安全限制。
+- 备注：v0 是 Git PR 审核的注册表；托管网页市场与评分作为更晚的 V3，不阻塞。
+
 ---
 
 ## 不在首批 issue 里的（V2 backlog）
@@ -135,5 +153,6 @@
 - 技能/工作流沉淀与复用（复用 DSH skills 生态）
 - 只读“个人 AI 说明书”静态页 → 本地 Web 面板
 - 网页 AI 一键规则卡 → 浏览器扩展；ComfyUI 规则注入
-- 规则包导出/导入与分享；多设备同步；遵守度/纠正频次统计（会话扫描）
+- 多设备同步；遵守度/纠正频次统计（会话扫描）
+- 托管网页市场（浏览/评分/更新提醒/审核，在 v0 registry 之后）
 - 自动复盘/后台触发（在 DSH 能力允许且不增加 API 成本的前提下）

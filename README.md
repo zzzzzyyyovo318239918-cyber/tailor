@@ -36,9 +36,15 @@ This is not "the AI learns you." It is a local, inspectable rule layer that make
 - Explicit conflict resolution (`--supersede` / `--keep-both`), provenance, disable/enable, `doctor`.
 - Weekly Markdown report.
 
+## Roadmap: packs and a community
+
+Tailor gets more useful the longer you use it, so a fresh install starts with an empty rule library. The first post-MVP priority is **Tailor Packs**: versioned, shareable rule packs (a manifest + rules + provenance) that let you download an AI setup someone else has already cultivated, inspect exactly what it changes, confirm it, and then remix it as your own. A Git-based registry (no server, no account) comes before any hosted marketplace; the core CLI and pack format stay MIT, and packs are plain text you can read, fork, and disable.
+
+Local pack export/import and a few starter packs are scoped as T-15/T-16 in [docs/ISSUES.md](docs/ISSUES.md) and land after the 4-week v0.1, not inside it.
+
 ## Not in v0.1
 
-Long-term memory or fact cards, skill/workflow generation, any UI, web-chat integrations or browser extensions, automatic session scanning, cloud sync, team features, or paid model APIs. Those come later, in that order, only after the rule loop works.
+Long-term memory or fact cards, skill/workflow generation, rule packs or a community marketplace, any UI, web-chat integrations or browser extensions, automatic session scanning, cloud sync, team features, or paid model APIs. Those come later, in that order, only after the rule loop works.
 
 ## Why not another rule-sync tool?
 

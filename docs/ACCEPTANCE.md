@@ -16,7 +16,7 @@
 
 ## 未实测 / 已知限制
 
-- Codex 真实会话：本机 `codex` 不在 PATH；待订阅 Plus 并安装后补测。
-- Claude Code 真实会话：本机 `claude` 不在 PATH；待安装后补测。
+- Codex 真实会话：当前环境 `codex` 不在 PATH；待订阅 Plus 并安装后补测。
+- Claude Code 真实会话：当前环境 `claude` 不在 PATH；待安装后补测。
 - DSH 当前会话是否热加载新规则：未验证；文档统一按“新会话生效”描述。
 - 非 Windows 平台：CI 覆盖 Node 20/22/24 的构建与单测，但未做人工验收。

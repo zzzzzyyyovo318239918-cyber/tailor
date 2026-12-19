@@ -9,7 +9,7 @@ Tailor turns a user's corrections into **confirmed, auditable, portable personal
 ## v0.1 scope guardrails
 
 - Build the **rule loop only**: rule store → candidate/confirmation → provenance → conflict resolution → sync → report.
-- **Do not add** long-term memory/fact cards, skill/workflow generation, any UI, web-chat/browser integration, automatic session scanning, cloud sync, team features, or paid model API calls. If an issue seems to need one of these, stop and ask for a scope decision instead of adding it.
+- **Do not add** long-term memory/fact cards, skill/workflow generation, rule packs/community marketplace, any UI, web-chat/browser integration, automatic session scanning, cloud sync, team features, or paid model API calls. If an issue seems to need one of these, stop and ask for a scope decision instead of adding it.
 - **No silent writes.** Candidates are not active rules. Only explicit user confirmation may create an active rule; the DSH skill must not call `tailor add` before the user picks a confirm option.
 - **Never modify content outside** the `<!-- tailor:begin ... -->` / `<!-- tailor:end -->` managed block of a target file. Never write to a target file without going through `tailor sync`. Preserve user hand-written content byte-for-byte.
 - **Never auto-confirm**, never auto-disable an old rule, and never auto-supersede. A conflict is resolved only by explicit user choice (`--supersede` or `--keep-both`).
