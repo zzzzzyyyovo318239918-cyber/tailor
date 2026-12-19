@@ -1,0 +1,59 @@
+# Tailor
+
+> **让每个 AI 都适合你。**
+> Tailor 把你已经做过的纠正，变成经你确认、可审计、可迁移的规则，让任何 AI agent 都能按适合你的方式工作。
+
+**状态：pre-alpha / 计划阶段。** 目前还没有可用版本。
+先读 [docs/PLAN.md](docs/PLAN.md)（初始计划）和 [docs/ISSUES.md](docs/ISSUES.md)（首批 issues）。English: [README.md](README.md)。
+
+## 问题
+
+你对 AI 的要求散落各处：一个工具的全局 `AGENTS.md`、另一个项目里的 `CLAUDE.md`、某个 skill、某条记忆。每个项目都要重复纠正，换个会话就忘，出了错也说不清“这条规则从哪来、为什么它和另一条打架”。
+
+平台的自动记忆是另一种问题：它替你决定记什么、不透明、只在一个产品里有效。
+
+## 思路
+
+**纠正，是你给 agent 的最高信号输入。** Tailor 帮你把它留下来：
+
+1. 你在会话里纠正 agent（或者说 **“记下来”** / **“复盘”**）。
+2. DSH 的 **Tailor 技能**提出候选规则，并引用你的原话。
+3. **你确认**——没有你的点头，不会变成生效规则。
+4. `tailor sync` 把受管区块写进各 agent 本来就会读的标准 `AGENTS.md` / `CLAUDE.md`。
+5. `tailor report` 给你一份规则周报。
+
+每条规则都带着来源：原话、工具、项目、时间。冲突会提示你裁决；停用一条规则只需要一条命令。
+
+这不是“AI 学习你”，而是一层本地、可检查的规则，让任何 AI **适合你**——换工具、换模型也能带走。
+
+## v0.1 会包含
+
+- 本地纯文本规则库（`~/.tailor/`），可选 git；不联网、不要账号、不调用模型 API。
+- DSH 技能：**记下来**（即时捕获）与 **复盘**（收尾补漏），逐条确认。
+- legacy 导入：第一天就能把现有 `~/.codex/AGENTS.md` 整包挂给 DSH。
+- 通过受管区块同步到 `AGENTS.md` / `CLAUDE.md`（先 `dsh`；`codex` / `claude-code` 先做文件级验证）。
+- 显式冲突裁决（`--supersede` / `--keep-both`）、证据溯源、禁用/启用、`doctor`。
+- Markdown 规则周报。
+
+## v0.1 不做
+
+长期记忆/事实卡、技能/工作流生成、任何 UI、网页聊天/浏览器扩展、自动会话扫描、云同步、团队功能、付费模型 API。这些以后再做，顺序见计划，而且必须等规则闭环先跑通。
+
+## 和规则同步工具有什么不同？
+
+[Rulesync](https://rulesync.dyoshikawa.com/guide/configuration.html) 和 [Ruler](https://www.npmjs.com/package/@intellectronica/ruler) 负责分发你已经写好的规则。Tailor 补的是它们没做的部分：**规则从哪来、是否可信、谁批准、冲突怎么办。** [TellOnce](https://arxiv.org/abs/2606.13174) 这类研究证明“纠正 → 持久、有作用域、可修订的行为规则”有效；Tailor 想把它做成日常可用的本地跨 agent 工具。
+
+## 开发
+
+```powershell
+npm install
+npm run build
+npm test
+node dist/cli.js --help
+```
+
+需要 Node.js >= 20、TypeScript，运行时零依赖。开发约束见 [AGENTS.md](AGENTS.md)，设计见 [docs/PLAN.md](docs/PLAN.md)，任务见 [docs/ISSUES.md](docs/ISSUES.md)。
+
+## 许可证
+
+[MIT](LICENSE)

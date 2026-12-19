@@ -1,0 +1,60 @@
+# Tailor
+
+> **Make every AI suit you.**
+> Tailor turns the corrections you already make into confirmed, auditable, portable rules that any AI agent can follow.
+
+**Status: pre-alpha / planning.** There is no usable release yet.
+Read the initial plan in [docs/PLAN.md](docs/PLAN.md) (Chinese) and the work queue in [docs/ISSUES.md](docs/ISSUES.md).
+中文说明见 [README.zh-CN.md](README.zh-CN.md)。
+
+## The problem
+
+Your preferences about how an AI should work live everywhere — a global `AGENTS.md` in one tool, a project `CLAUDE.md` in another, a skill here, a memory there. You repeat the same corrections in every project, they drift between sessions, and nothing tells you *why* an assistant follows a rule or whether two rules contradict each other.
+
+Memory features make it worse in a different way: they remember automatically, opaquely, and only inside one product.
+
+## The idea
+
+**A correction is the highest-signal input you give an agent.** Tailor helps you keep it:
+
+1. You correct your agent in a session (or say **"记下来"** / **"复盘"**).
+2. The DSH **Tailor skill** proposes a candidate rule and quotes your exact words.
+3. **You confirm** — nothing becomes an active rule without your approval.
+4. `tailor sync` writes a managed block into the standard `AGENTS.md` / `CLAUDE.md` files your agents already read.
+5. `tailor report` gives you a weekly Markdown summary of what you learned.
+
+Every rule keeps its source: the original quote, the agent, the project, the time. Conflicts are surfaced and resolved explicitly. Disabling a rule is one command away.
+
+This is not "the AI learns you." It is a local, inspectable rule layer that makes any AI **fit you** — and travels with you when you switch tools.
+
+## What v0.1 will include
+
+- Local, plain-text rule store (`~/.tailor/`), optional git; no cloud, no account, no model API calls.
+- DSH skill: **记下来** (capture) and **复盘** (retrospective), with one-by-one confirmation.
+- Legacy import: mount the existing `~/.codex/AGENTS.md` as a whole rule pack for DSH from day one.
+- Sync to `AGENTS.md` / `CLAUDE.md` via a safe managed block (`dsh` first; `codex` and `claude-code` file-level targets verified by tests).
+- Explicit conflict resolution (`--supersede` / `--keep-both`), provenance, disable/enable, `doctor`.
+- Weekly Markdown report.
+
+## Not in v0.1
+
+Long-term memory or fact cards, skill/workflow generation, any UI, web-chat integrations or browser extensions, automatic session scanning, cloud sync, team features, or paid model APIs. Those come later, in that order, only after the rule loop works.
+
+## Why not another rule-sync tool?
+
+Tools like [Rulesync](https://rulesync.dyoshikawa.com/guide/configuration.html) and [Ruler](https://www.npmjs.com/package/@intellectronica/ruler) distribute rules you already wrote. Tailor adds the part they skip: **where a rule comes from, whether it is true, who approved it, and what to do when two rules disagree.** Research like [TellOnce](https://arxiv.org/abs/2606.13174) shows corrections can become persistent, scoped behavioral rules; Tailor is the everyday, local, cross-agent product layer for that idea.
+
+## Development
+
+```powershell
+npm install
+npm run build
+npm test
+node dist/cli.js --help
+```
+
+Node.js >= 20, TypeScript, zero runtime dependencies. See [AGENTS.md](AGENTS.md) for the development guardrails, [docs/PLAN.md](docs/PLAN.md) for the design, and [docs/ISSUES.md](docs/ISSUES.md) for the issues.
+
+## License
+
+[MIT](LICENSE)
