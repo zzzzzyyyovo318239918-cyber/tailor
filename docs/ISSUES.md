@@ -119,6 +119,14 @@
 - 目标：按分类输出可读的“个人 AI 说明书” Markdown（active 规则 + 来源数量），为 V2 UI 备数据；不做 UI，不声称是完整 memory。
 - 验收：`tailor profile [--out]` 输出按分类分组的规则摘要；不包含候选/停用；单测。
 
+### T-14 —（stretch，可选）通用规则卡导出
+- 标签：`area:report, priority:P2, size:S`
+- 依赖：T-03
+- 目标：顺手照顾“全部 AI 使用”的 B 目标：把 active 全局规则输出成一段可粘贴到 ChatGPT / Claude / 豆包 / Kimi 的纯文本规则卡。
+- 判定：满足 §0 的“好实现”标准（无 API、无新数据模型、无 UI、纯文本）；W4 没时间就不做，不阻塞发布。
+- 范围：`tailor card [--project <dir>] [--out <file>]` 或等价命令；只用 `state=active` 规则（全局 + 可选项目）；Markdown 输出，不含来源引用；不包含候选/停用；测试。
+- 验收：输出可读、可复制；单测覆盖 active/候选/停用过滤；README 或 PLAN 提及“这是 V2 网页集成的雏形，不是集成本身”。
+
 ---
 
 ## 不在首批 issue 里的（V2 backlog）
