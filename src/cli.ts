@@ -1,6 +1,7 @@
 #!/usr/bin/env node
+import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { VERSION } from './index.js';
 import {
   CATEGORIES,
@@ -17,6 +18,7 @@ import {
 import {
   appendEvent,
   allocateId,
+  configPath,
   createCandidateDraft,
   createRuleDraft,
   disableRule,
@@ -39,6 +41,7 @@ import {
   type StoredLegacy,
   type StoredRule,
 } from './store.js';
+import { installSkill } from './skill.js';
 import { formatSyncOutput, syncTarget, type SyncResult } from './sync.js';
 
 export interface CliEnvironment {
@@ -61,6 +64,7 @@ const HELP_TEXT = `tailor ${VERSION} — make every AI suit you
 
 Usage:
   tailor init [--git]
+  tailor install-skill [--force]
   tailor import <file> [--scope global|project] [--project <dir>]
   tailor add "<rule>" [--category <cat>] [--scope global|project] [--project <dir>]
              [--source-agent manual|dsh] [--source-quote "<text>"]
@@ -90,8 +94,9 @@ Targets for sync:
 
 Sync writes only the <!-- tailor:begin ... --> managed block and never edits content
 outside it. Candidates are never synced; only confirmed rules and imported legacy packs
-are written. Project sync, conflict resolution, report and install-skill are planned for
-later milestones (see docs/ISSUES.md).
+are written. install-skill copies the bundled DSH skill to $DSH_AGENTS_HOME/skills/tailor
+(default ~/.agents/skills/tailor). Project sync, conflict resolution, report and doctor are
+planned for later milestones (see docs/ISSUES.md).
 `;
 
 interface Spec {
@@ -670,6 +675,35 @@ function cmdSync(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   return { exitCode: result.exitCode, stdout: formatSyncOutput(result), stderr: '' };
 }
 
+function cmdInstallSkill(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  if (args.positionals.length > 0) {
+    throw new CliUsageError('install-skill takes no positional arguments.');
+  }
+  const result = installSkill({
+    env: ctx.env,
+    cwd: ctx.cwd,
+    force: args.booleans.force === true,
+  });
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  if (fs.existsSync(configPath(home))) {
+    appendEvent(home, {
+      type: 'skill.installed',
+      skill: 'tailor',
+      target: result.target,
+      source: result.source,
+      replaced: result.replaced,
+    });
+  }
+  const verb = result.replaced ? 'Replaced' : 'Installed';
+  return {
+    exitCode: 0,
+    stdout:
+      `${verb} Tailor skill at ${result.target}.\n` +
+      'Start a new DSH session and say "记下来：..." or "复盘".\n',
+    stderr: '',
+  };
+}
+
 export function runCli(argv: string[], environment: CliEnvironment): CliResult {
   try {
     let args = [...argv];
@@ -705,6 +739,11 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         parsed = parseArgs(rest, specFor([], ['git']));
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdInit(parsed, ctx);
+        break;
+      case 'install-skill':
+        parsed = parseArgs(rest, specFor([], ['force']));
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdInstallSkill(parsed, ctx);
         break;
       case 'add':
         parsed = parseArgs(rest, specFor(['category', 'scope', 'project', 'source-agent', 'source-quote'], []));
@@ -791,6 +830,15 @@ export function main(argv: string[], io: MainIO = {}): number {
 }
 
 const entry = process.argv[1];
-if (entry && import.meta.url === pathToFileURL(entry).href) {
-  process.exitCode = main(process.argv.slice(2));
+if (entry) {
+  // A global `npm link` (or .bin shim) invokes this file through a symlink/junction.
+  // Node resolves import.meta.url to the real path, while argv[1] keeps the shim path,
+  // so compare real paths instead of raw URLs.
+  let isEntry = false;
+  try {
+    isEntry = fs.realpathSync(entry) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    isEntry = import.meta.url === pathToFileURL(entry).href;
+  }
+  if (isEntry) process.exitCode = main(process.argv.slice(2));
 }

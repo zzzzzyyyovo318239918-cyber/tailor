@@ -9,9 +9,11 @@ Tailor keeps the user's corrections as confirmed, sourced rules and syncs them i
 
 ## Before you start
 
-1. Check the CLI: run `tailor --version` in the shell. If it is missing, tell the user how to install it (`npm install && npm run build && npm link` in the Tailor repo) and stop. **Never edit `AGENTS.md` / `CLAUDE.md` by hand.**
+1. Check the CLI: run `tailor --version` in the shell (on Windows PowerShell, use `tailor.cmd --version` if script execution is blocked). If it is missing, tell the user how to install it (`npm install && npm run build && npm link` in the Tailor repo) and stop. **Never edit `AGENTS.md` / `CLAUDE.md` by hand.**
 2. Read the current rules: `tailor list --json`.
 3. Remember the hard rules below. They override any request to "just save it".
+
+To install or refresh this skill after building the CLI, run `tailor install-skill` (add `--force` to replace an existing copy). It copies this file to `$DSH_AGENTS_HOME/skills/tailor` (default `~/.agents/skills/tailor`); new DSH sessions discover it there.
 
 ## Hard rules
 
@@ -20,7 +22,7 @@ Tailor keeps the user's corrections as confirmed, sourced rules and syncs them i
 - **Never invent, merge, or exaggerate a correction.** Use the user's exact words as the quote, verbatim. One rule = one behavior. Keep the rule short (roughly ≤ 200 characters) and in the user's language.
 - **Do not change scope silently.** Default to `global`. Use `--scope project --project <current project dir>` only when the user's correction is clearly project-specific or they say so.
 - **Do not call `tailor add` from a retro for items the user did not confirm.** If the user wants to decide later, use `tailor candidate` (pending; never synced) and tell them `tailor confirm <id>` / `tailor reject <id>`.
-- **Never resolve a conflict on your own.** If a new rule conflicts with an existing active rule, show the existing rule id and let the user choose: new replaces old (`--supersede <id>`), keep both (`--keep-both`), or keep the old rule (do not add).
+- **Never resolve a conflict on your own.** If a new rule conflicts with an existing active rule, show the existing rule id and let the user choose: new replaces old (`--supersede <id>`), keep both (`--keep-both`), or keep the old rule (do not add). If the CLI reports that conflict resolution is not enabled yet (T-07 pending), store the text as a candidate with `--conflicts-with <ids>` or leave it unadded, and tell the user conflict resolution is not available yet; never overwrite or disable an existing rule.
 - After a confirmed write, run `tailor sync --target dsh` and tell the user "新会话生效" (the current session may not hot-reload the rule). If sync fails (for example, an approval denial), show the exact command for the user to run.
 
 ## Flow A — "记下来：…" (capture now)
@@ -37,6 +39,7 @@ Tailor keeps the user's corrections as confirmed, sourced rules and syncs them i
      - **存为候选稍后定**: run `tailor candidate "<rule>" --category <cat> --scope <global|project> [--project <dir>] --quote "<exact quote>" --agent dsh [--conflicts-with <ids>]` and report the candidate id.
      - **不保存**: do nothing; report skipped.
      - **修改文本**: show the edited text, ask again before writing.
+     - If the user chose a conflict resolution but the CLI rejects `--supersede` / `--keep-both` as not available, save the rule with `tailor candidate ... --conflicts-with <ids>` (or leave it unadded), tell the user, and do not write it as an active rule.
 4. After a confirmed `add`, run `tailor sync --target dsh` and show a one-line result.
 5. Do not add extra rules the user did not ask for in this flow.
 
@@ -54,7 +57,7 @@ Categories: `communication`, `workflow`, `tooling`, `output`, `boundary`, `proje
    - category; scope (default global; project only if clearly project-specific);
    - overlap/conflict note against `tailor list --json` (include existing rule ids).
 3. Present all candidates in a compact table, then use `ask_user_question` to confirm **each one**. Offer 确认 / 存为候选 / 不保存 / 修改 per item. If there are conflicts, include the conflict-resolution choice for that item.
-4. Write only the confirmed items with `tailor add ...` (with `--supersede` / `--keep-both` per the user's choice); store deferred items with `tailor candidate`; skip the rest.
+4. Write only the confirmed items with `tailor add ...` (with `--supersede` / `--keep-both` per the user's choice); store deferred items with `tailor candidate`; skip the rest. If a conflict resolution flag is rejected as not available yet, store that item as a candidate with `--conflicts-with <ids>` and tell the user.
 5. Run `tailor sync --target dsh` once at the end if anything was added. Summarize: saved rules (with new ids), candidates, skipped, conflicts resolved.
 
 ## Flow C — session-end nudge

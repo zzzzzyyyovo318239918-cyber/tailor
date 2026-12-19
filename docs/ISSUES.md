@@ -56,6 +56,7 @@
 ## 里程碑 M2 — 捕获闭环（W2）
 
 ### T-06 — DSH skill：记下来 / 复盘
+- 状态：实现完成（2026-12-20）；自动测试与技能安装/DSH 技能发现通过；两条 DSH 人工脚本待执行并补记 `docs/ACCEPTANCE.md`。
 - 标签：`area:dsh, priority:P0, size:M`
 - 依赖：T-04、T-05
 - 目标：把 `skills/tailor/SKILL.md` 落地为可用技能，完成“对话内提候选→确认→写入→同步”。

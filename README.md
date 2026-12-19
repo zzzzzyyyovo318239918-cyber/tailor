@@ -3,9 +3,9 @@
 > **Make every AI suit you.**
 > Tailor turns the corrections you already make into confirmed, auditable, portable rules that any AI agent can follow.
 
-**Status: early alpha — W1 implemented.** The local rule store, candidate/confirm flow,
-legacy import, and managed-block sync work and are tested. The DSH skill, conflict
-resolution, project sync, `doctor`, and `report` are the next milestones.
+**Status: early alpha — W1 and the DSH skill implemented.** The local rule store,
+candidate/confirm flow, legacy import, managed-block sync, and the DSH skill work and are
+tested. Conflict resolution, project sync, `doctor`, and `report` are the next milestones.
 Read the initial plan in [docs/PLAN.md](docs/PLAN.md) (Chinese) and the work queue in [docs/ISSUES.md](docs/ISSUES.md).
 中文说明见 [README.zh-CN.md](README.zh-CN.md)。
 
@@ -35,14 +35,15 @@ This is not "the AI learns you." It is a local, inspectable rule layer that make
 npm install
 npm run build
 node dist/cli.js init
+node dist/cli.js install-skill
 node dist/cli.js import "$env:USERPROFILE\.codex\AGENTS.md"
 node dist/cli.js sync --target dsh --dry-run
 node dist/cli.js sync --target dsh
 ```
 
-What works today: `init`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, and `sync` for the `dsh`, `codex`, and `claude-code` global targets (with `--dry-run` and `--check`).
+What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, and `sync` for the `dsh`, `codex`, and `claude-code` global targets (with `--dry-run` and `--check`). After installing the skill, start a new DSH session and say **"记下来：…"** (capture) or **"复盘"** (retro).
 
-Not yet implemented: project sync (`--project`), conflict resolution (`--supersede` / `--keep-both`), the DSH skill, `doctor`, `report`, and `install-skill`.
+Not yet implemented: project sync (`--project`), conflict resolution (`--supersede` / `--keep-both`), `doctor`, and `report`.
 
 ### Where the global rules are installed
 
@@ -51,6 +52,7 @@ Not yet implemented: project sync (`--project`), conflict resolution (`--superse
 - `--target codex` writes `$CODEX_HOME/AGENTS.md` (default `~/.codex/AGENTS.md`); `--target claude-code` writes `~/.claude/CLAUDE.md` (or `$CLAUDE_CONFIG_DIR/CLAUDE.md`).
 - Tailor only edits its `<!-- tailor:begin ... -->` / `<!-- tailor:end -->` managed block. Before the first change to an existing file it copies the file to `<file>.tailor.bak`. It never writes outside the block, never syncs candidates or disabled rules, and skips a legacy pack whose source path is the target file.
 - New DSH sessions read `~/.dsh/AGENTS.md`; the current session may pick it up later depending on DSH's reload timing.
+- `tailor install-skill` copies the DSH skill to `$DSH_AGENTS_HOME/skills/tailor` (default `~/.agents/skills/tailor`); new DSH sessions discover it there. Use `--force` to replace an older installed copy.
 
 ## What v0.1 will include
 

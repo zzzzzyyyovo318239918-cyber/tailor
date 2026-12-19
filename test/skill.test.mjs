@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { runCli } from '../dist/cli.js';
+
+function makeEnv() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tailor-skill-test-'));
+  const tailorHome = path.join(root, 'tailor-home');
+  const userHome = path.join(root, 'user-home');
+  const agentsHome = path.join(root, 'agents-home');
+  const dshHome = path.join(root, 'dsh-home');
+  fs.mkdirSync(userHome, { recursive: true });
+  const env = {
+    ...process.env,
+    TAILOR_HOME: tailorHome,
+    USERPROFILE: userHome,
+    HOME: userHome,
+    DSH_AGENTS_HOME: agentsHome,
+    DSH_HOME: dshHome,
+  };
+  delete env.CODEX_HOME;
+  delete env.CLAUDE_CONFIG_DIR;
+  const run = (argv, options = {}) =>
+    runCli(argv, { env: options.env ?? env, cwd: options.cwd ?? root });
+  return { root, tailorHome, userHome, agentsHome, dshHome, env, run };
+}
+
+test('install-skill copies the bundled skill to $DSH_AGENTS_HOME/skills/tailor', () => {
+  const t = makeEnv();
+  const result = t.run(['install-skill']);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(result.stdout, /Installed Tailor skill/);
+  const skillFile = path.join(t.agentsHome, 'skills', 'tailor', 'SKILL.md');
+  assert.ok(fs.existsSync(skillFile));
+  const text = fs.readFileSync(skillFile, 'utf8');
+  assert.match(text, /^---\nname: tailor\n/);
+  assert.match(text, /记下来/);
+});
+
+test('install-skill refuses to overwrite without --force, and --force replaces and records an event', () => {
+  const t = makeEnv();
+  assert.equal(t.run(['init']).exitCode, 0);
+  const first = t.run(['install-skill']);
+  assert.equal(first.exitCode, 0, first.stderr);
+
+  const skillFile = path.join(t.agentsHome, 'skills', 'tailor', 'SKILL.md');
+  fs.appendFileSync(skillFile, '\nLOCAL EDIT\n', 'utf8');
+
+  const second = t.run(['install-skill']);
+  assert.equal(second.exitCode, 1);
+  assert.match(second.stderr, /already installed/);
+  assert.match(fs.readFileSync(skillFile, 'utf8'), /LOCAL EDIT/);
+
+  const forced = t.run(['install-skill', '--force']);
+  assert.equal(forced.exitCode, 0, forced.stderr);
+  assert.match(forced.stdout, /Replaced Tailor skill/);
+  assert.doesNotMatch(fs.readFileSync(skillFile, 'utf8'), /LOCAL EDIT/);
+
+  const events = fs
+    .readFileSync(path.join(t.tailorHome, 'events.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  const installed = events.filter((event) => event.type === 'skill.installed');
+  assert.equal(installed.length, 2);
+  assert.equal(installed[0].replaced, false);
+  assert.equal(installed[1].replaced, true);
+  assert.equal(installed[1].target, path.join(t.agentsHome, 'skills', 'tailor'));
+});
+
+test('install-skill defaults to ~/.agents/skills/tailor and works before tailor init', () => {
+  const t = makeEnv();
+  const env = { ...t.env };
+  delete env.DSH_AGENTS_HOME;
+  const result = t.run(['install-skill'], { env });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.ok(fs.existsSync(path.join(t.userHome, '.agents', 'skills', 'tailor', 'SKILL.md')));
+  assert.ok(!fs.existsSync(path.join(t.tailorHome, 'events.jsonl')));
+});
+
+test('skill protocol CLI path: candidate -> confirm -> sync writes only the confirmed rule', () => {
+  const t = makeEnv();
+  assert.equal(t.run(['init']).exitCode, 0);
+
+  const candidate = t.run([
+    'candidate',
+    'List risks before giving suggestions.',
+    '--category',
+    'workflow',
+    '--quote',
+    '先列风险，再给建议',
+    '--agent',
+    'dsh',
+  ]);
+  assert.equal(candidate.exitCode, 0, candidate.stderr);
+  assert.match(candidate.stdout, /Candidate c-0001/);
+
+  const pending = t.run(['candidates', '--json']);
+  assert.equal(pending.exitCode, 0, pending.stderr);
+  const parsed = JSON.parse(pending.stdout);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].id, 'c-0001');
+  assert.equal(parsed[0].text, 'List risks before giving suggestions.');
+  assert.equal(parsed[0].source.quote, '先列风险，再给建议');
+  assert.equal(parsed[0].source.agent, 'dsh');
+
+  assert.deepEqual(JSON.parse(t.run(['list', '--json']).stdout), []);
+  const confirmed = t.run(['confirm', 'c-0001']);
+  assert.equal(confirmed.exitCode, 0, confirmed.stderr);
+  assert.match(confirmed.stdout, /c-0001/);
+  assert.match(confirmed.stdout, /r-0001/);
+  assert.match(t.run(['show', 'r-0001', '--json']).stdout, /先列风险，再给建议/);
+
+  const synced = t.run(['sync', '--target', 'dsh']);
+  assert.equal(synced.exitCode, 0, synced.stderr);
+  const target = path.join(t.dshHome, 'AGENTS.md');
+  const text = fs.readFileSync(target, 'utf8');
+  assert.match(text, /- \(r-0001\) List risks before giving suggestions\./);
+  assert.equal(t.run(['sync', '--target', 'dsh', '--check']).exitCode, 0);
+});
