@@ -35,6 +35,7 @@ import {
   removeCandidate,
   resolveTailorHome,
   ruleText,
+  scopeKey,
   writeCandidate,
   writeRule,
   type StoredCandidate,
@@ -68,10 +69,11 @@ Usage:
   tailor import <file> [--scope global|project] [--project <dir>]
   tailor add "<rule>" [--category <cat>] [--scope global|project] [--project <dir>]
              [--source-agent manual|dsh] [--source-quote "<text>"]
+             [--conflicts-with <ids>] [--supersede <ids>] [--keep-both]
   tailor candidate "<rule>" [--category <cat>] [--scope global|project] [--project <dir>]
              --quote "<text>" [--agent manual|dsh] [--conflicts-with <ids>]
   tailor candidates [--json]
-  tailor confirm <candidate-id>
+  tailor confirm <candidate-id> [--supersede <ids>] [--keep-both]
   tailor reject <candidate-id>
   tailor list [--all] [--json] [--scope global|project] [--category <cat>]
   tailor show <id> [--json]
@@ -95,8 +97,10 @@ Targets for sync:
 Sync writes only the <!-- tailor:begin ... --> managed block and never edits content
 outside it. Candidates are never synced; only confirmed rules and imported legacy packs
 are written. install-skill copies the bundled DSH skill to $DSH_AGENTS_HOME/skills/tailor
-(default ~/.agents/skills/tailor). Project sync, conflict resolution, report and doctor are
-planned for later milestones (see docs/ISSUES.md).
+(default ~/.agents/skills/tailor). Conflicts are resolved only with --supersede <ids>
+(disable old rules and record superseded_by) or --keep-both (record the decision and keep
+both active). Cross-scope differences are priority (project > global), not conflicts.
+Project sync, report and doctor are planned for later milestones (see docs/ISSUES.md).
 `;
 
 interface Spec {
@@ -183,6 +187,92 @@ function jsonLine(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 
+function parseIdList(value: string | undefined): string[] {
+  const ids = (value ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item !== '');
+  return [...new Set(ids)];
+}
+
+function conflictRulesFor(
+  home: string,
+  scope: Scope,
+  projectPath: string | null,
+  ids: string[],
+): StoredRule[] {
+  const rules: StoredRule[] = [];
+  const key = scopeKey(scope, projectPath);
+  for (const conflictId of ids) {
+    const existing = findDoc(home, conflictId);
+    if (!existing) throw new CliUsageError(`Conflict target not found: ${conflictId}`);
+    if (!conflictId.startsWith('r-')) {
+      throw new CliUsageError(`Conflict target ${conflictId} is not a rule; only rules can be conflict targets.`);
+    }
+    const rule = existing as StoredRule;
+    if (scopeKey(rule.meta.scope, rule.meta.project_path) !== key) {
+      throw new CliUsageError(
+        `Conflict target ${conflictId} is in a different scope; cross-scope differences are priority, not conflicts.`,
+      );
+    }
+    if (rule.meta.state !== 'active') {
+      throw new CliUsageError(`Conflict target ${conflictId} is not active.`);
+    }
+    rules.push(rule);
+  }
+  return rules;
+}
+
+function recordConflictDecisions(
+  home: string,
+  newRuleId: string,
+  supersededRules: StoredRule[],
+  keptRules: StoredRule[],
+  candidateId?: string,
+): string[] {
+  const lines: string[] = [];
+  const common = candidateId ? { candidate_id: candidateId } : {};
+  for (const oldRule of supersededRules) {
+    disableRule(home, oldRule, newRuleId);
+    appendEvent(home, {
+      type: 'rule.superseded',
+      id: oldRule.meta.id,
+      superseded_by: newRuleId,
+      new_rule_id: newRuleId,
+      scope: oldRule.meta.scope,
+      project_path: oldRule.meta.project_path,
+      category: oldRule.meta.category,
+      text: ruleText(oldRule),
+      ...common,
+    });
+    appendEvent(home, {
+      type: 'conflict.decided',
+      decision: 'supersede',
+      conflict_id: oldRule.meta.id,
+      new_rule_id: newRuleId,
+      scope: oldRule.meta.scope,
+      project_path: oldRule.meta.project_path,
+      category: oldRule.meta.category,
+      ...common,
+    });
+    lines.push(`Superseded ${oldRule.meta.id} with ${newRuleId} (old rule disabled, superseded_by=${newRuleId}).`);
+  }
+  for (const oldRule of keptRules) {
+    appendEvent(home, {
+      type: 'conflict.decided',
+      decision: 'keep-both',
+      conflict_id: oldRule.meta.id,
+      new_rule_id: newRuleId,
+      scope: oldRule.meta.scope,
+      project_path: oldRule.meta.project_path,
+      category: oldRule.meta.category,
+      ...common,
+    });
+    lines.push(`Kept both ${oldRule.meta.id} and ${newRuleId}.`);
+  }
+  return lines;
+}
+
 function ruleView(doc: StoredRule): Record<string, unknown> {
   return {
     id: doc.meta.id,
@@ -252,9 +342,6 @@ function cmdInit(args: ParsedArgs, ctx: CliEnvironment): CliResult {
 }
 
 function cmdAdd(args: ParsedArgs, ctx: CliEnvironment): CliResult {
-  if (args.booleans.supersede === true || args.booleans['keep-both'] === true || args.values.supersede) {
-    throw new CliUsageError('--supersede/--keep-both are planned for T-07 and are not available yet.');
-  }
   const text = args.positionals.join(' ').trim();
   if (text === '') {
     throw new CliUsageError('Missing rule text. Usage: tailor add "<rule>" [options]');
@@ -281,6 +368,20 @@ function cmdAdd(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   if (sourceAgent === 'dsh' && (!quote || quote.trim() === '')) {
     throw new CliUsageError('--source-agent dsh requires --source-quote "<text>".');
   }
+  const supersedeIds = parseIdList(args.values.supersede);
+  const conflictIds = [...new Set([...parseIdList(args.values['conflicts-with']), ...supersedeIds])];
+  const keepBoth = args.booleans['keep-both'] === true;
+  if (keepBoth && conflictIds.length === 0) {
+    throw new CliUsageError('--keep-both requires conflict ids via --conflicts-with <ids> or --supersede <ids>.');
+  }
+  const conflictRules = conflictRulesFor(home, scope, projectPath, conflictIds);
+  const supersededSet = new Set(supersedeIds);
+  const keptRules = conflictRules.filter((rule) => !supersededSet.has(rule.meta.id));
+  if (keptRules.length > 0 && !keepBoth) {
+    throw new CliUsageError(
+      `Rule has unresolved conflicts (${keptRules.map((rule) => rule.meta.id).join(', ')}). Choose --supersede <ids> or --keep-both.`,
+    );
+  }
   const duplicate = findDuplicateRule(home, scope, projectPath, text);
   if (duplicate) {
     throw new CliUsageError(`Rule already exists: ${duplicate.meta.id} (${duplicate.meta.state}) has the same text in this scope.`);
@@ -304,9 +405,17 @@ function cmdAdd(args: ParsedArgs, ctx: CliEnvironment): CliResult {
     source: doc.meta.source,
     text: ruleText(doc),
   });
+  const conflictLines = recordConflictDecisions(
+    home,
+    doc.meta.id,
+    conflictRules.filter((rule) => supersededSet.has(rule.meta.id)),
+    keptRules,
+  );
   return {
     exitCode: 0,
-    stdout: `Added ${doc.meta.id} [${doc.meta.scope}] ${doc.meta.category}: ${ruleText(doc)}\n`,
+    stdout:
+      `Added ${doc.meta.id} [${doc.meta.scope}] ${doc.meta.category}: ${ruleText(doc)}\n` +
+      (conflictLines.length > 0 ? `${conflictLines.join('\n')}\n` : ''),
     stderr: '',
   };
 }
@@ -338,14 +447,8 @@ function cmdCandidate(args: ParsedArgs, ctx: CliEnvironment): CliResult {
     throw new CliUsageError(`Invalid agent "${agentValue}". Expected "manual" or "dsh".`);
   }
   const sourceAgent = agentValue as SourceAgent;
-  const conflicts = (args.values['conflicts-with'] ?? '')
-    .split(',')
-    .map((item) => item.trim())
-    .filter((item) => item !== '');
-  for (const conflictId of conflicts) {
-    const existing = findDoc(home, conflictId);
-    if (!existing) throw new CliUsageError(`Conflict target not found: ${conflictId}`);
-  }
+  const conflicts = parseIdList(args.values['conflicts-with']);
+  conflictRulesFor(home, scope, projectPath, conflicts);
   const duplicateCandidate = findDuplicateCandidate(home, scope, projectPath, text);
   if (duplicateCandidate) {
     throw new CliUsageError(`Candidate already exists with the same text in this scope: ${duplicateCandidate.meta.id}.`);
@@ -394,9 +497,6 @@ function cmdCandidates(args: ParsedArgs, ctx: CliEnvironment): CliResult {
 }
 
 function cmdConfirm(args: ParsedArgs, ctx: CliEnvironment): CliResult {
-  if (args.booleans.supersede === true || args.booleans['keep-both'] === true || args.values.supersede) {
-    throw new CliUsageError('--supersede/--keep-both are planned for T-07 and are not available yet.');
-  }
   const id = args.positionals[0];
   if (!id) throw new CliUsageError('Missing candidate id. Usage: tailor confirm <candidate-id>');
   if (args.positionals.length > 1) throw new CliUsageError('confirm takes exactly one candidate id.');
@@ -408,9 +508,26 @@ function cmdConfirm(args: ParsedArgs, ctx: CliEnvironment): CliResult {
     throw new CliUsageError(`"${id}" is not a candidate. Only candidates can be confirmed.`);
   }
   const candidate = doc as StoredCandidate;
-  if (candidate.meta.conflicts.length > 0) {
+  const conflicts = [...new Set(candidate.meta.conflicts)];
+  const supersedeIds = parseIdList(args.values.supersede);
+  const keepBoth = args.booleans['keep-both'] === true;
+  for (const supersedeId of supersedeIds) {
+    if (!conflicts.includes(supersedeId)) {
+      throw new CliUsageError(
+        `--supersede target ${supersedeId} is not in candidate conflicts (${conflicts.length > 0 ? conflicts.join(', ') : 'none'}).`,
+      );
+    }
+  }
+  if (conflicts.length === 0 && keepBoth) {
+    throw new CliUsageError(`Candidate ${id} has no conflicts; --keep-both is not needed.`);
+  }
+  const conflictRules = conflictRulesFor(home, candidate.meta.scope, candidate.meta.project_path, conflicts);
+  const supersededSet = new Set(supersedeIds);
+  const supersededRules = conflictRules.filter((rule) => supersededSet.has(rule.meta.id));
+  const keptRules = conflictRules.filter((rule) => !supersededSet.has(rule.meta.id));
+  if (keptRules.length > 0 && !keepBoth) {
     throw new CliUsageError(
-      `Candidate ${id} has unresolved conflicts (${candidate.meta.conflicts.join(', ')}). Conflict resolution is planned for T-07.`,
+      `Candidate ${id} has unresolved conflicts (${keptRules.map((rule) => rule.meta.id).join(', ')}). Choose --supersede <ids> or --keep-both.`,
     );
   }
   const duplicate = findDuplicateRule(home, candidate.meta.scope, candidate.meta.project_path, ruleText(candidate));
@@ -445,9 +562,19 @@ function cmdConfirm(args: ParsedArgs, ctx: CliEnvironment): CliResult {
     source: ruleDoc.meta.source,
     text,
   });
+  const conflictLines = recordConflictDecisions(
+    home,
+    ruleDoc.meta.id,
+    supersededRules,
+    keptRules,
+    id,
+  );
   return {
     exitCode: 0,
-    stdout: `Confirmed ${id} as ${ruleDoc.meta.id} [${ruleDoc.meta.scope}] ${ruleDoc.meta.category}: ${text}\nRun "tailor sync --target dsh" to apply active rules.\n`,
+    stdout:
+      `Confirmed ${id} as ${ruleDoc.meta.id} [${ruleDoc.meta.scope}] ${ruleDoc.meta.category}: ${text}\n` +
+      (conflictLines.length > 0 ? `${conflictLines.join('\n')}\n` : '') +
+      'Run "tailor sync --target dsh" to apply active rules.\n',
     stderr: '',
   };
 }
@@ -746,7 +873,13 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         result = cmdInstallSkill(parsed, ctx);
         break;
       case 'add':
-        parsed = parseArgs(rest, specFor(['category', 'scope', 'project', 'source-agent', 'source-quote'], []));
+        parsed = parseArgs(
+          rest,
+          specFor(
+            ['category', 'scope', 'project', 'source-agent', 'source-quote', 'conflicts-with', 'supersede'],
+            ['keep-both'],
+          ),
+        );
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdAdd(parsed, ctx);
         break;

@@ -203,7 +203,7 @@ source: {"kind":"correction","agent":"dsh","quote":"以后回答先用一句话�
 - `category`（MVP 固定六类，可扩展）：`communication` 沟通表达、`workflow` 做事流程、`tooling` 工具与命令、`output` 输出格式、`boundary` 禁区/安全、`project` 项目约定。
 - 候选文件结构相同，`id` 为 `c-0001`，`state` 为 `candidate`，多一个 `conflicts: ["r-0003"]` 字段（可为空）。
 - legacy 包：`id: "l-0001"`、`kind: "legacy"`、`source_path`、`sha256`、`scope`、`project_path`、`imported_at`；正文是原文件内容，**不做改写**。
-- 事件：`{ "at": "...", "type": "rule.added", ... }`，类型包括 `init`、`legacy.imported`、`candidate.created`、`rule.added`、`rule.confirmed`、`candidate.rejected`、`rule.disabled`、`rule.enabled`、`rule.superseded`、`sync.written`、`sync.skipped`、`report.generated`、`skill.installed`。
+- 事件：`{ "at": "...", "type": "rule.added", ... }`，类型包括 `init`、`legacy.imported`、`candidate.created`、`rule.added`、`rule.confirmed`、`candidate.rejected`、`rule.disabled`、`rule.enabled`、`rule.superseded`、`conflict.decided`、`sync.written`、`sync.skipped`、`report.generated`、`skill.installed`。
 - 写入采用临时文件 + rename；`tailor doctor` 检查字段完整性、ID 唯一、坏 JSON、断链引用、受管区块配对。
 
 ### 4.3 同步目标
@@ -252,7 +252,7 @@ tailor install-skill [--force]                       # 把 skills/tailor 放进 
 tailor import <file> [--scope global|project] [--project <dir>]
 tailor add "<rule>" [--category <cat>] [--scope global|project] [--project <dir>]
            [--source-agent manual|dsh] [--source-quote "<text>"]
-           [--supersede <id>] [--keep-both]
+           [--conflicts-with <ids>] [--supersede <ids>] [--keep-both]
 tailor candidate "<rule>" ... [--quote "<text>"] [--agent dsh] [--conflicts-with <ids>]
 tailor candidates
 tailor confirm <id> [--supersede <ids>] [--keep-both]
@@ -296,7 +296,7 @@ tailor --help | --version
 2. **证据溯源**：每条规则 `source` 必须包含 `kind`、`agent`、`quote`、`at`、`project`（实际 session id 若可取得则填）；legacy 包含 `source_path` + `sha256`；`tailor show` 展示原话与来源。
 3. **冲突检测与裁决**：
    - **语义冲突**由 DSH 当前 agent 在候选阶段对照 active 规则识别（它本来就在理解对话，不额外调用模型）；skill 把冲突 id 写进候选/展示给用户。
-   - **确定性检查**由 CLI 做：同 scope 完全相同/规范化后重复的规则拒绝；候选带 `conflicts` 时，`confirm` 必须带显式裁决（`--supersede` 或 `--keep-both`），否则拒绝；`--supersede` 会把旧规则置为 `disabled` 并记录 `superseded_by`，不会删除。
+   - **确定性检查**由 CLI 做：同 scope 完全相同/规范化后重复的规则拒绝；候选带 `conflicts` 时，`confirm` 必须带显式裁决（`--supersede` 或 `--keep-both`），否则拒绝；`--supersede` 会把旧规则置为 `disabled` 并记录 `superseded_by`（写 `rule.superseded`），不会删除；`--keep-both` 保留双方并写 `conflict.decided`。冲突目标必须是同 scope 的 active 规则；跨 scope 目标不算冲突，CLI 会拒绝。
    - 跨 scope 的差异视为优先级问题（项目 > 全局），不算冲突；技能只对同 scope 矛盾或显式覆盖全局时提示。
    - 明确写进文档：MVP 不做关键词“猜冲突”；语义冲突依赖当前 agent 的对照 + 用户裁决，不声称自动化 100%。
 4. **规则/事实分离**：MVP 不存事实；skill 遇到“记住我的名字/我的信息”等事实类请求，告知 V2 才支持“显式事实卡（来源 + 时间 + 确认）”，不擅自转成规则。

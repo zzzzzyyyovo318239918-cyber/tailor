@@ -41,9 +41,9 @@ node dist/cli.js sync --target dsh --dry-run
 node dist/cli.js sync --target dsh
 ```
 
-What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, and `sync` for the `dsh`, `codex`, and `claude-code` global targets (with `--dry-run` and `--check`). After installing the skill, start a new DSH session and say **"记下来：…"** (capture) or **"复盘"** (retro).
+What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, explicit conflict resolution (`--conflicts-with` with `--supersede` / `--keep-both`), and `sync` for the `dsh`, `codex`, and `claude-code` global targets (with `--dry-run` and `--check`). After installing the skill, start a new DSH session and say **"记下来：…"** (capture) or **"复盘"** (retro).
 
-Not yet implemented: project sync (`--project`), conflict resolution (`--supersede` / `--keep-both`), `doctor`, and `report`.
+Not yet implemented: project sync (`--project`), `doctor`, and `report`.
 
 ### Where the global rules are installed
 

@@ -38,9 +38,9 @@ node dist/cli.js sync --target dsh --dry-run
 node dist/cli.js sync --target dsh
 ```
 
-现已可用：`init`、`install-skill`、`import`、`add`、`candidate` / `candidates`、`confirm` / `reject`、`list`、`show`、`disable` / `enable`，以及 `dsh` / `codex` / `claude-code` 全局目标的 `sync`（支持 `--dry-run` / `--check`）。安装技能后，新开 DSH 会话说 **“记下来：……”** 或 **“复盘”** 即可使用。
+现已可用：`init`、`install-skill`、`import`、`add`、`candidate` / `candidates`、`confirm` / `reject`、`list`、`show`、`disable` / `enable`、显式冲突裁决（`--conflicts-with` 配合 `--supersede` / `--keep-both`），以及 `dsh` / `codex` / `claude-code` 全局目标的 `sync`（支持 `--dry-run` / `--check`）。安装技能后，新开 DSH 会话说 **“记下来：……”** 或 **“复盘”** 即可使用。
 
-尚未实现：项目级同步（`--project`）、冲突裁决（`--supersede` / `--keep-both`）、`doctor`、`report`。
+尚未实现：项目级同步（`--project`）、`doctor`、`report`。
 
 ### 全局规则装在哪
 

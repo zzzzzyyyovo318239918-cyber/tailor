@@ -1,7 +1,7 @@
 # Tailor — 验收记录
 
 > 每次人工验收 / DSH 实测后追加一条；写清日期、环境、命令、结果、未验证项。
-> 当前阶段：W1（T-01–T-05）与 T-06 已实现，DSH 首胜已实测；T-06 的「复盘」人工脚本已实测通过，「记下来」人工脚本待执行。
+> 当前阶段：W1（T-01–T-05）、T-06、T-07 已实现；DSH 首胜、T-06「复盘」与 T-07 冲突裁决（临时环境）已实测；T-06「记下来」人工脚本待执行。
 
 ## 环境基线（2026-12-19 实测）
 
@@ -56,7 +56,7 @@
 - `npm run build`：通过；`npm test`：15/15 通过（含新增 `test/skill.test.mjs` 4 项：安装/覆盖/默认路径/`candidate → confirm → sync` 协议路径）。
 - 推送 `5ce79a4` 后，CI run `50510910590` 成功：`test (20)`、`test (22)`、`test (24)` 三个 job 均 success。
 - `node dist/cli.js install-skill` → `Installed Tailor skill at %USERPROFILE%\.agents\skills\tailor`；`install-skill --force` 替换已安装副本并写入 `skill.installed` 事件。
-- 技能文件 `skills/tailor/SKILL.md` 已同步当前 CLI 参数（`--source-agent dsh --source-quote`、`--quote --agent dsh`、`--conflicts-with`）、`install-skill` 用法、T-07 未启用时的冲突降级（存候选、不覆盖）以及 Windows PowerShell 下 `tailor.cmd` 提示。
+- 技能文件 `skills/tailor/SKILL.md` 已同步当前 CLI 参数（`--source-agent dsh --source-quote`、`--quote --agent dsh`、`--conflicts-with`）、`install-skill` 用法、冲突降级与（T-07 完成后）显式裁决流程，以及 Windows PowerShell 下 `tailor.cmd` 提示。
 - `npm link` 后 `tailor.cmd --version` 输出 `0.0.0`、`tailor.cmd --help` 正常；`npm link` 生成的 `tailor.ps1` 在本机 PowerShell 执行策略下被拒绝，因此技能文档提示改用 `tailor.cmd`。同时修复了 CLI 入口判断：通过 junction/symlink 调用时用 realpath 比较 `argv[1]` 与 `import.meta.url`。
 - DSH 技能发现与加载：安装后 DSH 会话的技能目录列出 `tailor`（描述包含“记下来”“复盘”触发词）；在该会话调用技能成功，返回内容取自 `%USERPROFILE%\.agents\skills\tailor\SKILL.md`（base directory 为 `C:\Users\zzy\.agents\skills\tailor`）。
 - 说明：T-06 的两条人工脚本（①“记下来”→确认→新会话生效；②“复盘”→多条候选→逐条确认/拒绝→sync）尚未在真实 DSH 会话中由用户触发；自动测试覆盖了候选→确认→同步与技能安装路径。
@@ -69,6 +69,15 @@
 - `tailor sync --target dsh` → `Synced C:\Users\zzy\.dsh\AGENTS.md (4 rule(s), 1 legacy pack(s))`；`tailor sync --target dsh --check` → passed；DSH 会话随后重新注入该文件，受管区块出现 3 条新规则。
 - 未验证项：本轮没有冲突、没有事实/记忆请求，因此冲突裁决降级与事实拒绝未实测；「记下来」人工脚本待执行。
 
+### 2026-12-20 — T-07 冲突检测与显式裁决（自动测试 + 临时环境人工演练）
+
+- 自动检查：`npm run build` 通过；`npm test` 20/20 通过（新增 `test/conflict.test.mjs` 5 项：add 冲突未裁决报错、add `--keep-both`、add `--supersede` 停用旧规则并同步排除、candidate `confirm` 的 `--keep-both` / `--supersede` / 混合裁决、跨 scope 与无效目标拒绝）。
+- 人工演练环境：DSH 会话内使用 `tailor.cmd`；临时 `TAILOR_HOME=D:\DSH PROGRAM\.tmp\t07-manual-01\tailor`、`DSH_HOME=D:\DSH PROGRAM\.tmp\t07-manual-01\dsh`，未触碰真实规则库与真实 `~/.dsh/AGENTS.md`。
+- 场景一（keep-both）：`init` → `add "回答先给结论，再给步骤" --category workflow` 得 `r-0001` → `candidate "回答先给步骤，再给结论" --category workflow --quote "以后先给步骤再给结论" --agent dsh --conflicts-with r-0001` 得 `c-0001` → `confirm c-0001` 无裁决退出 1，报 `Candidate c-0001 has unresolved conflicts (r-0001). Choose --supersede <ids> or --keep-both.` → `confirm c-0001 --keep-both` 得 `r-0002`，`Kept both r-0001 and r-0002.`，`conflict.decided` 事件含 `decision=keep-both`、`candidate_id=c-0001` → `sync --target dsh` 写入 2 条 active 规则，`--check` passed。
+- 场景二（supersede）：新建 `c-0002`（`--conflicts-with r-0001`）→ `confirm c-0002 --supersede r-0001` 得 `r-0003`，输出 `Superseded r-0001 with r-0003 (old rule disabled, superseded_by=r-0003).`；`list --all --json` 中 `r-0001` 为 `disabled` 且 `superseded_by=r-0003`，`events.jsonl` 有 `rule.superseded` 与 `conflict.decided(decision=supersede)`；`sync` 后目标只含 `r-0002`/`r-0003`，旧规则被移除，生成 `.tailor.bak`，`--check` passed。
+- 技能文件 `skills/tailor/SKILL.md` 已更新：冲突三选一（`--supersede` / `--keep-both` / 保留旧规则）、`--conflicts-with` 用法、跨 scope 视为优先级不传冲突 id；已通过 `tailor install-skill --force` 刷新安装副本。
+- 未验证项：技能内 `ask_user_question` 的交互式冲突提问尚未在真实用户会话中触发；语义冲突仍由当前 agent 对照 `tailor list --json` 判断。
+
 ## 未实测 / 已知限制
 
 - `npm test` 在本机沙箱因 `spawn EPERM` 失败（测试断言本身通过）；CI 已用 Node 20/22/24 验证 `npm test` 通过（run 50504126818）。
@@ -76,5 +85,5 @@
 - 真实 Claude Code 会话：当前环境 `claude` 不在 PATH；`tailor sync --target claude-code` 仅完成文件级单测。
 - DSH 当前会话是否“实时热加载”未精确测量；本次观察到同步后当前会话被重新注入该文件，跨会话按 DSH 文档为新会话生效。
 - 非 Windows 平台：未做人工验收。
-- 尚未实现：项目级同步（T-08）、冲突裁决（T-07）、`doctor`、`report`。
-- T-06 人工脚本（真实 DSH 会话触发“记下来”/“复盘”）待执行并补记；`tailor install-skill` 已实现，`tailor` 通过 `npm link` 在 PATH 上，PowerShell 下使用 `tailor.cmd`。
+- 尚未实现：项目级同步（T-08）、`doctor`、`report`。
+- T-06 人工脚本（真实 DSH 会话触发“记下来”）待执行并补记；T-07 技能侧交互式冲突提问待真实用户会话触发；`tailor install-skill` 已实现，`tailor` 通过 `npm link` 在 PATH 上，PowerShell 下使用 `tailor.cmd`。

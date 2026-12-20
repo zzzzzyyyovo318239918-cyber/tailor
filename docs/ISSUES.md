@@ -67,6 +67,7 @@
   - 把人工脚本与结果写入 `docs/ACCEPTANCE.md`。
 
 ### T-07 — 冲突检测与显式裁决
+- 状态：实现完成（2026-12-20）；自动测试 `test/conflict.test.mjs` 5 项通过；在 DSH 会话中用临时 `TAILOR_HOME`/`DSH_HOME` 人工演练了 `--keep-both` 与 `--supersede`（旧规则 disabled + 事件 + sync 不含旧规则）；技能文档已同步冲突裁决流程；真实用户会话中的交互式冲突提问尚未触发。
 - 标签：`area:core, area:cli, area:dsh, priority:P0, size:M`
 - 依赖：T-04、T-06
 - 目标：不静默覆盖；冲突由用户裁决并留痕。
