@@ -49,9 +49,10 @@ This repository may be edited by several AI models (DSH, Codex, Gemini, etc.). K
 - After each coherent change (and before ending your turn), run:
 
   ```powershell
-  npm run checkpoint -- "<short summary of the change>"
+  node scripts/checkpoint.mjs "<short summary of the change>"
   ```
 
+  (`npm run checkpoint -- "<summary>"` is an alias; on PowerShell use `npm.cmd` if `.ps1` execution is blocked.)
   It stages all changes, makes a local commit, creates an annotated tag `backup/<YYYYMMDD-HHMMSS>`, and writes a full git bundle to `.backups/` (git-ignored; override the folder with `TAILOR_BACKUP_DIR`).
 - Do not push, force-push, rewrite history, delete tags or bundles, or discard work with `git reset --hard` / `git clean` / `git checkout` without explicit user approval. Push only after approval.
 - To restore one file: `git checkout <backup-tag> -- <path>`. To inspect or restore a whole state, create a new branch from the tag: `git switch -c restore/<tag> backup/<tag>`. Prefer a new branch over rewriting `main`.
