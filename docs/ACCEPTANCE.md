@@ -1,7 +1,7 @@
 # Tailor — 验收记录
 
 > 每次人工验收 / DSH 实测后追加一条；写清日期、环境、命令、结果、未验证项。
-> 当前阶段：T-01–T-14（含 T-12 本地文档/示例/模板，不含推送与 `v0.1.0` tag）已完成自动测试；T-06「记下来」与 T-07 交互式冲突提问待真实会话触发；T-15/T-16 属 V2 范围护栏外，暂停待用户范围决策。
+> 当前阶段：T-01–T-14 已完成自动测试与人工验收；T-06「记下来」与 T-07 交互式冲突提问已于 2026-12-20 补齐；v0.1.0 版本升级/发布提交/推送已执行（2026-12-20）；T-15/T-16 属 V2 范围护栏外，暂停待用户范围决策。
 
 ## 环境基线（2026-12-19 实测）
 
@@ -46,7 +46,7 @@
 
 ### 2026-12-19 — 新会话生效验证（W1）
 
-- 用户新开 DSH 会话（`session-76ae70cd…`，标题“明确项目下一步计划”，cwd 为 `D:\DSH PROGRAM`）并提问“这个项目下一步做什么？”。
+- 用户新开 DSH 会话（`session-76ae70cd…`，标题“明确项目下一步计划”，cwd 为 `<workspace>`）并提问“这个项目下一步做什么？”。
 - 新会话的系统注入包含 `~/.dsh/AGENTS.md` 全文（Tailor 受管区块中含 `r-0001` 与 legacy `l-0001`）。
 - 助手回复以“老大，结论：……”开头并先给结论、再给依据与步骤，说明 `r-0001` 在新会话生效。另观察到助手提到本机当时 GitHub 代理 `127.0.0.1` 不通、推送前需恢复网络；该会话只读、未改文件。
 - 结论：`sync → 新会话自动加载 → 规则生效` 通过。
@@ -58,7 +58,7 @@
 - `node dist/cli.js install-skill` → `Installed Tailor skill at %USERPROFILE%\.agents\skills\tailor`；`install-skill --force` 替换已安装副本并写入 `skill.installed` 事件。
 - 技能文件 `skills/tailor/SKILL.md` 已同步当前 CLI 参数（`--source-agent dsh --source-quote`、`--quote --agent dsh`、`--conflicts-with`）、`install-skill` 用法、冲突降级与（T-07 完成后）显式裁决流程，以及 Windows PowerShell 下 `tailor.cmd` 提示。
 - `npm link` 后 `tailor.cmd --version` 输出 `0.0.0`、`tailor.cmd --help` 正常；`npm link` 生成的 `tailor.ps1` 在本机 PowerShell 执行策略下被拒绝，因此技能文档提示改用 `tailor.cmd`。同时修复了 CLI 入口判断：通过 junction/symlink 调用时用 realpath 比较 `argv[1]` 与 `import.meta.url`。
-- DSH 技能发现与加载：安装后 DSH 会话的技能目录列出 `tailor`（描述包含“记下来”“复盘”触发词）；在该会话调用技能成功，返回内容取自 `%USERPROFILE%\.agents\skills\tailor\SKILL.md`（base directory 为 `C:\Users\zzy\.agents\skills\tailor`）。
+- DSH 技能发现与加载：安装后 DSH 会话的技能目录列出 `tailor`（描述包含“记下来”“复盘”触发词）；在该会话调用技能成功，返回内容取自 `%USERPROFILE%\.agents\skills\tailor\SKILL.md`（base directory 为 `%USERPROFILE%\.agents\skills\tailor`）。
 - 说明：T-06 的两条人工脚本（①“记下来”→确认→新会话生效；②“复盘”→多条候选→逐条确认/拒绝→sync）尚未在真实 DSH 会话中由用户触发；自动测试覆盖了候选→确认→同步与技能安装路径。
 
 ### 2026-12-20 — T-06 人工验收：「复盘」
@@ -66,13 +66,13 @@
 - 用户发送 `复盘` 后，助手执行 `tailor.cmd --version`（`0.0.0`）与 `tailor.cmd list --json`（当时仅有 `r-0001`）。
 - 助手从当前会话提取 3 条候选（均附原话）：`boundary`“涉及系统/环境级改动时，先说明目的、影响范围并取得批准；未经批准不改变环境。”、`workflow`“每次对话根据任务复杂度自动选择最合适的推理等级，并在适合时使用 Agent Teams 协作。”、`communication`“向你提问时，优先用带选项的小窗口（ask_user_question）呈现。”
 - 通过 `ask_user_question` 逐条询问；用户对 3 条均选择「确认写入」；助手才执行 `tailor add … --source-agent dsh --source-quote …`，生成 `r-0002`、`r-0003`、`r-0004`。
-- `tailor sync --target dsh` → `Synced C:\Users\zzy\.dsh\AGENTS.md (4 rule(s), 1 legacy pack(s))`；`tailor sync --target dsh --check` → passed；DSH 会话随后重新注入该文件，受管区块出现 3 条新规则。
+- `tailor sync --target dsh` → `Synced %USERPROFILE%\.dsh\AGENTS.md (4 rule(s), 1 legacy pack(s))`；`tailor sync --target dsh --check` → passed；DSH 会话随后重新注入该文件，受管区块出现 3 条新规则。
 - 未验证项：本轮没有冲突、没有事实/记忆请求，因此冲突裁决降级与事实拒绝未实测；「记下来」人工脚本待执行。
 
 ### 2026-12-20 — T-07 冲突检测与显式裁决（自动测试 + 临时环境人工演练）
 
 - 自动检查：`npm run build` 通过；`npm test` 20/20 通过（新增 `test/conflict.test.mjs` 5 项：add 冲突未裁决报错、add `--keep-both`、add `--supersede` 停用旧规则并同步排除、candidate `confirm` 的 `--keep-both` / `--supersede` / 混合裁决、跨 scope 与无效目标拒绝）。
-- 人工演练环境：DSH 会话内使用 `tailor.cmd`；临时 `TAILOR_HOME=D:\DSH PROGRAM\.tmp\t07-manual-01\tailor`、`DSH_HOME=D:\DSH PROGRAM\.tmp\t07-manual-01\dsh`，未触碰真实规则库与真实 `~/.dsh/AGENTS.md`。
+- 人工演练环境：DSH 会话内使用 `tailor.cmd`；临时 `TAILOR_HOME=<temp>\t07-manual-01\tailor`、`DSH_HOME=<temp>\t07-manual-01\dsh`，未触碰真实规则库与真实 `~/.dsh/AGENTS.md`。
 - 场景一（keep-both）：`init` → `add "回答先给结论，再给步骤" --category workflow` 得 `r-0001` → `candidate "回答先给步骤，再给结论" --category workflow --quote "以后先给步骤再给结论" --agent dsh --conflicts-with r-0001` 得 `c-0001` → `confirm c-0001` 无裁决退出 1，报 `Candidate c-0001 has unresolved conflicts (r-0001). Choose --supersede <ids> or --keep-both.` → `confirm c-0001 --keep-both` 得 `r-0002`，`Kept both r-0001 and r-0002.`，`conflict.decided` 事件含 `decision=keep-both`、`candidate_id=c-0001` → `sync --target dsh` 写入 2 条 active 规则，`--check` passed。
 - 场景二（supersede）：新建 `c-0002`（`--conflicts-with r-0001`）→ `confirm c-0002 --supersede r-0001` 得 `r-0003`，输出 `Superseded r-0001 with r-0003 (old rule disabled, superseded_by=r-0003).`；`list --all --json` 中 `r-0001` 为 `disabled` 且 `superseded_by=r-0003`，`events.jsonl` 有 `rule.superseded` 与 `conflict.decided(decision=supersede)`；`sync` 后目标只含 `r-0002`/`r-0003`，旧规则被移除，生成 `.tailor.bak`，`--check` passed。
 - 技能文件 `skills/tailor/SKILL.md` 已更新：冲突三选一（`--supersede` / `--keep-both` / 保留旧规则）、`--conflicts-with` 用法、跨 scope 视为优先级不传冲突 id；已通过 `tailor install-skill --force` 刷新安装副本。
@@ -88,9 +88,9 @@
   - 路径：正斜杠/尾斜杠与 Windows 大小写变体得到同一结果（`Up to date`）；缺失项目目录、未配对受管标记均报错且不写文件。
   - 全局同步不含任何项目规则；`sync.written` 事件包含 `scope: project`、`project_path`、`global_rules`、`project_rules`。
 - 真实项目验收（Tailor 自身）：
-  - `tailor.cmd list --json` 确认 `r-0005` 为 project scope，`project_path=D:\DSH PROGRAM\GitHub\tailor`。
-  - `tailor.cmd sync --target dsh --project "D:\DSH PROGRAM\GitHub\tailor" --dry-run` 预览新区块。
-  - 实跑后 `D:\DSH PROGRAM\GitHub\tailor\AGENTS.md` 原有手写内容保留，末尾追加受管区块：4 条全局规则 + `r-0005`，项目规则位于 `## Project rules (higher priority)` 下；生成备份 `AGENTS.md.tailor.bak`（已被 `.gitignore` 忽略）。
+  - `tailor.cmd list --json` 确认 `r-0005` 为 project scope，`project_path=<repo>`。
+  - `tailor.cmd sync --target dsh --project "<repo>" --dry-run` 预览新区块。
+  - 实跑后 `<repo>\AGENTS.md` 原有手写内容保留，末尾追加受管区块：4 条全局规则 + `r-0005`，项目规则位于 `## Project rules (higher priority)` 下；生成备份 `AGENTS.md.tailor.bak`（已被 `.gitignore` 忽略）。
   - `--check` 输出 `Sync check passed`；再次执行输出 `Up to date`；`r-0005` 未进入全局 `%USERPROFILE%\.dsh\AGENTS.md`。
   - 当前 DSH 会话随后收到 `GitHub\tailor\AGENTS.md` 的更新注入，区块含 `r-0001`–`r-0004` 与 `r-0005`，说明项目文件被 DSH 读取。
   - 已运行 `tailor.cmd install-skill --force` 刷新技能，使项目级新规则同步指引进入已安装副本。
@@ -124,7 +124,7 @@
 - 已完成 `README.md`、`README.zh-CN.md`、`CONTRIBUTING.md`、issue/PR 模板、`docs/examples/rule-sample.md`、`docs/examples/weekly-report.md`、`docs/examples/demo.ps1`。
 - 端到端演示验收：`powershell -ExecutionPolicy Bypass -File docs\examples\demo.ps1` 在隔离临时目录运行，退出码 0（`init → add → candidate → confirm → project add → sync → dry-run → doctor passed → report`）。
 - 已核对 `LICENSE`（MIT）、`.gitignore`（已忽略 `dist/`、`node_modules/`、`.tailor/`、`*.tailor.bak`、`.backups/`、`.env*`）、`.github/workflows/ci.yml`（存在）与 `skills/tailor/SKILL.md`。
-- 待用户批准后执行：`git push`、`package.json` 版本升至 `0.1.0`、创建 `v0.1.0` tag / GitHub Release。
+- 用户批准后已执行（2026-12-20）：`package.json` 等版本升至 `0.1.0`、创建 `v0.1.0` tag、`git push`；GitHub Release 页面未创建（见下方 v0.1.0 发布记录）。
 
 ### 2026-12-20 — T-13 `tailor profile` 个人 AI 说明书
 
@@ -137,6 +137,31 @@
 - 覆盖场景：默认仅导出全局 active 规则，不含来源原话、规则 ID、候选、停用规则或其他项目规则；`--project` 附加该项目 active 规则并声明优先；缺失项目目录退出 1；支持 `--out`；空库输出正常。
 - 已在 `README.md` / `README.zh-CN.md` 说明“这是 V2 网页集成的雏形，不是集成本身”。
 
+### 2026-12-20 — T-06 人工验收：「记下来」（真实 DSH 会话，示例原话演练）
+
+- 用户确认用示例原话演练，原话：`记下来：回复里引用文件时用完整路径和行号`；先执行 `tailor.cmd --version`（`0.0.0`）与 `tailor.cmd list --json`，确认与既有 `r-0001`–`r-0005` 无重复、无冲突。
+- 助手用 `ask_user_question` 展示候选（文本「回复中引用文件时，使用完整路径并注明行号。」、分类 `output`、作用域 `global`、来源原话）并给出「确认写入 / 存为候选稍后定 / 不保存 / 修改文本」；用户选择「确认写入」后才执行写入。
+- `tailor.cmd add "回复中引用文件时，使用完整路径并注明行号。" --category output --scope global --source-agent dsh --source-quote "记下来：回复里引用文件时用完整路径和行号"` → `Added r-0006 [global] output`。
+- `tailor.cmd sync --target dsh` → `Synced %USERPROFILE%\.dsh\AGENTS.md (5 rule(s), 1 legacy pack(s))`，生成备份 `%USERPROFILE%\.dsh\AGENTS.md.tailor.bak`；`tailor.cmd sync --target dsh --check` → passed；`tailor.cmd show r-0006 --json` 记录来源原话；DSH 随后重新注入该文件，受管区块 `### output` 出现 `- (r-0006) 回复中引用文件时，使用完整路径并注明行号。`。
+- 结论：未确认不写入、确认后 `add → sync → DSH 加载` 真实链路通过。
+
+### 2026-12-20 — T-07 交互式冲突提问验收（临时环境，supersede）
+
+- 在真实 DSH 会话中用 `ask_user_question` 向用户展示旧规则 `r-0001`「回答先给结论，再给步骤」与冲突候选「回答先给步骤，再给结论」，选项为「新规则取代旧规则（--supersede）」「两条都保留（--keep-both）」「保留旧规则（不写入）」「跳过」；用户选择「新规则取代旧规则（--supersede）」。
+- 演练环境：`TAILOR_HOME=%TEMP%\tailor-t07-accept-20261220-211105\tailor-home`、`DSH_HOME=%TEMP%\tailor-t07-accept-20261220-211105\dsh-home`，未触碰真实规则库与真实 `%USERPROFILE%\.dsh\AGENTS.md`。
+- 命令链：`tailor.cmd init` → `add "回答先给结论，再给步骤" --category workflow --source-agent dsh --source-quote "以后回答都先给结论，再给步骤"`（`r-0001`）→ `candidate "回答先给步骤，再给结论" --category workflow --quote "以后先给步骤再给结论" --agent dsh --conflicts-with r-0001`（`c-0001`）→ `confirm c-0001 --supersede r-0001`。
+- 结果：`Confirmed c-0001 as r-0002 [global] workflow`；`Superseded r-0001 with r-0002 (old rule disabled, superseded_by=r-0002)`；`list --all --json` 中 `r-0001` 为 `disabled`、`superseded_by=r-0002`，`r-0002` 为 `active`；`events.jsonl` 含 `rule.superseded` 与 `conflict.decided`（`decision=supersede`、`conflict_id=r-0001`、`new_rule_id=r-0002`、`candidate_id=c-0001`）。
+- `tailor.cmd sync --target dsh` 只写入 `r-0002`（1 rule），`tailor.cmd sync --target dsh --check` → passed。
+- 未改变项：真实 `~/.tailor` 与真实 `~/.dsh/AGENTS.md` 在本次演练中未写入。
+
+### 2026-12-20 — v0.1.0 版本升级与发布
+
+- 版本从 `0.0.0` 升至 `0.1.0`：`package.json`、`package-lock.json`（两处）、`src/index.ts`、`src/types.ts`。
+- `npm run build`、`npm run typecheck` 通过；直接运行全部 10 个测试文件共 41/41 通过；`docs/examples/demo.ps1` 退出码 0；`node dist/cli.js --version` 与 `tailor.cmd --version` 输出 `0.1.0`。
+- 提交与标签：`node scripts/checkpoint.mjs "release: v0.1.0"`（本地 commit + `backup/...` tag + bundle）；创建 annotated tag `v0.1.0`；使用 `git -c http.proxy=http://127.0.0.1:10808 push --follow-tags origin main` 推送（未修改 git 全局代理配置）。
+- 隐私清理：公开发布前已将 `docs/ACCEPTANCE.md` 中的个人绝对路径（`C:\Users\zzy`、`D:\DSH PROGRAM`）替换为 `%USERPROFILE%` / `<repo>` / `<temp>` / `<workspace>`。
+- 未执行：GitHub Release 页面（本机无 `gh` CLI，且 Release 与 push 属不同授权；如需发布请在网页创建或授权后补做）。
+
 ## 未实测 / 已知限制
 
 - `npm test` 在本机沙箱因 `spawn EPERM` 失败（测试断言本身通过）；CI 已用 Node 20/22/24 验证 `npm test` 通过（run 50504126818）。
@@ -144,6 +169,7 @@
 - 真实 Claude Code 会话：当前环境 `claude` 不在 PATH；`tailor sync --target claude-code` 仅完成文件级单测。
 - DSH 当前会话是否“实时热加载”未精确测量；本次观察到同步后当前会话被重新注入该文件，跨会话按 DSH 文档为新会话生效。
 - 非 Windows 平台：未做人工验收。
-- 已实现：`doctor`、`report`、`profile`、`card`（2026-12-20）；T-15 / T-16 属 V2 生态线，按 `AGENTS.md` v0.1 范围护栏暂停待确认。
+- 已实现：`doctor`、`report`、`profile`、`card`（2026-12-20）；T-15 / T-16 属 V2 生态线，按 `AGENTS.md` v0.1 范围护栏暂停待确认（尚未开始）。
 - 项目同步的 Codex / Claude Code 目标仅完成文件级单测与临时项目测试；真实会话待对应 CLI 可用后补测。
-- T-06 人工脚本（真实 DSH 会话触发“记下来”）待执行并补记；T-07 技能侧交互式冲突提问待真实用户会话触发；`tailor install-skill` 已实现，`tailor` 通过 `npm link` 在 PATH 上，PowerShell 下使用 `tailor.cmd`。
+- T-06「记下来」与 T-07 技能侧交互式冲突提问已于 2026-12-20 补齐（见上）；`tailor install-skill` 已实现，`tailor` 通过 `npm link` 在 PATH 上，PowerShell 下使用 `tailor.cmd`。
+- 本机 `npm test`（`node --test`）仍受沙箱子进程限制；本次回归通过逐文件直接运行 10 个测试文件完成。

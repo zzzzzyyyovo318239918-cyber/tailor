@@ -56,7 +56,7 @@
 ## 里程碑 M2 — 捕获闭环（W2）
 
 ### T-06 — DSH skill：记下来 / 复盘
-- 状态：实现完成（2026-12-20）；自动测试、技能安装、DSH 技能发现与「复盘」人工脚本（r-0002/3/4 已确认、写入并同步）通过；「记下来」人工脚本待执行并补记 `docs/ACCEPTANCE.md`。
+- 状态：完成（2026-12-20）；自动测试、技能安装、DSH 技能发现与「复盘」人工脚本（r-0002/3/4 已确认、写入并同步）通过；「记下来」人工脚本已于 2026-12-20 在真实 DSH 会话完成（示例原话演练，写入 r-0006 并同步），记录在 `docs/ACCEPTANCE.md`。
 - 标签：`area:dsh, priority:P0, size:M`
 - 依赖：T-04、T-05
 - 目标：把 `skills/tailor/SKILL.md` 落地为可用技能，完成“对话内提候选→确认→写入→同步”。
@@ -67,7 +67,7 @@
   - 把人工脚本与结果写入 `docs/ACCEPTANCE.md`。
 
 ### T-07 — 冲突检测与显式裁决
-- 状态：实现完成（2026-12-20）；自动测试 `test/conflict.test.mjs` 5 项通过；在 DSH 会话中用临时 `TAILOR_HOME`/`DSH_HOME` 人工演练了 `--keep-both` 与 `--supersede`（旧规则 disabled + 事件 + sync 不含旧规则）；技能文档已同步冲突裁决流程；真实用户会话中的交互式冲突提问尚未触发。
+- 状态：完成（2026-12-20）；自动测试 `test/conflict.test.mjs` 5 项通过；在 DSH 会话中用临时 `TAILOR_HOME`/`DSH_HOME` 人工演练了 `--keep-both` 与 `--supersede`（旧规则 disabled + 事件 + sync 不含旧规则）；2026-12-20 已用 `ask_user_question` 完成真实用户会话中的交互式冲突提问（用户选择 `--supersede`，临时环境，不碰真实规则库），记录在 `docs/ACCEPTANCE.md`；技能文档已同步冲突裁决流程。
 - 标签：`area:core, area:cli, area:dsh, priority:P0, size:M`
 - 依赖：T-04、T-06
 - 目标：不静默覆盖；冲突由用户裁决并留痕。
@@ -118,7 +118,7 @@
 - 验收：单测构造 7 天事件窗口 + 规则文件，校验报告数字；报告可读；空数据也能生成。
 
 ### T-12 — 文档、示例与 v0.1.0 发布
-- 状态：本地交付完成（2026-12-20）；已更新 `README.md` / `README.zh-CN.md`，新增 `CONTRIBUTING.md`、`.github/ISSUE_TEMPLATE/`、`.github/pull_request_template.md`、`docs/examples/rule-sample.md`、`docs/examples/weekly-report.md`、`docs/examples/demo.ps1`（隔离临时目录端到端实测通过）；已检查 `LICENSE`、`.gitignore`、`ci.yml` 与 `skills/tailor/SKILL.md`；**待批准：`git push`、`package.json` 版本号升级与 `v0.1.0` tag/Release**（未擅自推送或打正式发布 tag）。
+- 状态：完成（2026-12-20）；已更新 `README.md` / `README.zh-CN.md`，新增 `CONTRIBUTING.md`、`.github/ISSUE_TEMPLATE/`、`.github/pull_request_template.md`、`docs/examples/rule-sample.md`、`docs/examples/weekly-report.md`、`docs/examples/demo.ps1`（隔离临时目录端到端实测通过）；已检查 `LICENSE`、`.gitignore`、`ci.yml` 与 `skills/tailor/SKILL.md`；版本号已升至 `0.1.0`，已创建 `v0.1.0` tag 并推送（用户批准后执行，2026-12-20）；GitHub Release 页面未创建（本机无 `gh` CLI）。
 - 标签：`area:docs, priority:P0, size:M`
 - 依赖：T-01–T-11
 - 目标：新用户能按 README 复现；仓库可公开。
