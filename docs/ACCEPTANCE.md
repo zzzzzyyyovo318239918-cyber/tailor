@@ -126,6 +126,11 @@
 - 已核对 `LICENSE`（MIT）、`.gitignore`（已忽略 `dist/`、`node_modules/`、`.tailor/`、`*.tailor.bak`、`.backups/`、`.env*`）、`.github/workflows/ci.yml`（存在）与 `skills/tailor/SKILL.md`。
 - 待用户批准后执行：`git push`、`package.json` 版本升至 `0.1.0`、创建 `v0.1.0` tag / GitHub Release。
 
+### 2026-12-20 — T-13 `tailor profile` 个人 AI 说明书
+
+- 自动检查：`npm run build`、`npm run typecheck` 通过；全部 9 个测试文件共 39/39 通过（新增 `test/profile.test.mjs` 2 项）。
+- 覆盖场景：按分类输出全局 active 规则与来源统计（correction/manual/quoted）；排除 disabled、candidate 和 project 规则；支持 `--out` 与 `--json`；空库输出正常；声明非完整 memory/fact profile。
+
 ## 未实测 / 已知限制
 
 - `npm test` 在本机沙箱因 `spawn EPERM` 失败（测试断言本身通过）；CI 已用 Node 20/22/24 验证 `npm test` 通过（run 50504126818）。

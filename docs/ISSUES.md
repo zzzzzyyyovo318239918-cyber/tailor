@@ -126,6 +126,7 @@
 - 验收：从干净克隆执行 README 步骤成功；所有 issue 勾选；验收清单与已知限制公开写清；GitHub 仓库可见。
 
 ### T-13 —（stretch，可不做）`tailor profile` 个人 AI 说明书
+- 状态：完成（2026-12-20）。新增 `src/profile.ts` 与 `test/profile.test.mjs`（2 项），全量 39/39 通过；支持 `--out` / `--json`，按分类汇总全局 active 规则与来源计数，排除候选/停用/项目规则，并声明不代表完整记忆。
 - 标签：`area:report, priority:P2, size:S`
 - 依赖：T-03、T-11
 - 目标：按分类输出可读的“个人 AI 说明书” Markdown（active 规则 + 来源数量），为 V2 UI 备数据；不做 UI，不声称是完整 memory。
