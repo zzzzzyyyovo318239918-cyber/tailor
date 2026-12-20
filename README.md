@@ -52,7 +52,9 @@ powershell -ExecutionPolicy Bypass -File docs\examples\demo.ps1
 
 Sample artifacts: [docs/examples/rule-sample.md](docs/examples/rule-sample.md) and [docs/examples/weekly-report.md](docs/examples/weekly-report.md).
 
-What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, explicit conflict resolution (`--conflicts-with` with `--supersede` / `--keep-both`), `sync` for `dsh`, `codex`, and `claude-code` global and project targets (with `--dry-run` and `--check`), `doctor` (`--target`, `--project`, `--json`), and `report` (`--days`, `--out`, `--json`). After installing the skill, start a new DSH session and say **"记下来：…"** (capture) or **"复盘"** (retro).
+What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, explicit conflict resolution (`--conflicts-with` with `--supersede` / `--keep-both`), `sync` for `dsh`, `codex`, and `claude-code` global and project targets (with `--dry-run` and `--check`), `doctor` (`--target`, `--project`, `--json`), `report` (`--days`, `--out`, `--json`), `profile` (`--out`, `--json`), and `card` (`--project`, `--out`). After installing the skill, start a new DSH session and say **"记下来：…"** (capture) or **"复盘"** (retro).
+
+`tailor card` outputs a copy-pasteable plain-Markdown rule card without source quotes; it is an early preview for V2 web-chat integration, not a web integration itself.
 
 ### Known untested items / limitations
 

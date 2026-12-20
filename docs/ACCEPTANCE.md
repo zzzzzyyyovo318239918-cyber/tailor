@@ -1,7 +1,7 @@
 # Tailor — 验收记录
 
 > 每次人工验收 / DSH 实测后追加一条；写清日期、环境、命令、结果、未验证项。
-> 当前阶段：W1（T-01–T-05）、T-06、T-07、T-08 已实现；DSH 首胜、T-06「复盘」、T-07 冲突裁决（临时环境）与 T-08 项目同步（自动测试 + Tailor 真实项目）已实测；T-06「记下来」与 T-07 交互式冲突提问待真实会话触发。
+> 当前阶段：T-01–T-14（含 T-12 本地文档/示例/模板，不含推送与 `v0.1.0` tag）已完成自动测试；T-06「记下来」与 T-07 交互式冲突提问待真实会话触发；T-15/T-16 属 V2 范围护栏外，暂停待用户范围决策。
 
 ## 环境基线（2026-12-19 实测）
 
@@ -131,6 +131,12 @@
 - 自动检查：`npm run build`、`npm run typecheck` 通过；全部 9 个测试文件共 39/39 通过（新增 `test/profile.test.mjs` 2 项）。
 - 覆盖场景：按分类输出全局 active 规则与来源统计（correction/manual/quoted）；排除 disabled、candidate 和 project 规则；支持 `--out` 与 `--json`；空库输出正常；声明非完整 memory/fact profile。
 
+### 2026-12-20 — T-14 `tailor card` 通用规则卡导出
+
+- 自动检查：`npm run build`、`npm run typecheck` 通过；全部 10 个测试文件共 41/41 通过（新增 `test/card.test.mjs` 2 项）。
+- 覆盖场景：默认仅导出全局 active 规则，不含来源原话、规则 ID、候选、停用规则或其他项目规则；`--project` 附加该项目 active 规则并声明优先；缺失项目目录退出 1；支持 `--out`；空库输出正常。
+- 已在 `README.md` / `README.zh-CN.md` 说明“这是 V2 网页集成的雏形，不是集成本身”。
+
 ## 未实测 / 已知限制
 
 - `npm test` 在本机沙箱因 `spawn EPERM` 失败（测试断言本身通过）；CI 已用 Node 20/22/24 验证 `npm test` 通过（run 50504126818）。
@@ -138,6 +144,6 @@
 - 真实 Claude Code 会话：当前环境 `claude` 不在 PATH；`tailor sync --target claude-code` 仅完成文件级单测。
 - DSH 当前会话是否“实时热加载”未精确测量；本次观察到同步后当前会话被重新注入该文件，跨会话按 DSH 文档为新会话生效。
 - 非 Windows 平台：未做人工验收。
-- 尚未实现：`doctor`、`report`。
+- 已实现：`doctor`、`report`、`profile`、`card`（2026-12-20）；T-15 / T-16 属 V2 生态线，按 `AGENTS.md` v0.1 范围护栏暂停待确认。
 - 项目同步的 Codex / Claude Code 目标仅完成文件级单测与临时项目测试；真实会话待对应 CLI 可用后补测。
 - T-06 人工脚本（真实 DSH 会话触发“记下来”）待执行并补记；T-07 技能侧交互式冲突提问待真实用户会话触发；`tailor install-skill` 已实现，`tailor` 通过 `npm link` 在 PATH 上，PowerShell 下使用 `tailor.cmd`。

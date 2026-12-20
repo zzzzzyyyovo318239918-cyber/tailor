@@ -133,6 +133,7 @@
 - 验收：`tailor profile [--out]` 输出按分类分组的规则摘要；不包含候选/停用；单测。
 
 ### T-14 —（stretch，可选）通用规则卡导出
+- 状态：完成（2026-12-20）。新增 `src/card.ts` 与 `test/card.test.mjs`（2 项），全量 41/41 通过；支持 `--project` / `--out`，仅输出 active 规则（不含来源引用、候选与停用）；已在 `README.md` / `README.zh-CN.md` 注明“这是 V2 网页集成的雏形，不是集成本身”。
 - 标签：`area:report, priority:P2, size:S`
 - 依赖：T-03
 - 目标：顺手照顾“全部 AI 使用”的 B 目标：把 active 全局规则输出成一段可粘贴到 ChatGPT / Claude / 豆包 / Kimi 的纯文本规则卡。

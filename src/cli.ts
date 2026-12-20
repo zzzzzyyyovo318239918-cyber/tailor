@@ -47,6 +47,7 @@ import { formatSyncOutput, syncTarget, type SyncResult } from './sync.js';
 import { formatDoctorReport, runDoctor } from './doctor.js';
 import { buildReport, formatReportMarkdown, writeReportFile } from './report.js';
 import { buildProfile, formatProfileMarkdown } from './profile.js';
+import { renderRuleCard } from './card.js';
 
 export interface CliEnvironment {
   env: NodeJS.ProcessEnv;
@@ -86,6 +87,7 @@ Usage:
   tailor doctor [--target dsh|codex|claude-code] [--project <dir>] [--json]
   tailor report [--days <n>] [--out <file>] [--json]
   tailor profile [--out <file>] [--json]
+  tailor card [--project <dir>] [--out <file>]
 
 Global options:
   --home <dir>   Tailor data directory (default: ~/.tailor or $TAILOR_HOME)
@@ -890,6 +892,28 @@ function cmdProfile(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   return { exitCode: 0, stdout: output, stderr: '' };
 }
 
+function cmdCard(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  if (args.positionals.length > 0) {
+    throw new CliUsageError('card takes no positional arguments.');
+  }
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  const output = renderRuleCard({
+    home,
+    cwd: ctx.cwd,
+    project: args.values.project ?? null,
+  });
+  const outArg = args.values.out;
+  if (outArg !== undefined && outArg.trim() !== '') {
+    const written = writeReportFile(path.resolve(ctx.cwd, outArg), output);
+    return {
+      exitCode: 0,
+      stdout: `Wrote rule card to ${written}\n`,
+      stderr: '',
+    };
+  }
+  return { exitCode: 0, stdout: output, stderr: '' };
+}
+
 function cmdInstallSkill(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   if (args.positionals.length > 0) {
     throw new CliUsageError('install-skill takes no positional arguments.');
@@ -1038,6 +1062,11 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         parsed = parseArgs(rest, specFor(['out'], ['json']));
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdProfile(parsed, ctx);
+        break;
+      case 'card':
+        parsed = parseArgs(rest, specFor(['project', 'out'], []));
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdCard(parsed, ctx);
         break;
       default:
         throw new CliUsageError(`Unknown command "${command}". Run "tailor --help" for usage.`);

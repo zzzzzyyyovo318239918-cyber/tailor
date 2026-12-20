@@ -48,7 +48,9 @@ powershell -ExecutionPolicy Bypass -File docs\examples\demo.ps1
 
 示例文件：[docs/examples/rule-sample.md](docs/examples/rule-sample.md) 和 [docs/examples/weekly-report.md](docs/examples/weekly-report.md)。
 
-现已可用：`init`、`install-skill`、`import`、`add`、`candidate` / `candidates`、`confirm` / `reject`、`list`、`show`、`disable` / `enable`、显式冲突裁决（`--conflicts-with` 配合 `--supersede` / `--keep-both`）、`dsh` / `codex` / `claude-code` 全局与项目目标的 `sync`（支持 `--dry-run` / `--check`）、`doctor`（`--target`、`--project`、`--json`）和 `report`（`--days`、`--out`、`--json`）。安装技能后，新开 DSH 会话说 **“记下来：……”** 或 **“复盘”** 即可使用。
+现已可用：`init`、`install-skill`、`import`、`add`、`candidate` / `candidates`、`confirm` / `reject`、`list`、`show`、`disable` / `enable`、显式冲突裁决（`--conflicts-with` 配合 `--supersede` / `--keep-both`）、`dsh` / `codex` / `claude-code` 全局与项目目标的 `sync`（支持 `--dry-run` / `--check`）、`doctor`（`--target`、`--project`、`--json`）、`report`（`--days`、`--out`、`--json`）、`profile`（`--out`、`--json`）和 `card`（`--project`、`--out`）。安装技能后，新开 DSH 会话说 **“记下来：……”** 或 **“复盘”** 即可使用。
+
+`tailor card` 输出不含来源引用的纯文本规则卡，可直接粘贴到网页 AI 对话中；这是 V2 网页集成的雏形，不是集成本身。
 
 ### 已知限制 / 未实测项
 
