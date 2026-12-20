@@ -98,6 +98,14 @@ npm test
 node dist/cli.js --help
 ```
 
+When several AI models edit this repository, make a checkpoint after every coherent change:
+
+```powershell
+npm run checkpoint -- "short summary of the change"
+```
+
+That creates a local commit, an annotated `backup/<timestamp>` tag, and a full `git bundle` in `.backups/` (git-ignored). It does not push; push after approval. The full protocol is in [AGENTS.md](AGENTS.md).
+
 Node.js >= 20, TypeScript, zero runtime dependencies. See [AGENTS.md](AGENTS.md) for the development guardrails, [docs/PLAN.md](docs/PLAN.md) for the design, and [docs/ISSUES.md](docs/ISSUES.md) for the issues.
 
 ## License

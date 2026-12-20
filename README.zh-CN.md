@@ -95,6 +95,14 @@ npm test
 node dist/cli.js --help
 ```
 
+多个 AI 模型共同修改本仓库时，每次完整改动后做一次检查点：
+
+```powershell
+npm run checkpoint -- "这次改动的一句话说明"
+```
+
+它会生成一个本地提交、一个 `backup/<时间戳>` 注释标签，以及 `.backups/` 下的完整 `git bundle`（该目录已被 git 忽略）。它不会推送；推送仍需先获批准。完整协议见 [AGENTS.md](AGENTS.md)。
+
 需要 Node.js >= 20、TypeScript，运行时零依赖。开发约束见 [AGENTS.md](AGENTS.md)，设计见 [docs/PLAN.md](docs/PLAN.md)，任务见 [docs/ISSUES.md](docs/ISSUES.md)。
 
 ## 许可证

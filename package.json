@@ -17,6 +17,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test test/*.test.mjs",
+    "checkpoint": "node scripts/checkpoint.mjs",
     "start": "node dist/cli.js"
   },
   "engines": {

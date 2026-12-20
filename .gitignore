@@ -6,5 +6,6 @@ coverage/
 Thumbs.db
 .tailor/
 *.tailor.bak
+.backups/
 .env
 .env.*
