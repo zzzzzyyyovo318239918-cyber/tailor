@@ -79,7 +79,7 @@ Usage:
   tailor show <id> [--json]
   tailor disable <rule-id>
   tailor enable <rule-id>
-  tailor sync [--target dsh|codex|claude-code] [--dry-run] [--check]
+  tailor sync [--target dsh|codex|claude-code] [--project <dir>] [--dry-run] [--check]
 
 Global options:
   --home <dir>   Tailor data directory (default: ~/.tailor or $TAILOR_HOME)
@@ -90,17 +90,20 @@ Data (default ~/.tailor):
   config.json, rules/, candidates/, legacy/, reports/, events.jsonl
 
 Targets for sync:
-  dsh         $DSH_HOME/AGENTS.md (default ~/.dsh/AGENTS.md)
-  codex       $CODEX_HOME/AGENTS.md (default ~/.codex/AGENTS.md)
-  claude-code ~/.claude/CLAUDE.md (or $CLAUDE_CONFIG_DIR/CLAUDE.md)
+  dsh         global: $DSH_HOME/AGENTS.md; project: <project>/AGENTS.md
+  codex       global: $CODEX_HOME/AGENTS.md; project: <project>/AGENTS.md
+  claude-code global: ~/.claude/CLAUDE.md (or $CLAUDE_CONFIG_DIR/CLAUDE.md);
+              project: <project>/CLAUDE.md
 
 Sync writes only the <!-- tailor:begin ... --> managed block and never edits content
-outside it. Candidates are never synced; only confirmed rules and imported legacy packs
-are written. install-skill copies the bundled DSH skill to $DSH_AGENTS_HOME/skills/tailor
-(default ~/.agents/skills/tailor). Conflicts are resolved only with --supersede <ids>
-(disable old rules and record superseded_by) or --keep-both (record the decision and keep
-both active). Cross-scope differences are priority (project > global), not conflicts.
-Project sync, report and doctor are planned for later milestones (see docs/ISSUES.md).
+outside it. Candidates are never synced; only confirmed rules are written. Global sync
+also includes imported legacy packs; project sync writes global rules plus that
+project's rules, with project rules taking priority. install-skill copies the bundled
+DSH skill to $DSH_AGENTS_HOME/skills/tailor (default ~/.agents/skills/tailor). Conflicts
+are resolved only with --supersede <ids> (disable old rules and record superseded_by) or
+--keep-both (record the decision and keep both active). Cross-scope differences are
+priority (project > global), not conflicts. Report and doctor are planned for later
+milestones (see docs/ISSUES.md).
 `;
 
 interface Spec {

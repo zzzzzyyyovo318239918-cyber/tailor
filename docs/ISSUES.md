@@ -80,6 +80,7 @@
 ## 里程碑 M3 — 跨项目 / 跨 agent（W3）
 
 ### T-08 — 项目 scope 与项目同步
+- 状态：实现完成（2026-12-20）；自动测试 `test/project.test.mjs` 4 项 + 全量 24 项通过；已在 Tailor 仓库实测 `r-0005` 写入项目 `AGENTS.md`（4 条全局规则 + 1 条项目规则、项目优先声明、幂等、`--check` 通过、未进入全局文件）；Codex/Claude Code 项目目标仅文件级单测，真实会话待补测。
 - 标签：`area:core, area:export, priority:P1, size:M`
 - 依赖：T-05
 - 目标：项目级规则只作用于该项目，并写入项目目标文件。

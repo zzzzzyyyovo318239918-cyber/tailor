@@ -241,6 +241,7 @@ source: {"kind":"correction","agent":"dsh","quote":"以后回答先用一句话�
 - 写入前对已有文件做一次备份（`<file>.tailor.bak`）；`--dry-run` 输出 diff；`--check` 只检查不写入（用于 CI/验收）。
 - 注入内容不包含 `source.quote` 等证据字段，保持 AGENTS.md 精简；证据在 `tailor show` 中查看。
 - 同步只包含 `state=active` 的规则；`candidates/` 与 `state=disabled` 永不进入目标文件。
+- 项目同步（`sync --project <dir>`）的受管区块包含全局 active 规则 + 该项目 active 规则，写在项目 `AGENTS.md`（dsh/codex）或 `CLAUDE.md`（claude-code）中；项目规则在后，位于 `## Project rules (higher priority)` 下并声明优先。全局 legacy 包只进入全局目标，不复制进项目区块。
 
 ## 5. CLI 与 DSH skill 协议
 

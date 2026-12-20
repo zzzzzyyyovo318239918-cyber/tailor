@@ -13,8 +13,10 @@ import {
   listLegacy,
   listRules,
   loadConfig,
+  normalizeProjectPath,
   ruleText,
   samePath,
+  scopeKey,
   type Config,
   type StoredLegacy,
   type StoredRule,
@@ -47,8 +49,8 @@ export interface SyncOptions {
 export interface SyncResult {
   target: TargetName;
   path: string;
-  scope: 'global';
-  projectPath: null;
+  scope: 'global' | 'project';
+  projectPath: string | null;
   dryRun: boolean;
   check: boolean;
   changed: boolean;
@@ -56,6 +58,8 @@ export interface SyncResult {
   exitCode: number;
   backupPath: string | null;
   ruleIds: string[];
+  globalRuleIds: string[];
+  projectRuleIds: string[];
   legacyIds: string[];
   skippedLegacyIds: string[];
   diff: string;
@@ -95,6 +99,10 @@ export function resolveTargetPath(
   return path.join(base, 'CLAUDE.md');
 }
 
+export function resolveProjectTargetPath(projectDir: string, target: TargetName): string {
+  return target === 'claude-code' ? path.join(projectDir, 'CLAUDE.md') : path.join(projectDir, 'AGENTS.md');
+}
+
 function displaySourcePath(sourcePath: string, env: NodeJS.ProcessEnv): string {
   const home = homeDir(env);
   const resolved = path.resolve(sourcePath);
@@ -122,19 +130,14 @@ function indentRuleText(text: string): string {
 
 export interface RenderInput {
   rules: StoredRule[];
+  projectRules?: StoredRule[];
   legacy: StoredLegacy[];
   env: NodeJS.ProcessEnv;
   newline?: string;
 }
 
-export function renderManagedBlock(input: RenderInput): string {
-  const nl = input.newline ?? '\n';
-  const lines: string[] = [];
-  lines.push(BLOCK_BEGIN);
-  lines.push(BLOCK_HEADER);
-  lines.push('');
-
-  const activeRules = input.rules
+function sortedActiveRules(rules: StoredRule[]): StoredRule[] {
+  return rules
     .filter((doc) => doc.meta.state === 'active')
     .slice()
     .sort((left, right) => {
@@ -143,17 +146,14 @@ export function renderManagedBlock(input: RenderInput): string {
       if (leftIndex !== rightIndex) return leftIndex - rightIndex;
       return left.meta.id.localeCompare(right.meta.id);
     });
+}
 
+function renderRuleGroups(lines: string[], activeRules: StoredRule[]): void {
   const grouped = new Map<Category, StoredRule[]>();
   for (const category of CATEGORIES) grouped.set(category, []);
   for (const doc of activeRules) {
     grouped.get(doc.meta.category)!.push(doc);
   }
-
-  if (activeRules.length === 0 && input.legacy.length === 0) {
-    lines.push('_No active rules or imported legacy content yet._');
-  }
-
   for (const category of CATEGORIES) {
     const docs = grouped.get(category)!;
     if (docs.length === 0) continue;
@@ -163,6 +163,30 @@ export function renderManagedBlock(input: RenderInput): string {
     }
     lines.push('');
   }
+}
+
+export function renderManagedBlock(input: RenderInput): string {
+  const nl = input.newline ?? '\n';
+  const lines: string[] = [];
+  lines.push(BLOCK_BEGIN);
+  lines.push(BLOCK_HEADER);
+  lines.push('');
+
+  const projectMode = input.projectRules !== undefined;
+  const globalRules = sortedActiveRules(input.rules);
+  const projectRules = sortedActiveRules(input.projectRules ?? []);
+
+  if (projectMode && globalRules.length === 0 && projectRules.length === 0 && input.legacy.length === 0) {
+    lines.push('_No active rules for this project yet._');
+  } else if (!projectMode && globalRules.length === 0 && input.legacy.length === 0) {
+    lines.push('_No active rules or imported legacy content yet._');
+  }
+  if (projectMode && globalRules.length > 0 && projectRules.length > 0) {
+    lines.push('_Global rules below apply here; project rules in the next section take priority._');
+    lines.push('');
+  }
+
+  renderRuleGroups(lines, globalRules);
 
   for (const pack of input.legacy) {
     const source = displaySourcePath(pack.meta.source_path, input.env);
@@ -170,6 +194,13 @@ export function renderManagedBlock(input: RenderInput): string {
     lines.push(`## Imported legacy: ${pack.meta.id} (from ${source})`);
     if (body !== '') lines.push(...body.split('\n'));
     lines.push('');
+  }
+
+  if (projectMode && projectRules.length > 0) {
+    lines.push('## Project rules (higher priority)');
+    lines.push('_These project rules apply only to this project and take priority over global rules above._');
+    lines.push('');
+    renderRuleGroups(lines, projectRules);
   }
 
   while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
@@ -255,25 +286,50 @@ function blockDiff(file: string, oldBlock: string | null, newBlock: string): str
 }
 
 export function syncTarget(options: SyncOptions): SyncResult {
-  if (options.project !== undefined && options.project !== null && options.project !== '') {
-    throw new Error('Project sync is not implemented yet; it is planned for T-08. Use global sync for W1.');
-  }
   const config = loadConfig(options.home);
   const target = options.target ?? config.default_target;
   if (!TARGET_NAMES.includes(target)) {
     throw new Error(`Unknown target "${String(target)}". Expected one of: ${TARGET_NAMES.join(', ')}`);
   }
-  const file = resolveTargetPath(options.home, target, options.env, options.cwd, config);
+  const projectArg = options.project ?? null;
+  const projectMode = projectArg !== null && projectArg.trim() !== '';
+  let projectPath: string | null = null;
+  let file: string;
+  if (projectMode) {
+    projectPath = normalizeProjectPath(path.resolve(options.cwd, projectArg));
+    if (!fs.existsSync(projectPath) || !fs.statSync(projectPath).isDirectory()) {
+      throw new Error(`Project directory does not exist: ${projectPath}`);
+    }
+    file = resolveProjectTargetPath(projectPath, target);
+  } else {
+    file = resolveTargetPath(options.home, target, options.env, options.cwd, config);
+  }
 
-  const allRules = listRules(options.home).filter((doc) => doc.meta.scope === 'global' && doc.meta.state === 'active');
-  const allLegacy = listLegacy(options.home).filter((pack) => pack.meta.scope === 'global');
+  const rules = listRules(options.home);
+  const globalRules = rules.filter((doc) => doc.meta.scope === 'global' && doc.meta.state === 'active');
+  const projectRules =
+    projectMode && projectPath
+      ? rules.filter(
+          (doc) =>
+            doc.meta.scope === 'project' &&
+            doc.meta.state === 'active' &&
+            scopeKey(doc.meta.scope, doc.meta.project_path) === scopeKey('project', projectPath),
+        )
+      : [];
+  const allLegacy = projectMode ? [] : listLegacy(options.home).filter((pack) => pack.meta.scope === 'global');
   const skippedLegacy = allLegacy.filter((pack) => samePath(pack.meta.source_path, file));
   const legacy = allLegacy.filter((pack) => !samePath(pack.meta.source_path, file));
 
   const existing = fs.existsSync(file);
   const raw = existing ? fs.readFileSync(file, 'utf8') : '';
   const newline = existing ? detectNewline(raw) : '\n';
-  const block = renderManagedBlock({ rules: allRules, legacy, env: options.env, newline });
+  const block = renderManagedBlock({
+    rules: globalRules,
+    projectRules: projectMode ? projectRules : undefined,
+    legacy,
+    env: options.env,
+    newline,
+  });
   const marker = findManagedBlock(raw, file);
 
   let next: string;
@@ -296,16 +352,20 @@ export function syncTarget(options: SyncOptions): SyncResult {
   const dryRun = options.dryRun === true;
   const check = options.check === true;
   const diff = changed ? blockDiff(file, marker?.block ?? null, block) : '';
-  const ruleIds = allRules.map((doc) => doc.meta.id);
+  const globalRuleIds = globalRules.map((doc) => doc.meta.id);
+  const projectRuleIds = projectRules.map((doc) => doc.meta.id);
+  const ruleIds = [...globalRuleIds, ...projectRuleIds];
   const legacyIds = legacy.map((doc) => doc.meta.id);
   const skippedLegacyIds = skippedLegacy.map((doc) => doc.meta.id);
+  const scope: 'global' | 'project' = projectMode ? 'project' : 'global';
+  const resultProjectPath = projectMode ? projectPath : null;
 
   if (dryRun || check) {
     return {
       target,
       path: file,
-      scope: 'global',
-      projectPath: null,
+      scope,
+      projectPath: resultProjectPath,
       dryRun,
       check,
       changed,
@@ -313,6 +373,8 @@ export function syncTarget(options: SyncOptions): SyncResult {
       exitCode: check && changed ? 1 : 0,
       backupPath: null,
       ruleIds,
+      globalRuleIds,
+      projectRuleIds,
       legacyIds,
       skippedLegacyIds,
       diff,
@@ -331,8 +393,8 @@ export function syncTarget(options: SyncOptions): SyncResult {
     return {
       target,
       path: file,
-      scope: 'global',
-      projectPath: null,
+      scope,
+      projectPath: resultProjectPath,
       dryRun: false,
       check: false,
       changed: false,
@@ -340,6 +402,8 @@ export function syncTarget(options: SyncOptions): SyncResult {
       exitCode: 0,
       backupPath: null,
       ruleIds,
+      globalRuleIds,
+      projectRuleIds,
       legacyIds,
       skippedLegacyIds,
       diff: '',
@@ -353,15 +417,19 @@ export function syncTarget(options: SyncOptions): SyncResult {
     type: 'sync.written',
     target,
     path: file,
+    scope,
+    project_path: resultProjectPath,
     rules: ruleIds,
+    global_rules: globalRuleIds,
+    project_rules: projectRuleIds,
     legacy: legacyIds,
     skipped_legacy: skippedLegacyIds,
   });
   return {
     target,
     path: file,
-    scope: 'global',
-    projectPath: null,
+    scope,
+    projectPath: resultProjectPath,
     dryRun: false,
     check: false,
     changed: true,
@@ -369,10 +437,14 @@ export function syncTarget(options: SyncOptions): SyncResult {
     exitCode: 0,
     backupPath,
     ruleIds,
+    globalRuleIds,
+    projectRuleIds,
     legacyIds,
     skippedLegacyIds,
     diff,
-    message: `Synced ${file} (${ruleIds.length} rule(s), ${legacyIds.length} legacy pack(s)).`,
+    message: projectMode
+      ? `Synced ${file} (${globalRuleIds.length} global rule(s), ${projectRuleIds.length} project rule(s)).`
+      : `Synced ${file} (${ruleIds.length} rule(s), ${legacyIds.length} legacy pack(s)).`,
   };
 }
 
@@ -380,6 +452,7 @@ export function formatSyncOutput(result: SyncResult): string {
   const lines: string[] = [];
   lines.push(result.message);
   lines.push(`Target: ${result.target} -> ${result.path}`);
+  if (result.scope === 'project' && result.projectPath) lines.push(`Project: ${result.projectPath}`);
   if (result.skippedLegacyIds.length > 0) {
     lines.push(`Skipped legacy source-equals-target: ${result.skippedLegacyIds.join(', ')}`);
   }

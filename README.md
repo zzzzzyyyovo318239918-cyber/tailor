@@ -3,9 +3,9 @@
 > **Make every AI suit you.**
 > Tailor turns the corrections you already make into confirmed, auditable, portable rules that any AI agent can follow.
 
-**Status: early alpha — W1 and the DSH skill implemented.** The local rule store,
-candidate/confirm flow, legacy import, managed-block sync, and the DSH skill work and are
-tested. Conflict resolution, project sync, `doctor`, and `report` are the next milestones.
+**Status: early alpha — W1, the DSH skill, conflict resolution, and project sync implemented.** The local rule store,
+candidate/confirm flow, legacy import, managed-block sync, project rules, and the DSH skill work and are
+tested. `doctor` and `report` are the next milestones.
 Read the initial plan in [docs/PLAN.md](docs/PLAN.md) (Chinese) and the work queue in [docs/ISSUES.md](docs/ISSUES.md).
 中文说明见 [README.zh-CN.md](README.zh-CN.md)。
 
@@ -41,9 +41,9 @@ node dist/cli.js sync --target dsh --dry-run
 node dist/cli.js sync --target dsh
 ```
 
-What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, explicit conflict resolution (`--conflicts-with` with `--supersede` / `--keep-both`), and `sync` for the `dsh`, `codex`, and `claude-code` global targets (with `--dry-run` and `--check`). After installing the skill, start a new DSH session and say **"记下来：…"** (capture) or **"复盘"** (retro).
+What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, explicit conflict resolution (`--conflicts-with` with `--supersede` / `--keep-both`), and `sync` for the `dsh`, `codex`, and `claude-code` global and project targets (with `--dry-run` and `--check`). After installing the skill, start a new DSH session and say **"记下来：…"** (capture) or **"复盘"** (retro).
 
-Not yet implemented: project sync (`--project`), `doctor`, and `report`.
+Not yet implemented: `doctor` and `report`.
 
 ### Where the global rules are installed
 
@@ -53,6 +53,18 @@ Not yet implemented: project sync (`--project`), `doctor`, and `report`.
 - Tailor only edits its `<!-- tailor:begin ... -->` / `<!-- tailor:end -->` managed block. Before the first change to an existing file it copies the file to `<file>.tailor.bak`. It never writes outside the block, never syncs candidates or disabled rules, and skips a legacy pack whose source path is the target file.
 - New DSH sessions read `~/.dsh/AGENTS.md`; the current session may pick it up later depending on DSH's reload timing.
 - `tailor install-skill` copies the DSH skill to `$DSH_AGENTS_HOME/skills/tailor` (default `~/.agents/skills/tailor`); new DSH sessions discover it there. Use `--force` to replace an older installed copy.
+
+### Project rules
+
+```powershell
+tailor add "Use Chinese commit messages." --scope project --project "D:\path\to\repo" --category project
+tailor sync --target dsh --project "D:\path\to\repo"
+```
+
+- `tailor sync --project <dir>` writes `<dir>/AGENTS.md` for `dsh` / `codex`, or `<dir>/CLAUDE.md` for `claude-code`. The managed block contains the active global rules plus that project's active rules; project rules come last under `## Project rules (higher priority)`.
+- `--dry-run` and `--check` work the same as global sync; repeated sync is idempotent, existing content outside the block is preserved, and the global target file is not touched.
+- Project rules never appear in the global file. Global legacy packs stay in the global target; project blocks include rules only.
+- Project paths are resolved to absolute paths; matching normalizes slashes and, on Windows, letter case.
 
 ## What v0.1 will include
 

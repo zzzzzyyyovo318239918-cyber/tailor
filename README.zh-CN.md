@@ -3,7 +3,7 @@
 > **让每个 AI 都适合你。**
 > Tailor 把你已经做过的纠正，变成经你确认、可审计、可迁移的规则，让任何 AI agent 都能按适合你的方式工作。
 
-**状态：早期 alpha —— W1 与 DSH 技能已实现。** 本地规则库、候选/确认流、legacy 导入、受管区块同步和 DSH 技能已可用并有测试。冲突裁决、项目同步、`doctor` 和周报是后续里程碑。
+**状态：早期 alpha —— W1、DSH 技能、冲突裁决与项目同步已实现。** 本地规则库、候选/确认流、legacy 导入、受管区块同步、项目规则和 DSH 技能已可用并有测试。`doctor` 与周报是后续里程碑。
 先读 [docs/PLAN.md](docs/PLAN.md)（初始计划）和 [docs/ISSUES.md](docs/ISSUES.md)（首批 issues）。English: [README.md](README.md)。
 
 ## 问题
@@ -38,9 +38,9 @@ node dist/cli.js sync --target dsh --dry-run
 node dist/cli.js sync --target dsh
 ```
 
-现已可用：`init`、`install-skill`、`import`、`add`、`candidate` / `candidates`、`confirm` / `reject`、`list`、`show`、`disable` / `enable`、显式冲突裁决（`--conflicts-with` 配合 `--supersede` / `--keep-both`），以及 `dsh` / `codex` / `claude-code` 全局目标的 `sync`（支持 `--dry-run` / `--check`）。安装技能后，新开 DSH 会话说 **“记下来：……”** 或 **“复盘”** 即可使用。
+现已可用：`init`、`install-skill`、`import`、`add`、`candidate` / `candidates`、`confirm` / `reject`、`list`、`show`、`disable` / `enable`、显式冲突裁决（`--conflicts-with` 配合 `--supersede` / `--keep-both`），以及 `dsh` / `codex` / `claude-code` 全局与项目目标的 `sync`（支持 `--dry-run` / `--check`）。安装技能后，新开 DSH 会话说 **“记下来：……”** 或 **“复盘”** 即可使用。
 
-尚未实现：项目级同步（`--project`）、`doctor`、`report`。
+尚未实现：`doctor`、`report`。
 
 ### 全局规则装在哪
 
@@ -50,6 +50,18 @@ node dist/cli.js sync --target dsh
 - Tailor 只改自己的 `<!-- tailor:begin ... -->` / `<!-- tailor:end -->` 受管区块；首次改已有文件前会备份为 `<file>.tailor.bak`。不碰区块外内容，不同步候选或已停用规则；若 legacy 的来源文件就是目标文件则跳过该包。
 - 新的 DSH 会话会读取 `~/.dsh/AGENTS.md`；当前会话能否立即读到取决于 DSH 的刷新时机。
 - `tailor install-skill` 会把 DSH 技能复制到 `$DSH_AGENTS_HOME/skills/tailor`（默认 `~/.agents/skills/tailor`）；新的 DSH 会话会从那里发现它。用 `--force` 可替换旧安装。
+
+### 项目级规则
+
+```powershell
+tailor add "本项目的提交信息用中文。" --scope project --project "D:\path\to\repo" --category project
+tailor sync --target dsh --project "D:\path\to\repo"
+```
+
+- `tailor sync --project <dir>` 会写 `<dir>/AGENTS.md`（`dsh` / `codex`）或 `<dir>/CLAUDE.md`（`claude-code`）。受管区块包含全局 active 规则 + 该项目的 active 规则；项目规则排在最后，位于 `## Project rules (higher priority)` 下。
+- `--dry-run` / `--check` 与全局同步一致；重复同步幂等，区块外内容保留，且不会改动全局目标文件。
+- 项目规则不会进入全局文件。全局 legacy 包仍只保留在全局目标中，项目区块只包含规则。
+- 项目路径会解析为绝对路径；匹配时兼容斜杠差异，Windows 下忽略大小写。
 
 ## v0.1 会包含
 

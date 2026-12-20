@@ -297,9 +297,15 @@ test('project rules stay out of global sync and global targets resolve from env'
   assert.ok(content.includes('- (r-0002) Be concise.'));
   assert.ok(!content.includes('Use Chinese commit messages in this project.'));
 
+  const globalBeforeProjectSync = fs.readFileSync(path.join(customDsh, 'AGENTS.md'), 'utf8');
   const projectSync = t.run(['sync', '--project', projectDir]);
-  assert.equal(projectSync.exitCode, 1);
-  assert.match(projectSync.stderr, /Project sync is not implemented yet/);
+  assert.equal(projectSync.exitCode, 0, projectSync.stderr);
+  const projectContent = fs.readFileSync(path.join(projectDir, 'AGENTS.md'), 'utf8');
+  assert.ok(projectContent.includes('- (r-0002) Be concise.'));
+  assert.ok(projectContent.includes('- (r-0001) Use Chinese commit messages in this project.'));
+  assert.ok(projectContent.includes('## Project rules (higher priority)'));
+  assert.ok(projectContent.indexOf('- (r-0002) Be concise.') < projectContent.indexOf('- (r-0001) Use Chinese commit messages in this project.'));
+  assert.equal(fs.readFileSync(path.join(customDsh, 'AGENTS.md'), 'utf8'), globalBeforeProjectSync);
 });
 
 test('frontmatter parser keeps bodies and reports malformed input', () => {

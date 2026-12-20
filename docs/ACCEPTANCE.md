@@ -1,7 +1,7 @@
 # Tailor — 验收记录
 
 > 每次人工验收 / DSH 实测后追加一条；写清日期、环境、命令、结果、未验证项。
-> 当前阶段：W1（T-01–T-05）、T-06、T-07 已实现；DSH 首胜、T-06「复盘」与 T-07 冲突裁决（临时环境）已实测；T-06「记下来」人工脚本待执行。
+> 当前阶段：W1（T-01–T-05）、T-06、T-07、T-08 已实现；DSH 首胜、T-06「复盘」、T-07 冲突裁决（临时环境）与 T-08 项目同步（自动测试 + Tailor 真实项目）已实测；T-06「记下来」与 T-07 交互式冲突提问待真实会话触发。
 
 ## 环境基线（2026-12-19 实测）
 
@@ -78,6 +78,24 @@
 - 技能文件 `skills/tailor/SKILL.md` 已更新：冲突三选一（`--supersede` / `--keep-both` / 保留旧规则）、`--conflicts-with` 用法、跨 scope 视为优先级不传冲突 id；已通过 `tailor install-skill --force` 刷新安装副本。
 - 未验证项：技能内 `ask_user_question` 的交互式冲突提问尚未在真实用户会话中触发；语义冲突仍由当前 agent 对照 `tailor list --json` 判断。
 
+### 2026-12-20 — T-08 项目 scope 与项目同步（自动测试 + 真实项目）
+
+- 自动检查：`npm run build` 通过；`npm test` 24/24 通过（新增 `test/project.test.mjs` 4 项，`test/core.test.mjs` 的项目同步期望已更新）。
+- 自动测试覆盖：
+  - 临时项目：全局规则 + 该项目规则写入受管区块，项目规则在后并带 `## Project rules (higher priority)` 与优先声明；其他项目规则、legacy 内容不进入；区块外手写内容原样保留；项目同步不改动全局目标文件。
+  - 目标：`dsh`/`codex` → `<project>/AGENTS.md`；`claude-code` → `<project>/CLAUDE.md`。
+  - `--dry-run` 不写文件；`--check` 首次报漂移退出 1、同步后通过；重复同步幂等（`Up to date`）；停用项目规则后再次同步会从区块移除。
+  - 路径：正斜杠/尾斜杠与 Windows 大小写变体得到同一结果（`Up to date`）；缺失项目目录、未配对受管标记均报错且不写文件。
+  - 全局同步不含任何项目规则；`sync.written` 事件包含 `scope: project`、`project_path`、`global_rules`、`project_rules`。
+- 真实项目验收（Tailor 自身）：
+  - `tailor.cmd list --json` 确认 `r-0005` 为 project scope，`project_path=D:\DSH PROGRAM\GitHub\tailor`。
+  - `tailor.cmd sync --target dsh --project "D:\DSH PROGRAM\GitHub\tailor" --dry-run` 预览新区块。
+  - 实跑后 `D:\DSH PROGRAM\GitHub\tailor\AGENTS.md` 原有手写内容保留，末尾追加受管区块：4 条全局规则 + `r-0005`，项目规则位于 `## Project rules (higher priority)` 下；生成备份 `AGENTS.md.tailor.bak`（已被 `.gitignore` 忽略）。
+  - `--check` 输出 `Sync check passed`；再次执行输出 `Up to date`；`r-0005` 未进入全局 `%USERPROFILE%\.dsh\AGENTS.md`。
+  - 当前 DSH 会话随后收到 `GitHub\tailor\AGENTS.md` 的更新注入，区块含 `r-0001`–`r-0004` 与 `r-0005`，说明项目文件被 DSH 读取。
+  - 已运行 `tailor.cmd install-skill --force` 刷新技能，使项目级新规则同步指引进入已安装副本。
+- 未验证项：真实 Codex / Claude Code 项目会话；非 Windows 平台的路径大小写/符号链接行为。
+
 ## 未实测 / 已知限制
 
 - `npm test` 在本机沙箱因 `spawn EPERM` 失败（测试断言本身通过）；CI 已用 Node 20/22/24 验证 `npm test` 通过（run 50504126818）。
@@ -85,5 +103,6 @@
 - 真实 Claude Code 会话：当前环境 `claude` 不在 PATH；`tailor sync --target claude-code` 仅完成文件级单测。
 - DSH 当前会话是否“实时热加载”未精确测量；本次观察到同步后当前会话被重新注入该文件，跨会话按 DSH 文档为新会话生效。
 - 非 Windows 平台：未做人工验收。
-- 尚未实现：项目级同步（T-08）、`doctor`、`report`。
+- 尚未实现：`doctor`、`report`。
+- 项目同步的 Codex / Claude Code 目标仅完成文件级单测与临时项目测试；真实会话待对应 CLI 可用后补测。
 - T-06 人工脚本（真实 DSH 会话触发“记下来”）待执行并补记；T-07 技能侧交互式冲突提问待真实用户会话触发；`tailor install-skill` 已实现，`tailor` 通过 `npm link` 在 PATH 上，PowerShell 下使用 `tailor.cmd`。
