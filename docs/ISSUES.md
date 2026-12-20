@@ -88,6 +88,7 @@
 - 验收：单测 + 临时项目验收：全局规则进入新项目；项目规则只进入该项目；项目规则优先声明存在；重复同步幂等。
 
 ### T-09 — Codex 与 Claude Code 适配器 + 文件级验证
+- 状态：完成（2026-12-20，文件级验证）。新增 `test/adapters.test.mjs`（5 项），全量 29/29 通过；实时核验当前环境 PATH 无 `codex` / `claude`，真实会话待安装/订阅后补测（已记录于 `docs/ACCEPTANCE.md`、`README.md`、`README.zh-CN.md` 与 `docs/PLAN.md`）。
 - 标签：`area:export, priority:P1, size:M`
 - 依赖：T-08
 - 目标：同一套规则可产出 Codex / Claude Code 可读的标准文件，但无需真实会话即可验证。

@@ -96,6 +96,17 @@
   - 已运行 `tailor.cmd install-skill --force` 刷新技能，使项目级新规则同步指引进入已安装副本。
 - 未验证项：真实 Codex / Claude Code 项目会话；非 Windows 平台的路径大小写/符号链接行为。
 
+### 2026-12-20 — T-09 Codex 与 Claude Code 适配器 + 文件级验证
+
+- 自动检查：`npm run build`、`npm run typecheck` 通过；直接运行全部 6 个测试文件共 29/29 通过（新增 `test/adapters.test.mjs` 5 项；`smoke` 2、`core` 9、`skill` 4、`conflict` 5、`project` 4、`adapters` 5）。
+- 夹具覆盖范围：
+  - `codex` 全局默认 `~/.codex/AGENTS.md` 与 `CODEX_HOME` 覆盖、`--dry-run` 可读 diff、`--check` 漂移/通过、首次备份 `.tailor.bak`、手写内容保留、幂等、源路径等于目标时跳过 legacy（不重复注入）、未确认候选排除。
+  - `claude-code` 全局默认 `~/.claude/CLAUDE.md` 与 `CLAUDE_CONFIG_DIR` 覆盖、保留并注入 Codex legacy、源路径等于自身 `CLAUDE.md` 时跳过对应 legacy、`config.json` 的 `targets.<name>.global_path` 覆盖。
+  - 项目级 `codex`（`<project>/AGENTS.md`）与 `claude-code`（`<project>/CLAUDE.md`）均保留手写内容、生成 `.tailor.bak`、隔离其他项目与全局 legacy、支持 `--dry-run` / `--check` 且重复同步幂等。
+  - `codex` 与 `claude-code` 遇到未配对受管标记均报错且不改文件、不生成备份。
+- 实时环境核验：`Get-Command codex, claude -ErrorAction SilentlyContinue` 无结果（两个 CLI 均不在 PATH）。
+- 未验证项：真实 Codex 会话（待订阅 Plus 并安装 CLI 后补测）、真实 Claude Code 会话（待本机安装 CLI 后补测）。
+
 ## 未实测 / 已知限制
 
 - `npm test` 在本机沙箱因 `spawn EPERM` 失败（测试断言本身通过）；CI 已用 Node 20/22/24 验证 `npm test` 通过（run 50504126818）。
