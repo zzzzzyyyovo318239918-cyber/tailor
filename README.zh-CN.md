@@ -3,8 +3,8 @@
 > **让每个 AI 都适合你。**
 > Tailor 把你已经做过的纠正，变成经你确认、可审计、可迁移的规则，让任何 AI agent 都能按适合你的方式工作。
 
-**状态：早期 alpha —— W1、DSH 技能、冲突裁决与项目同步已实现。** 本地规则库、候选/确认流、legacy 导入、受管区块同步、项目规则和 DSH 技能已可用并有测试。`doctor` 与周报是后续里程碑。
-先读 [docs/PLAN.md](docs/PLAN.md)（初始计划）和 [docs/ISSUES.md](docs/ISSUES.md)（首批 issues）。English: [README.md](README.md)。
+**状态：v0.1 核心闭环已完成（待批准推送与发布 tag，另余少量真实会话人工补测）。** 本地规则库、候选/确认流、legacy 导入、受管区块同步（`dsh`、`codex`、`claude-code` 全局与项目目标）、冲突裁决、`doctor`、`report` 和 DSH 技能已实现并通过测试。
+先读 [docs/PLAN.md](docs/PLAN.md)（初始计划）、[docs/ISSUES.md](docs/ISSUES.md)（首批 issues）和 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)（验收记录）。English: [README.md](README.md)。
 
 ## 问题
 
@@ -26,7 +26,7 @@
 
 这不是“AI 学习你”，而是一层本地、可检查的规则，让任何 AI **适合你**——换工具、换模型也能带走。
 
-## 快速开始（W1）
+## 快速开始
 
 ```powershell
 npm install
@@ -36,11 +36,26 @@ node dist/cli.js install-skill
 node dist/cli.js import "$env:USERPROFILE\.codex\AGENTS.md"
 node dist/cli.js sync --target dsh --dry-run
 node dist/cli.js sync --target dsh
+node dist/cli.js doctor
+node dist/cli.js report --days 7
 ```
 
-现已可用：`init`、`install-skill`、`import`、`add`、`candidate` / `candidates`、`confirm` / `reject`、`list`、`show`、`disable` / `enable`、显式冲突裁决（`--conflicts-with` 配合 `--supersede` / `--keep-both`），以及 `dsh` / `codex` / `claude-code` 全局与项目目标的 `sync`（支持 `--dry-run` / `--check`）。安装技能后，新开 DSH 会话说 **“记下来：……”** 或 **“复盘”** 即可使用。
+也可以运行隔离的临时目录演示（不会触碰真实的 `~/.tailor`、`~/.dsh`、`~/.codex` 或 `~/.claude`）：
 
-尚未实现：`doctor`、`report`。
+```powershell
+powershell -ExecutionPolicy Bypass -File docs\examples\demo.ps1
+```
+
+示例文件：[docs/examples/rule-sample.md](docs/examples/rule-sample.md) 和 [docs/examples/weekly-report.md](docs/examples/weekly-report.md)。
+
+现已可用：`init`、`install-skill`、`import`、`add`、`candidate` / `candidates`、`confirm` / `reject`、`list`、`show`、`disable` / `enable`、显式冲突裁决（`--conflicts-with` 配合 `--supersede` / `--keep-both`）、`dsh` / `codex` / `claude-code` 全局与项目目标的 `sync`（支持 `--dry-run` / `--check`）、`doctor`（`--target`、`--project`、`--json`）和 `report`（`--days`、`--out`、`--json`）。安装技能后，新开 DSH 会话说 **“记下来：……”** 或 **“复盘”** 即可使用。
+
+### 已知限制 / 未实测项
+
+- 真实 Codex 会话未测（开发环境 PATH 无 `codex`；文件级夹具已通过）。
+- 真实 Claude Code 会话未测（开发环境 PATH 无 `claude`；文件级夹具已通过）。
+- 非 Windows 平台未做人工验收（CI 覆盖 Node 20/22/24）。
+- 待补真实 DSH 会话人工脚本：T-06「记下来」与 T-07 交互式冲突提问（详见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)）。
 
 ### 全局规则装在哪
 
@@ -103,7 +118,7 @@ node scripts/checkpoint.mjs "这次改动的一句话说明"
 
 `npm run checkpoint -- "一句话说明"` 是等价别名。它会生成一个本地提交、一个 `backup/<时间戳>` 注释标签，以及 `.backups/` 下的完整 `git bundle`（该目录已被 git 忽略）。它不会推送；推送仍需先获批准。完整协议见 [AGENTS.md](AGENTS.md)。
 
-需要 Node.js >= 20、TypeScript，运行时零依赖。开发约束见 [AGENTS.md](AGENTS.md)，设计见 [docs/PLAN.md](docs/PLAN.md)，任务见 [docs/ISSUES.md](docs/ISSUES.md)。
+需要 Node.js >= 20、TypeScript，运行时零依赖。开发约束见 [AGENTS.md](AGENTS.md)，贡献说明见 [CONTRIBUTING.md](CONTRIBUTING.md)，设计见 [docs/PLAN.md](docs/PLAN.md)，任务见 [docs/ISSUES.md](docs/ISSUES.md)。
 
 ## 许可证
 

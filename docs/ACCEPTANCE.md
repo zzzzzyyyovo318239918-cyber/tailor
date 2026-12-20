@@ -119,6 +119,13 @@
 - 覆盖场景：空初始化库可生成可读 Markdown 与 `--json` 并含“不衡量遵守率/违规率”声明；构造 7 天事件窗口与窗外旧事件校验各项活动计数、分类分布、待处理候选、legacy 包与同步目标最近写入（窗外最近写入仍可见，`writes_in_window` 独立计数）；`--out` 写入文件并记录 `report.generated` 事件；非法 `--days`（`0`、`-5`、`abc`、`1.5`）退出 1。
 - 已提交合成示例报告：`docs/examples/weekly-report.md`（无个人路径或真实规则库数据）。
 
+### 2026-12-20 — T-12 文档、示例与发布前本地检查
+
+- 已完成 `README.md`、`README.zh-CN.md`、`CONTRIBUTING.md`、issue/PR 模板、`docs/examples/rule-sample.md`、`docs/examples/weekly-report.md`、`docs/examples/demo.ps1`。
+- 端到端演示验收：`powershell -ExecutionPolicy Bypass -File docs\examples\demo.ps1` 在隔离临时目录运行，退出码 0（`init → add → candidate → confirm → project add → sync → dry-run → doctor passed → report`）。
+- 已核对 `LICENSE`（MIT）、`.gitignore`（已忽略 `dist/`、`node_modules/`、`.tailor/`、`*.tailor.bak`、`.backups/`、`.env*`）、`.github/workflows/ci.yml`（存在）与 `skills/tailor/SKILL.md`。
+- 待用户批准后执行：`git push`、`package.json` 版本升至 `0.1.0`、创建 `v0.1.0` tag / GitHub Release。
+
 ## 未实测 / 已知限制
 
 - `npm test` 在本机沙箱因 `spawn EPERM` 失败（测试断言本身通过）；CI 已用 Node 20/22/24 验证 `npm test` 通过（run 50504126818）。

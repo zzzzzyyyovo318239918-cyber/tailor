@@ -3,10 +3,11 @@
 > **Make every AI suit you.**
 > Tailor turns the corrections you already make into confirmed, auditable, portable rules that any AI agent can follow.
 
-**Status: early alpha — W1, the DSH skill, conflict resolution, and project sync implemented.** The local rule store,
-candidate/confirm flow, legacy import, managed-block sync, project rules, and the DSH skill work and are
-tested. `doctor` and `report` are the next milestones.
-Read the initial plan in [docs/PLAN.md](docs/PLAN.md) (Chinese) and the work queue in [docs/ISSUES.md](docs/ISSUES.md).
+**Status: v0.1 core complete (pending release tag/push and a few manual session checks).** The local rule store,
+candidate/confirm flow, legacy import, managed-block sync (`dsh`, `codex`, `claude-code` global and project targets),
+conflict resolution, `doctor`, `report`, and the DSH skill are implemented and tested.
+Read the initial plan in [docs/PLAN.md](docs/PLAN.md) (Chinese), the work queue in [docs/ISSUES.md](docs/ISSUES.md),
+and acceptance evidence in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
 中文说明见 [README.zh-CN.md](README.zh-CN.md)。
 
 ## The problem
@@ -29,7 +30,7 @@ Every rule keeps its source: the original quote, the agent, the project, the tim
 
 This is not "the AI learns you." It is a local, inspectable rule layer that makes any AI **fit you** — and travels with you when you switch tools.
 
-## Quick start (W1)
+## Quick start
 
 ```powershell
 npm install
@@ -39,11 +40,26 @@ node dist/cli.js install-skill
 node dist/cli.js import "$env:USERPROFILE\.codex\AGENTS.md"
 node dist/cli.js sync --target dsh --dry-run
 node dist/cli.js sync --target dsh
+node dist/cli.js doctor
+node dist/cli.js report --days 7
 ```
 
-What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, explicit conflict resolution (`--conflicts-with` with `--supersede` / `--keep-both`), and `sync` for the `dsh`, `codex`, and `claude-code` global and project targets (with `--dry-run` and `--check`). After installing the skill, start a new DSH session and say **"记下来：…"** (capture) or **"复盘"** (retro).
+Try an isolated walkthrough (never touches your real `~/.tailor`, `~/.dsh`, `~/.codex`, or `~/.claude`):
 
-Not yet implemented: `doctor` and `report`.
+```powershell
+powershell -ExecutionPolicy Bypass -File docs\examples\demo.ps1
+```
+
+Sample artifacts: [docs/examples/rule-sample.md](docs/examples/rule-sample.md) and [docs/examples/weekly-report.md](docs/examples/weekly-report.md).
+
+What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, explicit conflict resolution (`--conflicts-with` with `--supersede` / `--keep-both`), `sync` for `dsh`, `codex`, and `claude-code` global and project targets (with `--dry-run` and `--check`), `doctor` (`--target`, `--project`, `--json`), and `report` (`--days`, `--out`, `--json`). After installing the skill, start a new DSH session and say **"记下来：…"** (capture) or **"复盘"** (retro).
+
+### Known untested items / limitations
+
+- Real Codex sessions (CLI not installed in the dev environment; file-level fixtures pass).
+- Real Claude Code sessions (CLI not installed in the dev environment; file-level fixtures pass).
+- Non-Windows platforms (path case/symlink checks verified on Windows; CI covers Node 20/22/24).
+- Remaining manual DSH session scripts: T-06 "记下来" and T-07 interactive conflict prompt (see [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)).
 
 ### Where the global rules are installed
 
@@ -106,7 +122,7 @@ node scripts/checkpoint.mjs "short summary of the change"
 
 `npm run checkpoint -- "short summary"` is an alias. That creates a local commit, an annotated `backup/<timestamp>` tag, and a full `git bundle` in `.backups/` (git-ignored). It does not push; push after approval. The full protocol is in [AGENTS.md](AGENTS.md).
 
-Node.js >= 20, TypeScript, zero runtime dependencies. See [AGENTS.md](AGENTS.md) for the development guardrails, [docs/PLAN.md](docs/PLAN.md) for the design, and [docs/ISSUES.md](docs/ISSUES.md) for the issues.
+Node.js >= 20, TypeScript, zero runtime dependencies. See [AGENTS.md](AGENTS.md) for the development guardrails, [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines, [docs/PLAN.md](docs/PLAN.md) for the design, and [docs/ISSUES.md](docs/ISSUES.md) for the issues.
 
 ## License
 

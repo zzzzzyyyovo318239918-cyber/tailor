@@ -118,6 +118,7 @@
 - 验收：单测构造 7 天事件窗口 + 规则文件，校验报告数字；报告可读；空数据也能生成。
 
 ### T-12 — 文档、示例与 v0.1.0 发布
+- 状态：本地交付完成（2026-12-20）；已更新 `README.md` / `README.zh-CN.md`，新增 `CONTRIBUTING.md`、`.github/ISSUE_TEMPLATE/`、`.github/pull_request_template.md`、`docs/examples/rule-sample.md`、`docs/examples/weekly-report.md`、`docs/examples/demo.ps1`（隔离临时目录端到端实测通过）；已检查 `LICENSE`、`.gitignore`、`ci.yml` 与 `skills/tailor/SKILL.md`；**待批准：`git push`、`package.json` 版本号升级与 `v0.1.0` tag/Release**（未擅自推送或打正式发布 tag）。
 - 标签：`area:docs, priority:P0, size:M`
 - 依赖：T-01–T-11
 - 目标：新用户能按 README 复现；仓库可公开。
