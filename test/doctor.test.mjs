@@ -1,0 +1,209 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { runCli } from '../dist/cli.js';
+import { serializeDocument } from '../dist/frontmatter.js';
+
+function makeEnv() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tailor-doctor-test-'));
+  const home = path.join(root, 'tailor-home');
+  const userHome = path.join(root, 'user-home');
+  fs.mkdirSync(userHome, { recursive: true });
+  const env = { ...process.env, TAILOR_HOME: home, USERPROFILE: userHome, HOME: userHome };
+  delete env.DSH_HOME;
+  delete env.CODEX_HOME;
+  delete env.CLAUDE_CONFIG_DIR;
+  const run = (argv, options = {}) =>
+    runCli(argv, { env: options.env ?? env, cwd: options.cwd ?? root });
+  return { root, home, userHome, env, run };
+}
+
+test('doctor passes with exit 0 on clean synced data and does not modify files', () => {
+  const t = makeEnv();
+  assert.equal(t.run(['init']).exitCode, 0);
+  assert.equal(t.run(['add', 'Lead with the conclusion.', '--category', 'communication']).exitCode, 0);
+  assert.equal(t.run(['sync', '--target', 'dsh']).exitCode, 0);
+
+  const dshFile = path.join(t.userHome, '.dsh', 'AGENTS.md');
+  const beforeTarget = fs.readFileSync(dshFile, 'utf8');
+  const beforeEvents = fs.readFileSync(path.join(t.home, 'events.jsonl'), 'utf8');
+
+  const res = t.run(['doctor']);
+  assert.equal(res.exitCode, 0, res.stderr + res.stdout);
+  assert.match(res.stdout, /Doctor passed: no errors or warnings\./);
+  assert.equal(fs.readFileSync(dshFile, 'utf8'), beforeTarget);
+  assert.equal(fs.readFileSync(path.join(t.home, 'events.jsonl'), 'utf8'), beforeEvents);
+
+  const jsonRes = t.run(['doctor', '--json']);
+  assert.equal(jsonRes.exitCode, 0);
+  const report = JSON.parse(jsonRes.stdout);
+  assert.equal(report.ok, true);
+  assert.equal(report.counts.rules, 1);
+  assert.equal(report.counts.errors, 0);
+  assert.equal(report.counts.warnings, 0);
+  assert.equal(report.targets[0].status, 'ok');
+});
+
+test('doctor reports uninitialized home with exit 1', () => {
+  const t = makeEnv();
+  const res = t.run(['doctor', '--json']);
+  assert.equal(res.exitCode, 1);
+  const report = JSON.parse(res.stdout);
+  assert.equal(report.ok, false);
+  assert.ok(report.findings.some((f) => f.code === 'not_initialized'));
+});
+
+test('doctor reports corrupt files, duplicate IDs, missing fields, invalid enums, and corrupt events', () => {
+  const t = makeEnv();
+  assert.equal(t.run(['init']).exitCode, 0);
+  assert.equal(t.run(['add', 'First valid rule.']).exitCode, 0);
+  assert.equal(t.run(['sync', '--target', 'dsh']).exitCode, 0);
+
+  // Corrupt JSON frontmatter
+  fs.writeFileSync(path.join(t.home, 'rules', 'r-0002.md'), '---\nid: not-json\n---\nBroken\n', 'utf8');
+
+  // Duplicate ID (meta.id collides with r-0001) + invalid enum + missing field
+  const badMeta = {
+    id: 'r-0001',
+    scope: 'everywhere',
+    project_path: null,
+    category: 'nonsense',
+    state: 'unknown',
+    created: '2026-12-20T00:00:00+08:00',
+    updated: '',
+    tags: 'not-array',
+    source: { kind: 'manual', agent: 'manual', quote: null, session: null, project: null, at: '2026-12-20T00:00:00+08:00' },
+  };
+  fs.writeFileSync(path.join(t.home, 'rules', 'r-0003.md'), serializeDocument(badMeta, 'Bad rule.\n'), 'utf8');
+
+  // Corrupt legacy sha256
+  const badLegacy = {
+    id: 'l-0001',
+    kind: 'legacy',
+    source_path: '/tmp/old.md',
+    sha256: 'not-a-sha',
+    scope: 'global',
+    project_path: null,
+    imported_at: '2026-12-20T00:00:00+08:00',
+  };
+  fs.writeFileSync(path.join(t.home, 'legacy', 'l-0001.md'), serializeDocument(badLegacy, 'Legacy\n'), 'utf8');
+
+  // Corrupt event line
+  fs.appendFileSync(path.join(t.home, 'events.jsonl'), '{not valid json\n{"missing":"type"}\n', 'utf8');
+
+  const res = t.run(['doctor', '--json']);
+  assert.equal(res.exitCode, 1);
+  const report = JSON.parse(res.stdout);
+  const codes = new Set(report.findings.map((f) => f.code));
+  assert.ok(codes.has('corrupt_file'));
+  assert.ok(codes.has('duplicate_id'));
+  assert.ok(codes.has('invalid_enum'));
+  assert.ok(codes.has('missing_field'));
+  assert.ok(codes.has('invalid_schema'));
+  assert.ok(codes.has('corrupt_event'));
+  assert.equal(report.ok, false);
+});
+
+test('doctor reports duplicate text, unresolved conflicts, dangling refs, and long rules', () => {
+  const t = makeEnv();
+  assert.equal(t.run(['init']).exitCode, 0);
+  assert.equal(t.run(['add', 'Keep replies concise.']).exitCode, 0);
+
+  // Duplicate normalized text rule in same scope
+  const dupMeta = {
+    id: 'r-0002',
+    scope: 'global',
+    project_path: null,
+    category: 'workflow',
+    state: 'active',
+    created: '2026-12-20T00:00:00+08:00',
+    updated: '2026-12-20T00:00:00+08:00',
+    tags: [],
+    source: { kind: 'manual', agent: 'manual', quote: null, session: null, project: null, at: '2026-12-20T00:00:00+08:00' },
+    superseded_by: 'r-9999',
+  };
+  fs.writeFileSync(path.join(t.home, 'rules', 'r-0002.md'), serializeDocument(dupMeta, '  keep   replies concise. \n'), 'utf8');
+
+  // Long rule (> 300 chars)
+  const longText = 'x'.repeat(305);
+  assert.equal(t.run(['add', longText]).exitCode, 0);
+
+  // Candidate with unresolved valid conflict (via CLI) and dangling conflict (on disk)
+  assert.equal(
+    t.run(['candidate', 'Be very verbose.', '--quote', 'write essays', '--conflicts-with', 'r-0001']).exitCode,
+    0,
+  );
+  const danglingCand = {
+    id: 'c-0002',
+    scope: 'global',
+    project_path: null,
+    category: 'workflow',
+    state: 'candidate',
+    created: '2026-12-20T00:00:00+08:00',
+    updated: '2026-12-20T00:00:00+08:00',
+    tags: [],
+    source: { kind: 'manual', agent: 'manual', quote: 'dangling test', session: null, project: null, at: '2026-12-20T00:00:00+08:00' },
+    conflicts: ['r-8888'],
+  };
+  fs.writeFileSync(path.join(t.home, 'candidates', 'c-0002.md'), serializeDocument(danglingCand, 'Dangling ref.\n'), 'utf8');
+  assert.equal(t.run(['sync', '--target', 'dsh']).exitCode, 0);
+
+  const res = t.run(['doctor', '--json']);
+  assert.equal(res.exitCode, 1); // dangling_ref is an error
+  const report = JSON.parse(res.stdout);
+  const codes = new Set(report.findings.map((f) => f.code));
+  assert.ok(codes.has('duplicate_text'));
+  assert.ok(codes.has('rule_too_long'));
+  assert.ok(codes.has('unresolved_conflict'));
+  assert.ok(codes.has('dangling_ref'));
+});
+
+test('doctor reports target missing, drift, unpaired markers, and 64KB block budget exceeded', () => {
+  const t = makeEnv();
+  assert.equal(t.run(['init']).exitCode, 0);
+  assert.equal(t.run(['add', 'Simple rule.']).exitCode, 0);
+
+  // Target missing is warning (exit 0)
+  const missingRes = t.run(['doctor', '--json']);
+  assert.equal(missingRes.exitCode, 0);
+  const missingReport = JSON.parse(missingRes.stdout);
+  assert.ok(missingReport.findings.some((f) => f.code === 'target_missing'));
+
+  // Target drift is warning (exit 0)
+  const dshFile = path.join(t.userHome, '.dsh', 'AGENTS.md');
+  fs.mkdirSync(path.dirname(dshFile), { recursive: true });
+  fs.writeFileSync(dshFile, '# Handwritten only\n', 'utf8');
+  const driftRes = t.run(['doctor', '--json']);
+  assert.equal(driftRes.exitCode, 0);
+  const driftReport = JSON.parse(driftRes.stdout);
+  assert.ok(driftReport.findings.some((f) => f.code === 'target_drift'));
+
+  // Unpaired markers is error (exit 1)
+  fs.writeFileSync(dshFile, '<!-- tailor:begin -->\nbroken\n', 'utf8');
+  const unpairedRes = t.run(['doctor', '--json']);
+  assert.equal(unpairedRes.exitCode, 1);
+  const unpairedReport = JSON.parse(unpairedRes.stdout);
+  assert.ok(unpairedReport.findings.some((f) => f.code === 'unpaired_markers'));
+  assert.equal(unpairedReport.targets[0].status, 'unpaired');
+
+  // Legacy >= 48KB warns (exit 0), exceeding 64KB budget -> block_size_exceeded error (exit 1)
+  const warnFile = path.join(t.root, 'warn.md');
+  fs.writeFileSync(warnFile, 'w'.repeat(50 * 1024), 'utf8');
+  assert.equal(t.run(['import', warnFile]).exitCode, 0);
+  assert.equal(t.run(['sync', '--target', 'codex']).exitCode, 0);
+  const warnRes = t.run(['doctor', '--target', 'codex', '--json']);
+  assert.equal(warnRes.exitCode, 0);
+  const warnReport = JSON.parse(warnRes.stdout);
+  assert.ok(warnReport.findings.some((f) => f.code === 'block_size_warning'));
+
+  const hugeFile = path.join(t.root, 'huge.md');
+  fs.writeFileSync(hugeFile, 'a'.repeat(20 * 1024), 'utf8');
+  assert.equal(t.run(['import', hugeFile]).exitCode, 0);
+  assert.equal(t.run(['sync', '--target', 'codex']).exitCode, 0);
+  const hugeRes = t.run(['doctor', '--target', 'codex', '--json']);
+  assert.equal(hugeRes.exitCode, 1);
+  const hugeReport = JSON.parse(hugeRes.stdout);
+  assert.ok(hugeReport.findings.some((f) => f.code === 'block_size_exceeded'));
+});

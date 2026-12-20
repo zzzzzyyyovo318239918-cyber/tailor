@@ -107,6 +107,12 @@
 - 实时环境核验：`Get-Command codex, claude -ErrorAction SilentlyContinue` 无结果（两个 CLI 均不在 PATH）。
 - 未验证项：真实 Codex 会话（待订阅 Plus 并安装 CLI 后补测）、真实 Claude Code 会话（待本机安装 CLI 后补测）。
 
+### 2026-12-20 — T-10 `tailor doctor` 与同步校验
+
+- 自动检查：`npm run build`、`npm run typecheck` 通过；直接运行全部 7 个测试文件共 34/34 通过（新增 `test/doctor.test.mjs` 5 项）。
+- 覆盖场景：干净已同步数据退出 0 且不修改任何文件；未初始化目录退出 1；损坏 JSON frontmatter、重复 ID、缺失字段、非法枚举、非法 legacy sha256、损坏 `events.jsonl` 行均报 error 并退出 1；重复规范化文本、超长规则（> 300 字符）、未裁决候选冲突报 warning；断链 `superseded_by` 与候选断链冲突报 error；目标缺失/漂移报 warning、未配对标记报 error；受管区块 ≥ 48KB 告警、> 64KB 报错并退出 1；支持人类可读与 `--json` 输出。
+- 限制：仅在临时目录测试，未改动真实 `~/.tailor` 或真实目标文件。
+
 ## 未实测 / 已知限制
 
 - `npm test` 在本机沙箱因 `spawn EPERM` 失败（测试断言本身通过）；CI 已用 Node 20/22/24 验证 `npm test` 通过（run 50504126818）。

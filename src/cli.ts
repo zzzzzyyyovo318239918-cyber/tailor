@@ -44,6 +44,7 @@ import {
 } from './store.js';
 import { installSkill } from './skill.js';
 import { formatSyncOutput, syncTarget, type SyncResult } from './sync.js';
+import { formatDoctorReport, runDoctor } from './doctor.js';
 
 export interface CliEnvironment {
   env: NodeJS.ProcessEnv;
@@ -80,6 +81,7 @@ Usage:
   tailor disable <rule-id>
   tailor enable <rule-id>
   tailor sync [--target dsh|codex|claude-code] [--project <dir>] [--dry-run] [--check]
+  tailor doctor [--target dsh|codex|claude-code] [--project <dir>] [--json]
 
 Global options:
   --home <dir>   Tailor data directory (default: ~/.tailor or $TAILOR_HOME)
@@ -102,8 +104,8 @@ project's rules, with project rules taking priority. install-skill copies the bu
 DSH skill to $DSH_AGENTS_HOME/skills/tailor (default ~/.agents/skills/tailor). Conflicts
 are resolved only with --supersede <ids> (disable old rules and record superseded_by) or
 --keep-both (record the decision and keep both active). Cross-scope differences are
-priority (project > global), not conflicts. Report and doctor are planned for later
-milestones (see docs/ISSUES.md).
+priority (project > global), not conflicts. Report is planned for the next milestone
+(see docs/ISSUES.md).
 `;
 
 interface Spec {
@@ -805,6 +807,32 @@ function cmdSync(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   return { exitCode: result.exitCode, stdout: formatSyncOutput(result), stderr: '' };
 }
 
+function cmdDoctor(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  if (args.positionals.length > 0) {
+    throw new CliUsageError('doctor takes no positional arguments.');
+  }
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  let target: TargetName | null = null;
+  if (args.values.target) {
+    if (!TARGET_NAMES.includes(args.values.target as TargetName)) {
+      throw new CliUsageError(`Invalid target "${args.values.target}". Expected one of: ${TARGET_NAMES.join(', ')}`);
+    }
+    target = args.values.target as TargetName;
+  }
+  const report = runDoctor({
+    home,
+    env: ctx.env,
+    cwd: ctx.cwd,
+    target,
+    project: args.values.project ?? null,
+  });
+  const exitCode = report.ok ? 0 : 1;
+  if (args.booleans.json === true) {
+    return { exitCode, stdout: `${JSON.stringify(report, null, 2)}\n`, stderr: '' };
+  }
+  return { exitCode, stdout: formatDoctorReport(report), stderr: '' };
+}
+
 function cmdInstallSkill(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   if (args.positionals.length > 0) {
     throw new CliUsageError('install-skill takes no positional arguments.');
@@ -938,6 +966,11 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         parsed = parseArgs(rest, specFor(['target', 'project'], ['dry-run', 'check']));
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdSync(parsed, ctx);
+        break;
+      case 'doctor':
+        parsed = parseArgs(rest, specFor(['target', 'project'], ['json']));
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdDoctor(parsed, ctx);
         break;
       default:
         throw new CliUsageError(`Unknown command "${command}". Run "tailor --help" for usage.`);
