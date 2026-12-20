@@ -110,6 +110,7 @@
 ## 里程碑 M4 — 报告与发布（W4）
 
 ### T-11 — 规则周报
+- 状态：完成（2026-12-20）。新增 `src/report.ts`、`test/report.test.mjs`（3 项）与示例 `docs/examples/weekly-report.md`，全量 37/37 通过；支持 `--days`、`--out`、`--json`，明确声明仅统计规则库活动、不声称遵守率/违规率。
 - 标签：`area:report, priority:P1, size:S/M`
 - 依赖：T-04、T-05
 - 目标：`tailor report --days 7` 输出 Markdown（可 `--out`），总结规则活动。

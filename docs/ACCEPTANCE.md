@@ -113,6 +113,12 @@
 - 覆盖场景：干净已同步数据退出 0 且不修改任何文件；未初始化目录退出 1；损坏 JSON frontmatter、重复 ID、缺失字段、非法枚举、非法 legacy sha256、损坏 `events.jsonl` 行均报 error 并退出 1；重复规范化文本、超长规则（> 300 字符）、未裁决候选冲突报 warning；断链 `superseded_by` 与候选断链冲突报 error；目标缺失/漂移报 warning、未配对标记报 error；受管区块 ≥ 48KB 告警、> 64KB 报错并退出 1；支持人类可读与 `--json` 输出。
 - 限制：仅在临时目录测试，未改动真实 `~/.tailor` 或真实目标文件。
 
+### 2026-12-20 — T-11 `tailor report` 规则周报
+
+- 自动检查：`npm run build`、`npm run typecheck` 通过；直接运行全部 8 个测试文件共 37/37 通过（新增 `test/report.test.mjs` 3 项）。
+- 覆盖场景：空初始化库可生成可读 Markdown 与 `--json` 并含“不衡量遵守率/违规率”声明；构造 7 天事件窗口与窗外旧事件校验各项活动计数、分类分布、待处理候选、legacy 包与同步目标最近写入（窗外最近写入仍可见，`writes_in_window` 独立计数）；`--out` 写入文件并记录 `report.generated` 事件；非法 `--days`（`0`、`-5`、`abc`、`1.5`）退出 1。
+- 已提交合成示例报告：`docs/examples/weekly-report.md`（无个人路径或真实规则库数据）。
+
 ## 未实测 / 已知限制
 
 - `npm test` 在本机沙箱因 `spawn EPERM` 失败（测试断言本身通过）；CI 已用 Node 20/22/24 验证 `npm test` 通过（run 50504126818）。
