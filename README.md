@@ -3,9 +3,9 @@
 > **Make every AI suit you.**
 > Tailor turns the corrections you already make into confirmed, auditable, portable rules that any AI agent can follow.
 
-**Status: v0.2.0 released (2026-12-21); v0.3 read-only local web panel and DSH native panel implemented (pending release approval).** The local rule store,
+**Status: v0.2.0 released (2026-12-21); v0.3 read-only local web panel, DSH native panel, and Codex native panel implemented (pending release approval).** The local rule store,
 candidate/confirm flow, legacy import, managed-block sync (`dsh`, `codex`, `claude-code` global and project targets),
-conflict resolution, `doctor`, `report`, the DSH skill, and the v0.2 growth loop (`correction`, Growth report, `prune`) are implemented and tested.
+conflict resolution, `doctor`, `report`, the DSH skill, the v0.2 growth loop (`correction`, Growth report, `prune`), and the v0.3 read-only panels (`tailor ui`, DSH native panel, Codex native panel) are implemented and tested.
 Read the initial plan in [docs/PLAN.md](docs/PLAN.md) (Chinese), the work queue in [docs/ISSUES.md](docs/ISSUES.md),
 and acceptance evidence in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
 中文说明见 [README.zh-CN.md](README.zh-CN.md)。
@@ -55,7 +55,7 @@ powershell -ExecutionPolicy Bypass -File docs\examples\demo.ps1
 
 Sample artifacts: [docs/examples/rule-sample.md](docs/examples/rule-sample.md) and [docs/examples/weekly-report.md](docs/examples/weekly-report.md).
 
-What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, explicit conflict resolution (`--conflicts-with` with `--supersede` / `--keep-both`), `sync` for `dsh`, `codex`, and `claude-code` global and project targets (with `--dry-run` and `--check`), `doctor` (`--target`, `--project`, `--json`), `report` (`--days`, `--out`, `--json`), `profile` (`--out`, `--json`), `card` (`--project`, `--out`), `correction` (`--rule`, `--agent`, `--project`, `--source`, `--json`), `prune` (`--days`, `--json`), and `ui` (`--port`). After installing the skill, start a new DSH session and say **"记下来：…"** (capture), **"复盘"** (retro), or **"周报"** (weekly review).
+What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, explicit conflict resolution (`--conflicts-with` with `--supersede` / `--keep-both`), `sync` for `dsh`, `codex`, and `claude-code` global and project targets (with `--dry-run` and `--check`), `doctor` (`--target`, `--project`, `--json`), `report` (`--days`, `--out`, `--json`), `profile` (`--out`, `--json`), `card` (`--project`, `--out`), `correction` (`--rule`, `--agent`, `--project`, `--source`, `--json`), `prune` (`--days`, `--json`), `ui` (`--port`), and `mcp` (stdio MCP server for the Codex plugin). After installing the skill, start a new DSH session and say **"记下来：…"** (capture), **"复盘"** (retro), or **"周报"** (weekly review).
 
 `tailor card` outputs a copy-pasteable plain-Markdown rule card without source quotes; it is an early preview for V2 web-chat integration, not a web integration itself.
 
@@ -92,9 +92,25 @@ The same read-only dashboard is also available inside DeepSeek Harness as a nati
 2. Install the local `dsh-plugin/` folder through DSH's plugin manager, then click **Tailor** in the DSH sidebar.
 3. The panel is read-only: it renders the same Overview / Rules / Growth / Health / Profile tabs from the plugin's same-origin host route `GET /tailor-dsh/api/state`. It has no write endpoints, no external assets, no frontend build, and no new dependencies; disable or remove the plugin to hide the entry.
 
+### Codex native panel (v0.3)
+
+The same read-only dashboard is also available inside the OpenAI Codex desktop app through a local plugin (see [`codex-plugin/README.md`](codex-plugin/README.md)):
+
+1. Build Tailor and make sure `tailor` is on `PATH` (for example `npm run build` + `npm link`); the plugin launches `tailor.cmd mcp` (or `tailor mcp`).
+2. Install the local marketplace and plugin through Codex:
+
+   ```powershell
+   codex plugin marketplace add "<repo>\codex-plugin"
+   codex plugin add tailor@tailor-local --json
+   ```
+
+   If `codex` is not on `PATH`, use the `codex.exe` bundled with the desktop app (under its `app\resources\` folder).
+3. Restart the Codex desktop app once if the plugin is not listed, then open **更多 / More → Open Tailor** in the Codex sidebar. The panel opens as a `Tailor` tab and renders the same Overview / Rules / Growth / Health / Profile tabs.
+4. Read-only boundary: `tailor mcp` exposes only `tailor.open` / `tailor.refresh` and one inline HTML resource; it has no write tools, no network requests, no external assets, no frontend build, and adds no dependencies. The page talks to Codex only through MCP Apps `postMessage`. The resource URI embeds a fingerprint of the built page, so Codex's per-URI HTML cache refreshes after upgrades.
+
 ### Not in v0.3
 
-Any write action in the panels (confirming candidates, enabling/disabling/editing/deleting rules, triggering sync), authentication or remote binding, auto-refresh polling, pack/market UI, desktop shells, web-chat/browser integration, long-term memory/fact cards, skills/workflows generation, rule packs/marketplace, automatic session scanning, cloud sync, team features, and model API calls. The DSH panel is an approved read-only entry only; any write action in it needs a separate scope decision. Still zero runtime dependencies and no model API calls.
+Any write action in the panels (confirming candidates, enabling/disabling/editing/deleting rules, triggering sync), authentication or remote binding, auto-refresh polling, pack/market UI, desktop shells, web-chat/browser integration, long-term memory/fact cards, skills/workflows generation, rule packs/marketplace, automatic session scanning, cloud sync, team features, and model API calls. The DSH and Codex panels are approved read-only entries only; any write action in them needs a separate scope decision. Still zero runtime dependencies and no model API calls.
 
 ### Not in v0.2
 
@@ -102,7 +118,7 @@ Automatic session-log scanning, inferred corrections, compliance/violation stati
 
 ### Known untested items / limitations
 
-- Real Codex sessions (CLI not installed in the dev environment; file-level fixtures pass).
+- Real Codex CLI sessions for `tailor sync --target codex` (file-level fixtures pass); the Codex desktop read-only MCP panel is verified by automated tests and a live desktop walkthrough (T-26).
 - Real Claude Code sessions (CLI not installed in the dev environment; file-level fixtures pass).
 - Non-Windows platforms (path case/symlink checks verified on Windows; CI covers Node 20/22/24).
 - Growth metrics depend on how completely corrections are recorded: missed corrections never enter the denominator, duplicate recordings inflate it, and a zero or unchanged recurrence rate can reflect under-recording rather than perfect compliance.
@@ -140,7 +156,7 @@ tailor sync --target dsh --project "D:\path\to\repo"
 
 ## Roadmap: growth loop, packs and a community
 
-Tailor gets more useful the longer you use it, so a fresh install starts with an empty rule library. The v0.2 **growth loop** above covers correction events, recurrence metrics, read-only prune suggestions, and low-friction skill capture; the v0.3 **read-only local web panel** (`tailor ui`) now makes the rule store, growth and health visible without writing anything. Next comes **Tailor Packs**: versioned, shareable rule packs (a manifest + rules + provenance) that let you download an AI setup someone else has already cultivated, inspect exactly what it changes, confirm it, and then remix it as your own. A Git-based registry (no server, no account) comes before any hosted marketplace; the core CLI and pack format stay MIT, and packs are plain text you can read, fork, and disable. A write-capable panel and DSH-plugin/desktop shells are separate later decisions.
+Tailor gets more useful the longer you use it, so a fresh install starts with an empty rule library. The v0.2 **growth loop** above covers correction events, recurrence metrics, read-only prune suggestions, and low-friction skill capture; the v0.3 **read-only local web panel** (`tailor ui`) and native DSH / Codex panels now make the rule store, growth and health visible without writing anything. Next comes **Tailor Packs**: versioned, shareable rule packs (a manifest + rules + provenance) that let you download an AI setup someone else has already cultivated, inspect exactly what it changes, confirm it, and then remix it as your own. A Git-based registry (no server, no account) comes before any hosted marketplace; the core CLI and pack format stay MIT, and packs are plain text you can read, fork, and disable. A write-capable panel, Codex/DSH plugin write actions, and desktop shells are separate later decisions.
 
 Local pack export/import and a few starter packs are scoped as T-15/T-16 in [docs/ISSUES.md](docs/ISSUES.md) and come after the v0.2 growth loop.
 

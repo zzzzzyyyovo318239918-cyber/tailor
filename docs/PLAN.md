@@ -1,7 +1,7 @@
 # Tailor — 初始计划
 
-> 状态：v0.1.0 已发布（2026-12-21）· v0.2.0 已发布（2026-12-21，成长闭环 T-17–T-21）· v0.3 只读本地 Web 面板与 DSH 原生侧栏面板已实现（2026-12-21，待发布审批）
-> 阶段：v0.1 规则闭环已发布；v0.2 成长闭环按 §11 契约完成 T-17–T-21 并发布为 v0.2.0；v0.3 只读本地 Web 面板（`tailor ui`）按 §12 完成 T-22–T-25，并新增只读 DSH 原生面板入口（`dsh-plugin/`，§12.4），待发布审批（见 `docs/ISSUES.md` 与 `docs/ACCEPTANCE.md`）
+> 状态：v0.1.0 已发布（2026-12-21）· v0.2.0 已发布（2026-12-21，成长闭环 T-17–T-21）· v0.3 只读本地 Web 面板、DSH 原生侧栏面板与 Codex 原生面板已实现（2026-12-21，待发布审批）
+> 阶段：v0.1 规则闭环已发布；v0.2 成长闭环按 §11 契约完成 T-17–T-21 并发布为 v0.2.0；v0.3 只读本地 Web 面板（`tailor ui`）按 §12 完成 T-22–T-25，并新增只读 DSH 原生面板（`dsh-plugin/`，§12.4）与只读 Codex 原生面板（`codex-plugin/` + `tailor mcp`，§12.5，T-26），待发布审批（见 `docs/ISSUES.md` 与 `docs/ACCEPTANCE.md`）
 > 一句话：**Tailor 把你的纠正变成经你确认、可审计、可迁移的个人规则，让每个 AI agent 都按适合你的方式工作。**
 > 定位：不是“学习你”，而是“适合你”。
 
@@ -29,6 +29,7 @@
 | 成长闭环契约（2026-12-21） | v0.2 先做成长闭环（T-17–T-21）：会话内纠正/复发事件 + 复发率 + 只读瘦身建议 + 低摩擦 skill；不扫会话日志、不调模型、不自动停用/合并/删除；规则文件不存统计；T-15/T-16 后置 | 2026-12-21 用户决定 |
 | 成长闭环实现（2026-12-21） | T-17–T-21 已实现并自验收：真实会话 2 次纠正 / 1 次复发（1/2 = 50.0%），prune 只读四桶均空；已发布 v0.2.0（版本号/tag/push/GitHub Release） | 2026-12-21 实现与发布 |
 | UI 范围（2026-12-21） | 启动 v0.3：本地 Web 面板 `tailor ui`，只绑 `127.0.0.1`、默认 7575、零依赖；首版为**只读仪表盘**（总览/规则/成长/健康/个人 AI 说明书）；不做任何写操作（确认候选、启停/编辑/删除规则、触发 sync），不做远程访问/鉴权/规则包界面；写操作面板后续单独评审 | 2026-12-21 用户决定 |
+| Codex 原生入口（2026-12-21） | 通过本地 Codex 插件市场（`codex-plugin/`）+ `tailor mcp`（MCP Apps global entrypoint）在 Codex 桌面版提供只读 Tailor 面板；入口位于 更多 → Open Tailor；资源 URI 带模板指纹以绕过 Codex 按 URI 缓存；只读、零依赖、不手改 Codex 配置 | 2026-12-21 用户决定与实现 |
 | UI 实现（2026-12-21） | T-22–T-24 已实现并自验收：`tailor ui` 真实进程 200、页面无外部脚本、`/api/state` 与 CLI 一致、home 文件哈希零差异；未改版本号，待发布审批 | 2026-12-21 实现与验收 |
 | UI 入口（2026-12-21） | 新增只读 DSH 原生侧栏面板（`dsh-plugin/`，T-25）：侧栏 Tailor 入口 + `main` 面板复用同一状态投影，经插件同源路由 `GET /tailor-dsh/api/state` 读取；仅 GET、无写接口、无外部资源、零新增依赖；已安装到 desktop profile 并在 DSH 窗口实机验收 | 2026-12-21 用户选择与验证 |
 
@@ -273,6 +274,8 @@ tailor sync [--target dsh|codex|claude-code]... [--project <dir>] [--dry-run] [-
 tailor report [--days 7] [--out <file>] [--json]
 tailor correction "<原话>" [--rule <id>] [--agent manual|dsh] [--project <dir>] [--source session|retro] [--json]
 tailor prune [--days 30] [--json]
+tailor ui [--port <n>]
+tailor mcp                                            # 只读 MCP stdio server（Codex 原生面板入口）
 tailor doctor
 tailor --help | --version
 ```
@@ -282,6 +285,7 @@ tailor --help | --version
 - `--json` 用于 skill/未来 UI；MVP 至少 `list`、`show`、`report` 提供 `--json`。
 - `add` 是显式写入（手动或已确认的 skill 调用）；`candidate` 只写 `candidates/`；`confirm` 才把候选变成 active。
 - v0.2 增量：`correction`、`prune` 与 `report` 的 Growth 区（见 §11）；仍遵守零依赖、纯本地；`correction` 只追加事件、`prune` 只读，均不修改规则文件、不触发 sync。
+- v0.3 增量：`ui [--port <n>]`（只读本地 Web 面板，见 §12）、`mcp`（只读 MCP stdio server，供 Codex 原生面板使用，见 §12.5），以及 DSH 原生面板插件（`dsh-plugin/`，见 §12.4）；仍零依赖、只读、无模型 API。
 
 ### 5.2 DSH skill（`skills/tailor/SKILL.md`）
 
@@ -471,7 +475,7 @@ tailor prune [--days 30] [--json]
 3. 页面是单个内联 HTML/CSS/JS 字符串（`src/ui-page.ts`），由 CLI 进程直接提供；不引入运行时依赖、不建前端构建、不引 CDN/外部字体/外部脚本。
 4. 仅暴露两个读取路由：`GET /` 与 `GET /api/state`（聚合 `listRules` / `listCandidates` / `listLegacy`、`buildReport`、`buildPruneReport`、`runDoctor`、`buildProfile`）；另提供 `GET /favicon.ico` → 204。其他路由 404；非 GET 405 + `Allow: GET`；`Host` 仅允许 `127.0.0.1:<port>` 或 `localhost:<port>`（否则 400）；响应带 `Cache-Control: no-store`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer` 与严格 CSP；页面动态内容全部用 DOM `textContent` 渲染，不使用 `innerHTML`。
 5. **不做**（v0.3 首版）：任何写操作（确认候选、启停/编辑/取代/删除规则、触发 sync）、登录/鉴权/远程访问、自动刷新轮询、规则包/市场界面、网页/浏览器集成、新的数据文件或事件类型。页面每次加载读取一次快照；操作仍走 CLI 与 skill 确认闸门。
-6. DSH 原生侧栏面板入口已作为同一只读范围的独立入口实现（见 §12.4，T-25）；后续另行评审：写操作面板、规则包市场页面、Tauri/Electron 桌面壳；届时需重新确认 UI 写边界与确认闸门如何保留。
+6. DSH 原生侧栏面板入口与 Codex 原生面板入口已作为同一只读范围的独立入口实现（分别见 §12.4 T-25 与 §12.5 T-26）；后续另行评审：写操作面板、规则包市场页面、Tauri/Electron 桌面壳；届时需重新确认 UI 写边界与确认闸门如何保留。
 
 ### 12.2 CLI 与错误处理
 
@@ -495,6 +499,18 @@ tailor prune [--days 30] [--json]
 6. **不做**：任何写操作、遥测、自动刷新轮询、profile 自动修改、桌面壳；DSH 面板与 `tailor ui` 同属只读边界，任何写能力需另行评审。
 7. 验收（`test/dsh-plugin.test.mjs`）：manifest/locale/icon/客户端静态检查（无写操作、无外部 URL、使用 `textContent` 等价 React 渲染、`main` 与 `sidebar.panellist` 注册）、`ctx.effect` + `webServer.register` 注册、`resolvePluginOptions`、GET state/health、405/404、只读快照、未初始化/缺 build 的友好错误；实机验收：DSH desktop profile 安装插件后侧栏出现 `Tailor`，点击打开只读仪表盘并显示真实 store 数据（6 条生效规则、21 条事件、复发率 50%）。
 
+### 12.5 Codex 原生面板（MCP Apps，2026-12-21，T-26）
+
+> 一句话：复用同一份只读仪表盘页面，通过 `tailor mcp` 作为 MCP Apps 服务器接入 Codex 桌面版，让 Codex 里也能从侧栏进入 Tailor。
+
+1. 新增 `tailor mcp`（`src/mcp.ts`，`src/cli.ts`）：stdio 换行分隔 JSON-RPC 2.0 服务器，支持 `initialize`、`tools/list`、`tools/call`、`resources/list`、`resources/read`、`ping`；只提供两个只读工具：`tailor.open`（MCP Apps global entrypoint，`_meta.ui.resourceUri` 指向仪表盘资源）与 `tailor.refresh`（app 内刷新，返回当前状态快照）；`resources/read` 返回 `text/html;profile=mcp-app` 的完整内联页面。
+2. 页面复用 `src/ui-page.ts` 的只读仪表盘；`src/mcp.ts` 在页面前注入 MCP Apps bridge：通过 `postMessage` 向宿主发送 `ui/initialize`（含 `appInfo`、`appCapabilities`、`protocolVersion`），收到响应后发送 `ui/notifications/initialized`，随后用 `tools/call tailor.refresh` 取最新状态；握手未完成或失败时回退到内嵌的初始快照。bridge 不得依赖直接网络请求，不引入外部资源。
+3. 新增 `codex-plugin/` 本地插件市场（市场名 `tailor-local`，插件 `tailor` 版本 0.2.0）：`.agents/plugins/marketplace.json`、`plugins/tailor/.codex-plugin/plugin.json`（显示名、描述、图标、`mcpServers: "./.mcp.json"`）、`plugins/tailor/.mcp.json`（启动 `cmd.exe /d /s /c tailor.cmd mcp`，仅透传必要的环境变量）、`assets/tailor.svg`、`README.md`。安装只通过 Codex 插件管理器：`codex plugin marketplace add "<repo>\codex-plugin"` 与 `codex plugin add tailor@tailor-local --json`；入口出现在 Codex 侧栏 **更多 → Open Tailor**。
+4. **只读与安全边界**：MCP 只暴露只读工具与一个 HTML 资源，无写工具、无文件写入、无网络回连、无遥测、无外部资源/CDN、无前端构建、零新增运行时依赖；页面数据全部来自 `buildUiState`（与 `tailor ui`、DSH 面板同一口径）。不手改 Codex profile / config，安装与卸载由 Codex 插件管理器负责。
+5. **Codex 缓存**：Codex 按资源 URI 缓存 MCP App HTML；仅重建 `dist/` 不会刷新已缓存页面。因此 `MCP_UI_RESOURCE_URI` 为 `ui://tailor/dashboard/<fingerprint>`，指纹取 `sha256(VERSION + UI_PAGE + bridgeScript 模板)[:12]`，模板或 bridge 变化会自动换 URI，旧 URI 缓存不再使用。不要回退为静态 URI。
+6. **不做**：任何写操作、独立 HTTP 服务器、自动启动 `tailor ui`、自动刷新轮询、桌面壳或新的数据/事件类型；Codex 面板与其它只读面板同属只读边界，任何写能力需另行评审。
+7. 验收（`test/mcp.test.mjs`）：协议 `initialize` / `tools/list` / `tools/call` / `resources/read`、只读工具与未知工具错误、页面内嵌状态转义与 fallback、stdio 传输与解析错误、`tailor mcp` CLI 入口、状态快照前后 store 文件不变；实机：Codex 桌面版 `26.1215.5372.0` 安装插件后 `tailor mcp` 可列出，Codex 侧栏 更多 → Open Tailor 打开只读仪表盘；标签切换与 `刷新数据` 可用（数据生成时间更新）。已知限制：入口依赖 PATH 中的 `tailor.cmd` 与已构建 `dist/`；Codex 面板入口在“更多”菜单内；旧 URI 缓存需刷新一次 Codex 页面/重启后才会切到新 URI。
+
 ## 13. V2+ 路线图（按价值与依赖排序）
 
 1. **V2.0 成长闭环（v0.2，已发布 v0.2.0）**：按 §11 完成 T-17–T-21（复发事件、成长报告、只读瘦身建议、skill 低摩擦捕获）；指标与边界见 §0 2026-12-20 / 2026-12-21 决策。
@@ -502,7 +518,7 @@ tailor prune [--days 30] [--json]
 3. **V2.2 社区市场 v0**：Git-based registry（PR 提交 + 索引 + `tailor pack search/install`），无后端、0 元；之后评估托管网页市场（浏览、评分、更新、审核）。
 4. **V2.3 显式事实卡（长期记忆）**：事实/偏好必须你确认、带来源与时间；可复查、可过期；与规则分库；可选 Obsidian 导出，但不强制。
 5. **V2.4 技能/工作流**：把反复成功的工作流沉淀为可复用 skill/流程；仍走确认与来源；先复用现有 DSH skills 生态。
-6. **V2.5 UI**：v0.3 已做只读本地 Web 面板（`tailor ui`，见 §12）与只读 DSH 原生侧栏面板（`dsh-plugin/`，见 §12.4）；随后写操作面板（确认候选、启停规则、看统计与来源、管理已装规则包）与桌面壳。
+6. **V2.5 UI**：v0.3 已做只读本地 Web 面板（`tailor ui`，见 §12）、只读 DSH 原生侧栏面板（`dsh-plugin/`，见 §12.4）与只读 Codex 原生面板（`codex-plugin/` + `tailor mcp`，见 §12.5）；随后写操作面板（确认候选、启停规则、看统计与来源、管理已装规则包）与桌面壳。
 7. **V2.6 网页 AI 与其他工具**：先做可复制“个人规则卡”（ChatGPT/Claude/豆包/Kimi，T-14 是它在 MVP 的 P2 雏形），再做浏览器扩展；ComfyUI 规则注入；仍坚持本地优先。
 8. **更晚**：跨设备同步、遵守度自动统计（需要会话扫描，另行评估隐私与 0 元；v0.2 只做会话内事件与复发率，见 §11）、团队/多人共享。
 
@@ -514,6 +530,7 @@ tailor prune [--days 30] [--json]
 > 2026-12-21 已确认：成长闭环契约定稿（见 §11），issue 拆分为 T-17–T-21（见 `docs/ISSUES.md`）；先做成长闭环，再做规则包/市场（T-15/T-16 后置）。
 > 2026-12-21 已确认：启动 v0.3 只读本地 Web 面板（`tailor ui`，见 §12，T-22–T-24）；写操作面板、规则包界面、DSH 插件/桌面壳另行评审。
 > 2026-12-21 已确认：在只读范围内新增 DSH 原生侧栏面板入口（`dsh-plugin/`，见 §12.4，T-25）；桌面壳与写操作面板仍另行评审。
+> 2026-12-21 已确认：新增只读 Codex 原生面板入口（`codex-plugin/` + `tailor mcp`，见 §12.5，T-26）；不改只读边界与零依赖约束。
 
 - npm 包名 / GitHub 仓库名最终确定（暂用 `tailor`；发布前查重）。
 - MIT 版权署名方式（暂用 “Tailor contributors”）。

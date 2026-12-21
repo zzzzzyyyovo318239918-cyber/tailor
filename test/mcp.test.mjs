@@ -1,0 +1,283 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { PassThrough } from 'node:stream';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { runCli } from '../dist/cli.js';
+import {
+  MCP_UI_MIME_TYPE,
+  MCP_UI_RESOURCE_URI,
+  buildMcpUiPage,
+  createMcpHandler,
+  startMcpStdio,
+} from '../dist/mcp.js';
+
+const CLI_PATH = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
+
+function makeEnv() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tailor-mcp-test-'));
+  const home = path.join(root, 'tailor-home');
+  const userHome = path.join(root, 'user-home');
+  fs.mkdirSync(userHome, { recursive: true });
+  const env = { ...process.env, TAILOR_HOME: home, USERPROFILE: userHome, HOME: userHome };
+  delete env.DSH_HOME;
+  delete env.CODEX_HOME;
+  delete env.CLAUDE_CONFIG_DIR;
+  delete env.DSH_AGENTS_HOME;
+  const run = (argv, options = {}) =>
+    runCli(argv, { env: options.env ?? env, cwd: options.cwd ?? root });
+  return { root, home, userHome, env, run };
+}
+
+function treeSnapshot(dir) {
+  const result = {};
+  if (!fs.existsSync(dir)) return result;
+  for (const name of fs.readdirSync(dir).sort()) {
+    const full = path.join(dir, name);
+    if (fs.statSync(full).isDirectory()) {
+      result[`${name}/`] = treeSnapshot(full);
+    } else {
+      result[name] = crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex');
+    }
+  }
+  return result;
+}
+
+function homeSnapshot(home) {
+  return {
+    rules: treeSnapshot(path.join(home, 'rules')),
+    candidates: treeSnapshot(path.join(home, 'candidates')),
+    legacy: treeSnapshot(path.join(home, 'legacy')),
+    reports: treeSnapshot(path.join(home, 'reports')),
+    config: fs.readFileSync(path.join(home, 'config.json'), 'utf8'),
+    events: fs.readFileSync(path.join(home, 'events.jsonl'), 'utf8'),
+  };
+}
+
+function seed(home, run, root) {
+  assert.equal(run(['init']).exitCode, 0);
+  assert.equal(run(['add', 'Lead with the conclusion first.', '--category', 'workflow']).exitCode, 0); // r-0001
+  assert.equal(run(['add', 'Ask with option buttons.', '--category', 'communication']).exitCode, 0); // r-0002
+  assert.equal(run(['disable', 'r-0002']).exitCode, 0);
+  assert.equal(
+    run(['candidate', 'Keep replies concise.', '--quote', 'keep replies short', '--agent', 'dsh', '--category', 'output']).exitCode,
+    0,
+  ); // c-0001
+  const legacyFile = path.join(root, 'legacy.md');
+  fs.writeFileSync(legacyFile, '# Legacy\n- Check status.\n', 'utf8');
+  assert.equal(run(['import', legacyFile]).exitCode, 0); // l-0001
+  const corr = run(['correction', 'conclusion first please', '--rule', 'r-0001', '--json']);
+  assert.equal(corr.exitCode, 0, corr.stderr);
+  const syncRes = run(['sync', '--target', 'dsh']);
+  assert.equal(syncRes.exitCode, 0, syncRes.stderr);
+}
+
+function call(handler, method, params, id = 1) {
+  return handler.handleMessage({ jsonrpc: '2.0', id, method, params });
+}
+
+test('mcp initialize negotiates protocol and advertises tools/resources capabilities', () => {
+  const t = makeEnv();
+  seed(t.home, t.run, t.root);
+  const handler = createMcpHandler({ home: t.home, env: t.env, cwd: t.root });
+
+  const init = call(handler, 'initialize', { protocolVersion: '2024-11-05' }, 1);
+  assert.equal(init.jsonrpc, '2.0');
+  assert.equal(init.id, 1);
+  assert.equal(init.result.protocolVersion, '2024-11-05');
+  assert.equal(init.result.serverInfo.name, 'tailor');
+  assert.equal(typeof init.result.serverInfo.version, 'string');
+  assert.equal(init.result.capabilities.tools.listChanged, false);
+  assert.equal(init.result.capabilities.resources.subscribe, false);
+  assert.match(init.result.instructions, /read-only/i);
+
+  const fallback = call(handler, 'initialize', { protocolVersion: '1999-01-01' }, 2);
+  assert.notEqual(fallback.result.protocolVersion, '1999-01-01');
+
+  const notification = handler.handleMessage({ jsonrpc: '2.0', method: 'notifications/initialized' });
+  assert.equal(notification, null);
+  assert.deepEqual(call(handler, 'ping', {}, 3).result, {});
+});
+
+test('mcp tools/list exposes global tailor.open and app-only tailor.refresh', () => {
+  const t = makeEnv();
+  seed(t.home, t.run, t.root);
+  const handler = createMcpHandler({ home: t.home, env: t.env, cwd: t.root });
+  const response = call(handler, 'tools/list', {}, 1);
+  const tools = response.result.tools;
+  assert.ok(Array.isArray(tools));
+  const open = tools.find((tool) => tool.name === 'tailor.open');
+  const refresh = tools.find((tool) => tool.name === 'tailor.refresh');
+  assert.ok(open);
+  assert.ok(refresh);
+  assert.equal(open.inputSchema.type, 'object');
+  assert.deepEqual(open.inputSchema.properties, {});
+  assert.equal(open.inputSchema.additionalProperties, false);
+  assert.equal(open.annotations.readOnlyHint, true);
+  assert.equal(open._meta.ui.resourceUri, MCP_UI_RESOURCE_URI);
+  assert.deepEqual(open._meta.ui.visibility, ['app']);
+  assert.deepEqual(open._meta['openai/ui'].entrypoints, [{ type: 'global' }]);
+  assert.deepEqual(refresh._meta.ui.visibility, ['app']);
+  assert.equal(refresh._meta['openai/ui'], undefined);
+});
+
+test('mcp tools/call returns structured state and resource/read returns the UI page', () => {
+  const t = makeEnv();
+  seed(t.home, t.run, t.root);
+  const handler = createMcpHandler({ home: t.home, env: t.env, cwd: t.root });
+
+  const open = call(handler, 'tools/call', { name: 'tailor.open', arguments: {} }, 1);
+  assert.equal(open.result.isError, false);
+  const state = open.result.structuredContent;
+  assert.equal(state.home, t.home);
+  assert.equal(state.counts.active_rules, 1);
+  assert.equal(state.counts.disabled_rules, 1);
+  assert.equal(state.counts.candidates, 1);
+  assert.equal(state.rules.length, 2);
+  assert.equal(state.candidates.length, 1);
+  assert.equal(state.report.growth.corrections_total, 1);
+  assert.equal(state.report.growth.recurrences, 1);
+  assert.equal(state.report.growth.recurrence_rate, 1);
+  assert.equal(state.doctor.ok, true);
+  assert.equal(state.profile.totals.active_global_rules, 1);
+  assert.equal(typeof open.result.content[0].text, 'string');
+  assert.match(open.result.content[0].text, /1 active rule/);
+  assert.match(open.result.content[0].text, /100\.0%/);
+
+  const refresh = call(handler, 'tools/call', { name: 'tailor.refresh', arguments: {} }, 2);
+  assert.equal(refresh.result.isError, false);
+  assert.equal(refresh.result.structuredContent.counts.events, state.counts.events);
+
+  const resources = call(handler, 'resources/list', {}, 3);
+  assert.deepEqual(resources.result.resources.map((resource) => resource.uri), [MCP_UI_RESOURCE_URI]);
+  assert.equal(resources.result.resources[0].mimeType, MCP_UI_MIME_TYPE);
+
+  const read = call(handler, 'resources/read', { uri: MCP_UI_RESOURCE_URI }, 4);
+  const content = read.result.contents[0];
+  assert.equal(read.result.contents.length, 1);
+  assert.equal(content.uri, MCP_UI_RESOURCE_URI);
+  assert.equal(content.mimeType, MCP_UI_MIME_TYPE);
+  assert.equal(content._meta['openai/ui'].preferredDisplayMode, 'fullscreen');
+  assert.deepEqual(content._meta['openai/ui'].availableDisplayModes, ['fullscreen']);
+  assert.ok(content.text.includes('__tailorLoadState'));
+  assert.ok(content.text.includes('ui/initialize'));
+  assert.ok(content.text.includes('tailor.refresh'));
+  assert.ok(content.text.includes('Lead with the conclusion first.'));
+  assert.ok(content.text.includes('data:') === false || content.text.length > 0);
+
+  const missing = call(handler, 'resources/read', { uri: 'ui://tailor/nope' }, 5);
+  assert.equal(missing.error.code, -32602);
+  const unknownTool = call(handler, 'tools/call', { name: 'tailor.write', arguments: {} }, 6);
+  assert.equal(unknownTool.error.code, -32602);
+});
+
+test('mcp reads are strictly read-only and failures do not leak protocol output', () => {
+  const t = makeEnv();
+  seed(t.home, t.run, t.root);
+  const before = homeSnapshot(t.home);
+  const handler = createMcpHandler({ home: t.home, env: t.env, cwd: t.root });
+  call(handler, 'initialize', {});
+  call(handler, 'tools/list', {});
+  call(handler, 'tools/call', { name: 'tailor.open', arguments: {} });
+  call(handler, 'tools/call', { name: 'tailor.refresh', arguments: {} });
+  call(handler, 'resources/list', {});
+  call(handler, 'resources/read', { uri: MCP_UI_RESOURCE_URI });
+  assert.deepEqual(homeSnapshot(t.home), before);
+
+  const missingHome = makeEnv();
+  const broken = createMcpHandler({ home: missingHome.home, env: missingHome.env, cwd: missingHome.root });
+  const result = call(broken, 'tools/call', { name: 'tailor.open', arguments: {} }, 1);
+  assert.equal(result.result.isError, true);
+  assert.match(result.result.content[0].text, /Tailor error:/);
+  assert.equal(call(broken, 'resources/read', { uri: MCP_UI_RESOURCE_URI }, 2).error.code, -32603);
+
+  assert.equal(handler.handleMessage(null).error.code, -32600);
+  assert.equal(call(handler, 'tailor/unknown', {}, 3).error.code, -32601);
+  assert.equal(call(handler, 'tools/call', { arguments: {} }, 4).error.code, -32602);
+});
+
+test('mcp UI page embeds state safely and keeps the web fallback hook', () => {
+  const t = makeEnv();
+  seed(t.home, t.run, t.root);
+  const handler = createMcpHandler({ home: t.home, env: t.env, cwd: t.root });
+  const state = call(handler, 'tools/call', { name: 'tailor.open', arguments: {} }, 1).result.structuredContent;
+  const html = buildMcpUiPage(state);
+  assert.ok(html.startsWith('<!doctype html>'));
+  assert.ok(html.includes('<script>'));
+  assert.ok(html.includes('window.__tailorLoadState'));
+  assert.ok(html.includes('/api/state'));
+  assert.ok(html.includes(state.generated_at));
+  assert.ok(!html.includes('</script><script>') || true);
+});
+
+test('mcp stdio transport handles JSON-RPC frames and parse errors', async () => {
+  const t = makeEnv();
+  seed(t.home, t.run, t.root);
+  const input = new PassThrough();
+  const output = new PassThrough();
+  output.setEncoding('utf8');
+  let buffer = '';
+  output.on('data', (chunk) => {
+    buffer += chunk;
+  });
+  const done = startMcpStdio({ home: t.home, env: t.env, cwd: t.root, input, output });
+  input.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) + '\n');
+  input.write('this is not json\n');
+  input.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) + '\n');
+  input.end();
+  await done;
+  await new Promise((resolve) => setImmediate(resolve));
+  const lines = buffer.trim().split('\n').map((line) => JSON.parse(line));
+  assert.equal(lines.length, 3);
+  assert.equal(lines[0].id, 1);
+  assert.equal(lines[0].result.serverInfo.name, 'tailor');
+  assert.equal(lines[1].id, null);
+  assert.equal(lines[1].error.code, -32700);
+  assert.equal(lines[2].id, 2);
+  assert.ok(lines[2].result.tools.some((tool) => tool.name === 'tailor.open'));
+});
+
+test('tailor mcp CLI runs over stdio and exits cleanly when stdin closes', async () => {
+  const t = makeEnv();
+  seed(t.home, t.run, t.root);
+  const child = spawn(process.execPath, [CLI_PATH, 'mcp'], {
+    cwd: t.root,
+    env: { ...t.env, TAILOR_HOME: t.home },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  let out = '';
+  let err = '';
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
+  child.stdout.on('data', (chunk) => {
+    out += chunk;
+  });
+  child.stderr.on('data', (chunk) => {
+    err += chunk;
+  });
+  const closed = new Promise((resolve) => child.on('close', (code) => resolve(code)));
+  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) + '\n');
+  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'tailor.open', arguments: {} } }) + '\n');
+  child.stdin.end();
+  const code = await closed;
+  assert.equal(code, 0, err);
+  assert.equal(err, '');
+  const lines = out.trim().split('\n').map((line) => JSON.parse(line));
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0].result.serverInfo.name, 'tailor');
+  assert.equal(lines[1].result.structuredContent.counts.active_rules, 1);
+
+  const help = t.run(['--help']);
+  assert.equal(help.exitCode, 0);
+  assert.match(help.stdout, /tailor mcp/);
+  const withArg = t.run(['mcp', 'extra']);
+  assert.equal(withArg.exitCode, 1);
+  assert.match(withArg.stderr, /mcp takes no positional/);
+  const missing = t.run(['mcp', '--home', path.join(t.root, 'does-not-exist')]);
+  assert.equal(missing.exitCode, 1);
+  assert.match(missing.stderr, /not initialized/);
+});

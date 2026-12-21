@@ -9,7 +9,7 @@ Tailor turns a user's corrections into **confirmed, auditable, portable personal
 ## v0.1 scope guardrails
 
 - Build the **rule loop only**: rule store → candidate/confirmation → provenance → conflict resolution → sync → report.
-- **Do not add** long-term memory/fact cards, skill/workflow generation, rule packs/community marketplace, write-capable UI, web-chat/browser integration, automatic session scanning, cloud sync, team features, or paid model API calls. The approved **read-only local web panel** (`tailor ui`) and the **read-only DSH native panel** (`dsh-plugin/`, `docs/PLAN.md` §12.4, v0.3) are in scope; any UI write action, new dependency, or new integration still needs a scope decision first.
+- **Do not add** long-term memory/fact cards, skill/workflow generation, rule packs/community marketplace, write-capable UI, web-chat/browser integration, automatic session scanning, cloud sync, team features, or paid model API calls. The approved **read-only local web panel** (`tailor ui`), the **read-only DSH native panel** (`dsh-plugin/`, `docs/PLAN.md` §12.4, v0.3), and the **read-only Codex native panel** (`codex-plugin/` + `tailor mcp`, `docs/PLAN.md` §12.5, v0.3 / T-26) are in scope; any UI write action, new dependency, or new integration still needs a scope decision first.
 - **No silent writes.** Candidates are not active rules. Only explicit user confirmation may create an active rule; the DSH skill must not call `tailor add` before the user picks a confirm option.
 - **Never modify content outside** the `<!-- tailor:begin ... -->` / `<!-- tailor:end -->` managed block of a target file. Never write to a target file without going through `tailor sync`. Preserve user hand-written content byte-for-byte.
 - **Never auto-confirm**, never auto-disable an old rule, and never auto-supersede. A conflict is resolved only by explicit user choice (`--supersede` or `--keep-both`).
@@ -17,11 +17,13 @@ Tailor turns a user's corrections into **confirmed, auditable, portable personal
 - Runtime dependencies stay at **zero** unless an issue explicitly changes that decision.
 - **UI (v0.3) is read-only and local.** `tailor ui` binds only `127.0.0.1` (default port `7575`; `--port 0` picks a free port), writes nothing, and serves one inline HTML/CSS/JS page (`src/ui-page.ts`) plus `GET /api/state` from the CLI process (`src/ui.ts`). Do not add write endpoints, auth-free remote binding, external assets/CDNs, or a frontend build without a scope decision. Render dynamic text with DOM `textContent`, never `innerHTML`. Tests live in `test/ui.test.mjs`.
 - **DSH native panel (v0.3) is read-only.** `dsh-plugin/` registers a sidebar entry and `main` panel that render the same state projection through the plugin's same-origin route `GET /tailor-dsh/api/state`; keep it GET-only, no write endpoints, no external assets, no frontend build, and never hand-edit the DSH profile (install through the DSH plugin manager). Tests live in `test/dsh-plugin.test.mjs`.
+- **Codex native panel (v0.3) is read-only.** `tailor mcp` (stdio JSON-RPC, `src/mcp.ts`) exposes only `tailor.open` / `tailor.refresh` and one HTML resource built from `src/ui-page.ts`; the page talks to the host only through MCP Apps postMessage and never fetches the network directly. `codex-plugin/` is a local marketplace that registers `tailor.cmd mcp`; keep it tool-read-only (no write tools), no external assets, no frontend build, and never hand-edit Codex config (install through the Codex plugin manager). Codex caches MCP App HTML by resource URI, so `MCP_UI_RESOURCE_URI` embeds a fingerprint of `VERSION` + `UI_PAGE` + bridge (do not hard-code a static URI). Tests live in `test/mcp.test.mjs`.
 
 ## Stack and commands
 
 - Node.js >= 20, TypeScript ESM (`"type": "module"`, `NodeNext`), `tsc` build to `dist/`.
 - CLI entry: `src/cli.ts` with shebang; bin name `tailor`, built path `dist/cli.js`.
+- MCP entry: `tailor mcp` (`src/mcp.ts`, stdio JSON-RPC 2.0); Codex plugin files live in `codex-plugin/`.
 - Tests: `node --test test/*.test.mjs` against the built `dist/` output. Tests must use temporary `TAILOR_HOME` and temporary target directories; never read or write the real `~/.tailor`, `~/.dsh`, `~/.codex`, or `~/.claude`.
 - Run `npm run build` and `npm test` before claiming an issue done. Add `npm run typecheck` where relevant.
 - Windows and POSIX paths both matter: use `node:path`, normalize project paths, and test quoting/escaping in JSON frontmatter.

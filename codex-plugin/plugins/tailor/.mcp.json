@@ -1,0 +1,33 @@
+{
+  "mcpServers": {
+    "tailor": {
+      "command": "cmd.exe",
+      "args": [
+        "/d",
+        "/s",
+        "/c",
+        "tailor.cmd",
+        "mcp"
+      ],
+      "enabled": true,
+      "env_vars": [
+        "PATH",
+        "PATHEXT",
+        "SystemRoot",
+        "USERPROFILE",
+        "HOME",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "TAILOR_HOME",
+        "DSH_HOME",
+        "CODEX_HOME",
+        "CLAUDE_CONFIG_DIR",
+        "DSH_AGENTS_HOME",
+        "ComSpec",
+        "TEMP",
+        "TMP"
+      ],
+      "startup_timeout_sec": 20
+    }
+  }
+}

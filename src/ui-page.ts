@@ -962,7 +962,10 @@ export const UI_PAGE = `<!doctype html>
     var refresh = document.getElementById('refresh');
     if (refresh) refresh.disabled = true;
     if (!state) showLoading();
-    fetch('/api/state', { cache: 'no-store' })
+    var request = typeof window.__tailorLoadState === 'function'
+      ? Promise.resolve(window.__tailorLoadState())
+      : fetch('/api/state', { cache: 'no-store' });
+    request
       .then(function (response) {
         if (!response.ok) {
           return response.text().then(function (text) {

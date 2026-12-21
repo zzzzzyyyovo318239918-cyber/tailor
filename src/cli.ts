@@ -52,6 +52,7 @@ import { buildProfile, formatProfileMarkdown } from './profile.js';
 import { renderRuleCard } from './card.js';
 import { buildPruneReport, formatPruneMarkdown } from './prune.js';
 import { startUiServer, type UiLaunchOptions } from './ui.js';
+import { startMcpStdio, type McpLaunchOptions } from './mcp.js';
 
 export interface CliEnvironment {
   env: NodeJS.ProcessEnv;
@@ -62,8 +63,9 @@ export interface CliResult {
   exitCode: number;
   stdout: string;
   stderr: string;
-  /** Present only for commands that launch a long-running server (currently `ui`). */
+  /** Present only for commands that launch a long-running server (`ui`, `mcp`). */
   ui?: UiLaunchOptions;
+  mcp?: McpLaunchOptions;
 }
 
 export interface MainIO extends Partial<CliEnvironment> {
@@ -98,6 +100,7 @@ Usage:
                     [--source session|retro] [--project <dir>] [--json]
   tailor prune [--days <n>] [--json]
   tailor ui [--port <n>]
+  tailor mcp
 
 Global options:
   --home <dir>   Tailor data directory (default: ~/.tailor or $TAILOR_HOME)
@@ -130,6 +133,10 @@ rules.
 ui starts a local read-only web panel bound to 127.0.0.1 (default port 7575). It shows
 rules, growth, prune suggestions, doctor results, and the profile without modifying any
 data. Use --port 0 to pick a free port.
+mcp starts a stdio Model Context Protocol (MCP) server for the Codex plugin / MCP Apps
+host. It exposes the read-only tools tailor.open and tailor.refresh and the UI resource
+ui://tailor/dashboard/<fingerprint>. stdout is reserved for JSON-RPC frames; it never writes to the
+Tailor store.
 `;
 
 interface Spec {
@@ -1038,6 +1045,22 @@ function cmdUi(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   };
 }
 
+function cmdMcp(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  if (args.positionals.length > 0) {
+    throw new CliUsageError('mcp takes no positional arguments.');
+  }
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  if (!fs.existsSync(configPath(home))) {
+    throw new Error(`Tailor home is not initialized at ${home}. Run "tailor init" first.`);
+  }
+  return {
+    exitCode: 0,
+    stdout: '',
+    stderr: '',
+    mcp: { home, env: ctx.env, cwd: ctx.cwd },
+  };
+}
+
 export function runCli(argv: string[], environment: CliEnvironment): CliResult {
   try {
     let args = [...argv];
@@ -1178,6 +1201,11 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdUi(parsed, ctx);
         break;
+      case 'mcp':
+        parsed = parseArgs(rest, specFor([], []));
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdMcp(parsed, ctx);
+        break;
       default:
         throw new CliUsageError(`Unknown command "${command}". Run "tailor --help" for usage.`);
     }
@@ -1216,6 +1244,14 @@ export function main(argv: string[], io: MainIO = {}): number {
         process.exitCode = 1;
       },
     );
+  }
+  if (result.mcp) {
+    const writeErr = io.stderr ?? ((line: string) => console.error(line.replace(/\n$/, '')));
+    void startMcpStdio(result.mcp).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      writeErr(`tailor: error: ${message}\n`);
+      process.exitCode = 1;
+    });
   }
   return result.exitCode;
 }

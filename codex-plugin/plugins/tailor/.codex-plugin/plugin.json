@@ -1,0 +1,34 @@
+{
+  "name": "tailor",
+  "version": "0.2.0",
+  "description": "Read-only Tailor dashboard: confirmed personal rules, growth metrics, health checks, and the personal AI manual.",
+  "author": {
+    "name": "Tailor"
+  },
+  "homepage": "https://github.com/zzzzzyyyovo318239918-cyber/tailor",
+  "license": "MIT",
+  "keywords": [
+    "tailor",
+    "personal rules",
+    "agents.md",
+    "dashboard"
+  ],
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Tailor",
+    "shortDescription": "只读 Tailor 仪表盘：规则、成长、健康与个人说明书",
+    "longDescription": "在 Codex 侧栏打开 Tailor 的只读仪表盘：查看已确认的个人规则、纠正与复发趋势、瘦身建议、健康检查结果以及个人 AI 说明书。面板只读，不会修改任何规则或同步文件。",
+    "developerName": "Tailor",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Read"
+    ],
+    "websiteURL": "https://github.com/zzzzzyyyovo318239918-cyber/tailor",
+    "defaultPrompt": [
+      "打开 Tailor 仪表盘，查看当前规则和成长情况"
+    ],
+    "composerIcon": "./assets/tailor.svg",
+    "logo": "./assets/tailor.svg",
+    "brandColor": "#0F6B5A"
+  }
+}

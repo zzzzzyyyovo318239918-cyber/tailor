@@ -1,7 +1,7 @@
 # Tailor — 验收记录
 
 > 每次人工验收 / DSH 实测后追加一条；写清日期、环境、命令、结果、未验证项。
-> 当前阶段：v0.1.0 已发布（2026-12-20/21，T-01–T-14 与 T-06/T-07 人工验收完成）；v0.2.0 已发布（2026-12-21，成长闭环 T-17–T-21）；v0.3 只读本地 Web 面板（`tailor ui`，T-22–T-24）与 DSH 原生侧栏面板（`dsh-plugin/`，T-25）已实现并自验收，待发布审批；T-15/T-16 属 V2 生态线，暂停待用户范围决策。
+> 当前阶段：v0.1.0 已发布（2026-12-20/21，T-01–T-14 与 T-06/T-07 人工验收完成）；v0.2.0 已发布（2026-12-21，成长闭环 T-17–T-21）；v0.3 只读本地 Web 面板（`tailor ui`，T-22–T-24）、DSH 原生侧栏面板（`dsh-plugin/`，T-25）与 Codex 原生面板（`codex-plugin/` + `tailor mcp`，T-26）已实现并自验收，待发布审批；T-15/T-16 属 V2 生态线，暂停待用户范围决策。
 
 ## 环境基线（2026-12-19 实测）
 
@@ -190,12 +190,12 @@
 ## 未实测 / 已知限制
 
 - `npm test` 曾在本机沙箱因 `spawn EPERM` 失败（测试断言本身通过）；CI 已用 Node 20/22/24 验证 `npm test` 通过（run 50504126818；v0.1.0 推送后的 run 9 亦通过）；2026-12-21 v0.2 回归中本机 `npm.cmd test` 直接运行 13 文件 55/55 通过。
-- 真实 Codex 会话：当前环境 `codex` 不在 PATH；待订阅 Plus 并安装后补测。`tailor sync --target codex` 目前仅完成文件级单测。
+- 真实 Codex 会话（规则同步目标）：`tailor sync --target codex` 仍仅完成文件级单测，尚未用真实 Codex CLI 会话验证规则同步生效。Codex 桌面版的只读 MCP 面板已实机验证（T-26，见上）。
 - 真实 Claude Code 会话：当前环境 `claude` 不在 PATH；`tailor sync --target claude-code` 仅完成文件级单测。
 - DSH 当前会话是否“实时热加载”未精确测量；本次观察到同步后当前会话被重新注入该文件，跨会话按 DSH 文档为新会话生效。
 - 非 Windows 平台：未做人工验收。
-- 已实现：`doctor`、`report`、`profile`、`card`（2026-12-20）；v0.2 成长闭环 T-17–T-21（2026-12-21，已发布 v0.2.0）；v0.3 只读本地 Web 面板 T-22–T-24（`tailor ui`）与只读 DSH 原生侧栏面板 T-25（`dsh-plugin/`，2026-12-21，待发布审批）；T-15 / T-16 属 V2 生态线，待范围决策（尚未开始）。
-- 只读 Web 面板的无头验收覆盖 HTTP/JSON/脚本语法与只读边界，未做真实浏览器视觉走查；面板无鉴权，必须保持只监听 `127.0.0.1`。DSH 原生面板已做窗口级实机点击验证（见下节）；自动测试不覆盖 DSH 渲染器本身。
+- 已实现：`doctor`、`report`、`profile`、`card`（2026-12-20）；v0.2 成长闭环 T-17–T-21（2026-12-21，已发布 v0.2.0）；v0.3 只读本地 Web 面板 T-22–T-24（`tailor ui`）、只读 DSH 原生侧栏面板 T-25（`dsh-plugin/`）与只读 Codex 原生面板 T-26（`codex-plugin/` + `tailor mcp`，2026-12-21，待发布审批）；T-15 / T-16 属 V2 生态线，待范围决策（尚未开始）。
+- 只读 Web 面板的无头验收覆盖 HTTP/JSON/脚本语法与只读边界，未做真实浏览器视觉走查；面板无鉴权，必须保持只监听 `127.0.0.1`。DSH 原生面板与 Codex 原生面板均已做窗口级实机点击验证（见下文）；自动测试不覆盖 DSH / Codex 渲染器本身。
 - v0.2 指标局限：纠正复发率依赖 skill/CLI 记录完整度，漏记的纠正不进分母、重复记录会虚增分母，不扫描会话日志、无法估计遗漏率、不代表 AI 遵守率。
 - 项目同步的 Codex / Claude Code 目标仅完成文件级单测与临时项目测试；真实会话待对应 CLI 可用后补测。
 - T-06「记下来」与 T-07 技能侧交互式冲突提问已于 2026-12-20 补齐（见上）；`tailor install-skill` 已实现，`tailor` 通过 `npm link` 在 PATH 上，PowerShell 下使用 `tailor.cmd`。
@@ -218,3 +218,12 @@
 - 实机验收（DSH 桌面窗口，profile `desktop`）：侧栏出现 `Tailor` 入口；点击后 `main` 面板显示「Tailor — Make every AI suit you · 个人 AI 规则层 · 只读仪表盘」、版本 `v0.2.0`、`刷新数据` 按钮以及五个标签「总览 / 规则 / 成长 / 健康 / 说明书」；总览显示生效规则 6、已停用 0、待定候选 0、窗口内纠正 2、复发率 50.0%（1 次复发 / 2 次纠正）、事件总数 21（含 0 条损坏行）；成长快照 `2 / 1 (50.0%)`、上一等长窗口 `无基线`、Top 复发 `r-0001` ×1；健康摘要 `doctor 正常 / 错误 0 / 警告 1`、prune 四桶均为 0；数据与 CLI `list` / `report` / `doctor` 一致。
 - 路由与边界：DSH Web 端口 7076 对未鉴权直连请求（如 `/tailor-dsh/api/health`）返回 401，说明宿主鉴权仍生效；面板通过浏览器内同源 `GET /tailor-dsh/api/state` 取数。插件路由仅 GET，未提供任何写接口；自动测试确认 state 只读快照前后 store 文件无变化。
 - 已知限制：面板依赖 Tailor 仓库已构建的 `dist/ui.js`，且需插件目录父级为 Tailor 仓库（或用插件配置 `tailorDir` / 环境变量 `TAILOR_DIR` 指定）；DSH 插件依赖 DSH 的 bundle patch 与 `webServer` 服务（当前 DSH 0.3.x）；自动测试不启动 DSH 渲染器，实机验证通过 CUA 截图完成。
+
+### 2026-12-21 — v0.3 Codex 原生面板入口验收（T-26）
+
+- 范围：新增 `src/mcp.ts`（`tailor mcp` stdio MCP server，工具 `tailor.open` / `tailor.refresh`，HTML 资源 `ui://tailor/dashboard/<fingerprint>`，MCP Apps bridge）、`src/cli.ts` 的 `mcp` 命令、`src/ui-page.ts` 的 `window.__tailorLoadState` 钩子；新增 `codex-plugin/`（本地市场 `tailor-local`、插件 `tailor`、`.mcp.json` 启动 `cmd.exe /d /s /c tailor.cmd mcp`、图标、README）与 `test/mcp.test.mjs`。只读边界不变：MCP 只有只读工具与一个 HTML 资源，无写工具、无网络回连、无外部资源/CDN、无新增依赖、无前端构建。
+- 自动化：`npm.cmd run build`、`npm.cmd run typecheck` 通过；`node --test test/mcp.test.mjs` 7/7 通过（initialize、tools/list、tools/call + resources/read、只读与错误路径、内嵌状态页面、stdio 传输、CLI 入口）；全量 `node --test test/*.test.mjs` 72/72 通过；`docs/examples/demo.ps1` 退出码 0。
+- 安装（经 Codex 插件管理器，不手改 profile/config）：`codex.exe plugin marketplace add "D:\DSH PROGRAM\GitHub\tailor\codex-plugin" --json` → `marketplaceName: tailor-local`；`codex.exe plugin add tailor@tailor-local --json` → `pluginId: tailor@tailor-local`、`version: 0.2.0`、`installedPath: %USERPROFILE%\.codex\plugins\cache\tailor-local\tailor\0.2.0`、`authPolicy: ON_INSTALL`；`codex mcp list --json` 显示 `tailor` enabled（stdio、`cmd.exe`、`/d /s /c tailor.cmd mcp`）。Codex 桌面版 `26.1215.5372.0`（`OpenAI.Codex_26.1215.5372.0_x64__2p2nqsd0c76g0`）。
+- 握手排查：首次在 Codex 侧栏 更多 → Open Tailor 出现 `Open Tailor 响应超时`（The app didn't finish initializing within 5 seconds）。经 `.debug-mcp.log`（临时调试，已删除）确认 `tailor mcp` 正常处理 `initialize` / `tools/list` / `resources/read` / `tools/call`；补上 `ui/initialize` 请求中的 `protocolVersion: "2025-06-18"`、确认 `ui/notifications/initialized` 发送后握手成功。另发现 Codex 按 resource URI 缓存 MCP App HTML，导致移除旧 HTML 后仍显示旧页面；改为 `ui://tailor/dashboard/<sha256(VERSION + UI_PAGE + bridgeScript)[:12]>` 后重建即自动失效旧缓存。
+- 实机验收（Codex 桌面版窗口，`Codex` 模式）：侧栏 更多 → **Open Tailor** 打开 `Tailor` 标签页，只读仪表盘显示 `v0.2.0`、生效规则 7、已停用 0、待定候选 0、窗口内纠正 3、复发率 33.3%（1 次复发 / 3 次纠正）、事件总数 24（含 0 条损坏行）、doctor 正常（错误 0 / 警告 1）；数据与 `tailor list` / `report` / `doctor` 一致。点击 `规则` 标签显示 7/7 条规则与搜索/scope/category/state 筛选；点击 `刷新数据` 后数据生成时间由 `2026-12-21 23:33:47` 更新为 `23:34:14`。页面通过 MCP Apps bridge 调 `tailor.refresh` 取数，无直接网络请求。
+- 已知限制：入口位于 Codex 侧栏「更多 → Open Tailor」，不是顶层固定项；需 `tailor.cmd` 在 PATH 且仓库已 `npm run build`；资源 URI 随构建内容变化，升级后首次打开由 Codex 重新读取；自动测试不启动 Codex 渲染器，实机验证通过 CUA 截图完成；Codex 的 `tailor sync --target codex` 仅完成文件级单测（真实 Codex CLI 会话未测）。

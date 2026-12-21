@@ -5,6 +5,7 @@
 > 所有 issue 的验收都要求：不碰真实 home 的自动化测试（临时 `TAILOR_HOME`、临时 target 目录）、`npm run build`、`npm test` 通过、相关文档更新。
 > 2026-12-21：v0.2 成长闭环契约已定稿（`docs/PLAN.md` §11），T-17–T-21 已完成并自验收（见 M5 与 `docs/ACCEPTANCE.md`）；T-15/T-16 后置；v0.2.0 已发布。
 > 2026-12-21：v0.3 只读本地 Web 面板（`tailor ui`）已实现并自验收（M6 T-22–T-24，见 `docs/ACCEPTANCE.md`）；未改版本号，待发布审批。
+> 2026-12-21：v0.3 只读面板扩展完成 DSH 原生面板（T-25，M7）与 Codex 原生面板（T-26，M8，`tailor mcp` + `codex-plugin/`）；均未改版本号，待发布审批。
 
 ## 里程碑 M1 — 内核与首胜（W1）
 
@@ -226,6 +227,18 @@
 ## 里程碑 M7 — DSH 原生面板入口（v0.3 扩展，2026-12-21）
 
 > 2026-12-21 用户确认：采用「侧栏入口 + DSH 内原生面板」，作为只读 UI 的另一个入口；不改变只读边界与零依赖约束。实现与验收见 M6 的 T-25。
+
+## 里程碑 M8 — Codex 原生面板入口（v0.3 扩展，2026-12-21）
+
+> 2026-12-21 用户确认：在 Codex 桌面版安装 Tailor，并提供适配的只读 UI。实现与验收见 T-26。
+
+### T-26 — Codex 原生面板入口（MCP Apps，只读）
+- 状态：完成（2026-12-21，待发布审批）。新增 `src/mcp.ts`（`tailor mcp` stdio MCP server：`tailor.open` / `tailor.refresh`、`ui://tailor/dashboard/<fingerprint>` 资源、MCP Apps bridge）、`src/cli.ts` 的 `mcp` 命令、`src/ui-page.ts` 的 `window.__tailorLoadState` 钩子；新增 `codex-plugin/`（本地市场 `tailor-local` + 插件 `tailor` + `.mcp.json` + 图标 + README）与 `test/mcp.test.mjs`；修复 MCP Apps 握手（`ui/initialize` + `protocolVersion` + `ui/notifications/initialized`），并用资源 URI 模板指纹避免 Codex 按 URI 缓存旧 HTML。已安装到本机 Codex 桌面版 `26.1215.5372.0`，通过侧栏 更多 → Open Tailor 实机打开只读仪表盘，验证标签切换与 刷新数据；`node --test test/mcp.test.mjs` 7/7，全量 72/72。
+- 标签：`area:cli, area:ui, area:integration, priority:P1, size:M`
+- 依赖：T-22、T-23
+- 目标：让用户在 Codex 桌面版里通过侧栏入口直接进入 Tailor 只读仪表盘，不手动启动本地 Web 服务。
+- 范围：`src/mcp.ts`、`src/cli.ts` 的 `mcp`、`src/ui-page.ts` 的只读加载钩子、`codex-plugin/`、`test/mcp.test.mjs`、README/PLAN/ACCEPTANCE；不包含写操作、自动启动 `tailor ui`、新依赖、桌面壳。
+- 验收：MCP 协议与只读边界测试通过；Codex 插件可安装/发现；实机打开面板并核对数据与 CLI 一致；标签与刷新可用。
 
 ## V2 生态线（P2，成长闭环 v0.2 之后）
 
