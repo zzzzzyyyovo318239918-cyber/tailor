@@ -3,7 +3,7 @@
 > 仓库已创建并推送到 GitHub（`https://github.com/zzzzzyyyovo318239918-cyber/tailor`）；issues 先保存在这里，后续用 `gh issue create` 或 GitHub 网页逐条录入。
 > 标签约定：`area:core` / `area:cli` / `area:dsh` / `area:export` / `area:report` / `area:docs`；`priority:P0`（闭环必需）/ `priority:P1`（4 周目标）/ `priority:P2`（可选）；`size:S`（≤ 2h）/ `size:M`（2–5h）。
 > 所有 issue 的验收都要求：不碰真实 home 的自动化测试（临时 `TAILOR_HOME`、临时 target 目录）、`npm run build`、`npm test` 通过、相关文档更新。
-> 2026-12-21：v0.2 成长闭环契约已定稿（`docs/PLAN.md` §11），拆分为 T-17–T-21（见 M5）；T-15/T-16 后置。
+> 2026-12-21：v0.2 成长闭环契约已定稿（`docs/PLAN.md` §11），T-17–T-21 已完成并自验收（见 M5 与 `docs/ACCEPTANCE.md`）；T-15/T-16 后置；0.2.0 发布待用户批准。
 
 ## 里程碑 M1 — 内核与首胜（W1）
 
@@ -147,7 +147,7 @@
 > 契约见 `docs/PLAN.md` §11；总顺序：T-17 → T-18 → T-19 → T-20 → T-21。边界：不扫会话日志、不调模型 API、不自动停用/合并/删除、规则文件不存统计；`correction.observed` 事件仅由会话内显式调用写入。
 
 ### T-17 — 纠正/复发事件与 `tailor correction`
-- 状态：待开始（2026-12-21 拆分）。
+- 状态：完成（2026-12-21）。`events.jsonl` 新增 `correction.observed`；`recordCorrection` 校验 `quote` 非空、`agent`（manual|dsh）、`source`（session|retro）、`project` 归一化，`--rule` 必须指向存在且 active 的规则（不存在/已停用/候选 id 均拒绝）；`appendEvent` 强制当前 `at` 且调用方不可覆盖；CLI 支持位置参数或 `--quote`、`--rule`、`--agent`、`--project`、`--source`、`--json`；`test/correction.test.mjs` 4 项通过；真实验收写入 2 条事件见 ACCEPTANCE（2026-12-21）。
 - 标签：`area:core, area:cli, priority:P0, size:S`
 - 依赖：T-02、T-04
 - 目标：把“用户纠正”和“规则复发”落成可统计的本地事件。
@@ -155,7 +155,7 @@
 - 验收：成功写入与 `--json` 输出正确；缺 `quote`、`rule_id` 不存在、规则 `disabled`、`rule_id` 指向候选时均被拒绝并给出清晰错误；`project` 归一化；既有事件与测试不回归；不产生任何规则文件改动。
 
 ### T-18 — 成长报告（report Growth 区）
-- 状态：待开始（2026-12-21 拆分）。
+- 状态：完成（2026-12-21）。`buildReport().growth` 含 `scope_note`、窗口内纠正数/复发数/复发率、上一等长窗口、Top Recurring（≤10，含规则当前状态）、prune 四桶计数摘要；`formatReportMarkdown` 新增 `## Growth` 节（无数据写 `no data` / `no baseline`）；`--json` 增加 `growth`；损坏事件行计入 `invalid_events` 且不计入统计；`test/growth.test.mjs` 4 项通过；真实会话复发率 1/2 = 50.0% 见 ACCEPTANCE（2026-12-21）。
 - 标签：`area:report, priority:P0, size:S/M`
 - 依赖：T-11、T-17
 - 目标：让“纠正复发率下降”可度量。
@@ -163,7 +163,7 @@
 - 验收：数字与手算一致；`no data` / `no baseline` 明确；报告声明不声称遵守率；既有 report 测试不回归。
 
 ### T-19 — 只读瘦身建议 `tailor prune`
-- 状态：待开始（2026-12-21 拆分）。
+- 状态：完成（2026-12-21）。新增 `src/prune.ts` 与 `tailor prune [--days 30] [--json]`；四桶 `high_recurrence`（≥2）、`pending_candidates`（>days）、`near_duplicates`（同 scope/category 归一化相同或去空白标点字符二元组 Jaccard ≥0.75）、`budget`（active >50 或 DSH 全局注入块 ≥64KB 的 80%=52429 bytes）；阈值写入输出；只读不写事件/不改规则；`test/prune.test.mjs` 6 项通过（含只读哈希断言、空库、阈值边界、--days 过滤与非法参数）。
 - 标签：`area:cli, area:report, priority:P1, size:M`
 - 依赖：T-02、T-17
 - 目标：给规则库复查/瘦身建议，防止只增不减或规则失效。
@@ -171,7 +171,7 @@
 - 验收：四桶各自可触发且无建议时输出明确为空；任何输入下规则库字节不变；“零复发/长期未复发”不产生停用建议（文档与测试都体现）。
 
 ### T-20 — skill 低摩擦捕获与复盘/周报流程
-- 状态：待开始（2026-12-21 拆分）。
+- 状态：完成（2026-12-21）。`skills/tailor/SKILL.md` 新增“Recording corrections (v0.2 growth loop)”、Flow A 先记事件、Flow B 复盘加 Growth 与三选一、`## Flow D — weekly review ("周报")`、prune 只读与复发率非遵守率说明；`test/skill.test.mjs` 断言新流程文本并保留 v0.1 确认闸门；已用 `tailor install-skill --force` 刷新 `%USERPROFILE%\.agents\skills\tailor\SKILL.md`（安装副本核验与技能目录刷新见 ACCEPTANCE 2026-12-21）。
 - 标签：`area:dsh, area:docs, priority:P0, size:S/M`
 - 依赖：T-17、T-18（建议 T-19 完成）
 - 目标：纠正记录不依赖用户说“记下来”，并串起“记录 → 复发 → 周报 → 复查”。
@@ -179,7 +179,7 @@
 - 验收：重新安装后（临时 env 或 `~/.agents/skills/tailor/SKILL.md`）包含新流程；skill 测试通过；人工验收留到 T-21。
 
 ### T-21 — v0.2 文档、验收与发布准备
-- 状态：待开始（2026-12-21 拆分）。
+- 状态：完成（2026-12-21，发布待批准）。`README.md` / `README.zh-CN.md` 更新 correction/prune/Growth/口径与限制；`docs/PLAN.md` 状态与 §11 偏差回填（`--quote` 备选、`at` 强制）；`docs/examples/weekly-report.md` 新增 Growth 节；`docs/ACCEPTANCE.md` 新增 v0.2 自动验证与真实会话人工验收记录；`npm.cmd run build`、`npm.cmd run typecheck`、`npm.cmd test`（13 文件 55/55）、`docs/examples/demo.ps1`（退出码 0）通过。0.2.0 版本号、tag、push、Release 未执行，等用户批准。
 - 标签：`area:docs, priority:P1, size:S/M`
 - 依赖：T-17–T-20
 - 目标：v0.2 可公开验收并按 v0.1 流程发布。

@@ -216,21 +216,112 @@ export function initStore(home: string, withGit = false): InitResult {
   return { created: !existed, home, config };
 }
 
-export function appendEvent(home: string, event: Record<string, unknown>): void {
-  const record = { at: nowIso(), ...event };
+export function appendEvent(home: string, event: Record<string, unknown>): Record<string, unknown> {
+  const rest = { ...event };
+  delete rest.at;
+  const record = { at: nowIso(), ...rest };
   fs.mkdirSync(home, { recursive: true });
   fs.appendFileSync(eventsPath(home), `${JSON.stringify(record)}\n`, 'utf8');
+  return record;
 }
 
-function readEvents(home: string): Record<string, unknown>[] {
+export interface ReadEventsResult {
+  events: Array<Record<string, unknown>>;
+  invalid: number;
+}
+
+export function readEvents(home: string): ReadEventsResult {
   const file = eventsPath(home);
-  if (!fs.existsSync(file)) return [];
-  const result: Record<string, unknown>[] = [];
+  if (!fs.existsSync(file)) return { events: [], invalid: 0 };
+  const events: Array<Record<string, unknown>> = [];
+  let invalid = 0;
   for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
     if (line.trim() === '') continue;
-    result.push(JSON.parse(line) as Record<string, unknown>);
+    try {
+      const parsed = JSON.parse(line);
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        events.push(parsed as Record<string, unknown>);
+      } else {
+        invalid += 1;
+      }
+    } catch {
+      invalid += 1;
+    }
   }
-  return result;
+  return { events, invalid };
+}
+
+export type CorrectionSource = 'session' | 'retro';
+
+export interface CorrectionEvent {
+  at: string;
+  type: 'correction.observed';
+  quote: string;
+  agent: SourceAgent;
+  project: string | null;
+  rule_id: string | null;
+  source: CorrectionSource;
+}
+
+export interface RecordCorrectionInput {
+  quote: string;
+  ruleId?: string | null;
+  agent?: SourceAgent;
+  project?: string | null;
+  source?: CorrectionSource;
+  cwd: string;
+}
+
+export function recordCorrection(home: string, input: RecordCorrectionInput): CorrectionEvent {
+  loadConfig(home);
+  const quote = input.quote.trim();
+  if (quote === '') {
+    throw new Error('correction quote must not be empty');
+  }
+  const agent = input.agent ?? 'manual';
+  if (agent !== 'manual' && agent !== 'dsh') {
+    throw new Error('--agent must be "manual" or "dsh"');
+  }
+  const source = input.source ?? 'session';
+  if (source !== 'session' && source !== 'retro') {
+    throw new Error('--source must be "session" or "retro"');
+  }
+  let ruleId: string | null = null;
+  const rawRuleId = input.ruleId && input.ruleId.trim() !== '' ? input.ruleId.trim() : null;
+  if (rawRuleId !== null) {
+    if (!/^r-\d{4,}$/.test(rawRuleId)) {
+      throw new Error(`--rule must reference an active rule id (r-NNNN); got "${rawRuleId}"`);
+    }
+    const doc = findDoc(home, rawRuleId);
+    if (!doc) {
+      throw new Error(`Rule not found: ${rawRuleId}`);
+    }
+    const rule = doc as StoredRule;
+    if (rule.meta.state !== 'active') {
+      throw new Error(
+        `Rule ${rawRuleId} is not active (state=${String(rule.meta.state)}); only active rules can be recorded as recurrences.`,
+      );
+    }
+    ruleId = rawRuleId;
+  }
+  const project = input.project && input.project.trim() !== '' ? path.resolve(input.cwd, input.project) : null;
+  const written = appendEvent(home, {
+    type: 'correction.observed',
+    quote,
+    agent,
+    project,
+    rule_id: ruleId,
+    source,
+  });
+  return {
+    at: String(written.at),
+    type: 'correction.observed',
+    quote,
+    agent,
+    project,
+    rule_id: ruleId,
+    source,
+  };
 }
 
 function makeProjectPath(scope: Scope, projectArg: string | null | undefined, cwd: string): string | null {

@@ -162,14 +162,29 @@
 - 隐私清理：公开发布前已将 `docs/ACCEPTANCE.md` 中的个人绝对路径（`C:\Users\zzy`、`D:\DSH PROGRAM`）替换为 `%USERPROFILE%` / `<repo>` / `<temp>` / `<workspace>`。
 - GitHub Release 页面（2026-12-21 创建）：<https://github.com/zzzzzyyyovo318239918-cyber/tailor/releases/tag/v0.1.0>，非 draft、非 prerelease、已设为 Latest；使用本机已存的 GitHub 凭据经 API 创建（本机无 `gh` CLI，未修改 git 全局代理配置）。推送触发的 CI run 9（`50629713043`，head `2dd700a`）状态 `completed`、`conclusion=success`。
 
+### 2026-12-21 — v0.2 成长闭环（T-17–T-21）：自动验证 + 真实会话人工验收
+
+- 自动检查：`npm.cmd run build`、`npm.cmd run typecheck` 通过；`npm.cmd test` 直接运行 13 个测试文件 55/55 通过（新增 `test/correction.test.mjs` 4 项、`test/growth.test.mjs` 4 项、`test/prune.test.mjs` 6 项；旧 41 项不回归）；`docs/examples/demo.ps1` 退出码 0（输出含 Growth 区：Corrections 0、Recurrence rate `no data`、Previous window `no baseline`、Prune Summary 全 0），临时 demo 目录保留在 `%TEMP%\tailor-demo-7a5e07a3`。
+- 技能刷新：`tailor.cmd --version` → `0.1.0`；`tailor.cmd install-skill --force` → `Replaced Tailor skill at %USERPROFILE%\.agents\skills\tailor.`。核验安装副本 `%USERPROFILE%\.agents\skills\tailor\SKILL.md` 第 3/27/34/35/77/83/87 行含新描述、“Recording a correction never changes rules.”、两条 `tailor correction ...` 流程、复发规则三选一与 `## Flow D — weekly review ("周报")`；DSH 技能目录随后刷新出新的 `tailor` 描述（含 correction 与周报）。
+- 真实会话人工验收（真实 `%USERPROFILE%\.tailor`，未触碰规则文件与同步目标）：
+  - `tailor.cmd list --json` → 6 条 active 规则（`r-0001`–`r-0006`；`r-0005` 为 project）。
+  - `tailor.cmd correction "这次回复又没有先给结论" --agent dsh --source session` → `Recorded correction (rule: none, agent: dsh, source: session).`（exit 0）——新纠正事件。
+  - `tailor.cmd correction "你又没先给结论，直接列步骤了" --rule r-0001 --agent dsh --source session` → `Recorded correction (rule: r-0001, agent: dsh, source: session).`（exit 0）——命中 active 规则 `r-0001` 的复发事件。
+  - `tailor.cmd report --days 7`（exit 0）Growth 区输出：`Corrections recorded in window: 2`；`Recurrences (correction matched an active rule id): 1`；`Recurrence rate: 1/2 = 50.0%`；`Previous window: no baseline`；`### Top Recurring Rules` 含 `**r-0001** x1 (active) [global] \`workflow\`: 回答先给结论，再给步骤`；`### Prune Summary` 四桶计数均为 0；并含口径声明（不扫会话日志、不代表遵守率）。
+  - `tailor.cmd prune`（exit 0）输出 `Read-only suggestions...` 与阈值（`recurrence >= 2`、`stale candidates > 30 day(s)`、`near-duplicate Jaccard >= 0.75`、`active rules > 50`、`dsh block warning >= 52429 bytes`）；四桶均 `_No suggestions._`（1 次复发低于 ≥2 阈值）；`tailor.cmd prune --json` 结构化输出 `high_recurrence` / `pending_candidates` / `near_duplicates` / `budget` 的 `items` 均为空数组。
+  - 只读与边界：`tailor.cmd doctor` exit 0，Store 仍为 6 条规则（6 active、0 disabled）、0 候选、1 legacy、21 条事件（含本次 2 条 correction）；report 的 Sync Targets 最近写入仍为 2026-12-20（验收未触发 sync）；纠正原话只写入本地 `events.jsonl`，未进入同步目标文件。
+- 未验证项/限制：复发率只基于显式记录的事件，漏记不进分母、重复记录虚增分母，不扫日志、不是遵守率；`--rule` 必须指向 active 规则；真实 Codex / Claude Code 会话仍待对应 CLI 与真实使用；非 Windows 未人工验收。
+- 发布：0.2.0 版本号、tag、push、GitHub Release 均未执行，等用户批准（候选 0.2.0）。
+
 ## 未实测 / 已知限制
 
-- `npm test` 在本机沙箱因 `spawn EPERM` 失败（测试断言本身通过）；CI 已用 Node 20/22/24 验证 `npm test` 通过（run 50504126818；v0.1.0 推送后的 run 9 亦通过）。
+- `npm test` 曾在本机沙箱因 `spawn EPERM` 失败（测试断言本身通过）；CI 已用 Node 20/22/24 验证 `npm test` 通过（run 50504126818；v0.1.0 推送后的 run 9 亦通过）；2026-12-21 v0.2 回归中本机 `npm.cmd test` 直接运行 13 文件 55/55 通过。
 - 真实 Codex 会话：当前环境 `codex` 不在 PATH；待订阅 Plus 并安装后补测。`tailor sync --target codex` 目前仅完成文件级单测。
 - 真实 Claude Code 会话：当前环境 `claude` 不在 PATH；`tailor sync --target claude-code` 仅完成文件级单测。
 - DSH 当前会话是否“实时热加载”未精确测量；本次观察到同步后当前会话被重新注入该文件，跨会话按 DSH 文档为新会话生效。
 - 非 Windows 平台：未做人工验收。
-- 已实现：`doctor`、`report`、`profile`、`card`（2026-12-20）；T-15 / T-16 属 V2 生态线，按 `AGENTS.md` v0.1 范围护栏暂停待确认（尚未开始）。
+- 已实现：`doctor`、`report`、`profile`、`card`（2026-12-20）；v0.2 成长闭环 T-17–T-21（2026-12-21，待发布批准）；T-15 / T-16 属 V2 生态线，待范围决策（尚未开始）。
+- v0.2 指标局限：纠正复发率依赖 skill/CLI 记录完整度，漏记的纠正不进分母、重复记录会虚增分母，不扫描会话日志、无法估计遗漏率、不代表 AI 遵守率。
 - 项目同步的 Codex / Claude Code 目标仅完成文件级单测与临时项目测试；真实会话待对应 CLI 可用后补测。
 - T-06「记下来」与 T-07 技能侧交互式冲突提问已于 2026-12-20 补齐（见上）；`tailor install-skill` 已实现，`tailor` 通过 `npm link` 在 PATH 上，PowerShell 下使用 `tailor.cmd`。
-- 本机 `npm test`（`node --test`）仍受沙箱子进程限制；本次回归通过逐文件直接运行 10 个测试文件完成。
+- 本机 `npm test`（`node --test`）在 2026-12-21 v0.2 回归中已可直接运行（13 个测试文件 55/55 通过）；此前受限记录保留在上文。

@@ -37,6 +37,16 @@ test('install-skill copies the bundled skill to $DSH_AGENTS_HOME/skills/tailor',
   const text = fs.readFileSync(skillFile, 'utf8');
   assert.match(text, /^---\nname: tailor\n/);
   assert.match(text, /记下来/);
+  // v0.2 growth loop flow is bundled and installed with the skill.
+  assert.match(text, /tailor correction "<exact quote>" --rule <rule-id> --agent dsh/);
+  assert.match(text, /tailor correction "<exact quote>" --agent dsh/);
+  assert.match(text, /Record each correction once/);
+  assert.match(text, /tailor report --days 7/);
+  assert.match(text, /tailor prune/);
+  assert.match(text, /weekly review/i);
+  // v0.1 hard rules and confirmation gate are unchanged.
+  assert.match(text, /Never call `tailor add` before the user explicitly chooses a confirm option/);
+  assert.match(text, /Never resolve a conflict on your own/);
 });
 
 test('install-skill refuses to overwrite without --force, and --force replaces and records an event', () => {

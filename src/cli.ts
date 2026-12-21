@@ -33,11 +33,13 @@ import {
   loadConfig,
   nowIso,
   removeCandidate,
+  recordCorrection,
   resolveTailorHome,
   ruleText,
   scopeKey,
   writeCandidate,
   writeRule,
+  type CorrectionSource,
   type StoredCandidate,
   type StoredLegacy,
   type StoredRule,
@@ -48,6 +50,7 @@ import { formatDoctorReport, runDoctor } from './doctor.js';
 import { buildReport, formatReportMarkdown, writeReportFile } from './report.js';
 import { buildProfile, formatProfileMarkdown } from './profile.js';
 import { renderRuleCard } from './card.js';
+import { buildPruneReport, formatPruneMarkdown } from './prune.js';
 
 export interface CliEnvironment {
   env: NodeJS.ProcessEnv;
@@ -88,6 +91,9 @@ Usage:
   tailor report [--days <n>] [--out <file>] [--json]
   tailor profile [--out <file>] [--json]
   tailor card [--project <dir>] [--out <file>]
+  tailor correction "<quote>" [--rule <rule-id>] [--agent manual|dsh]
+                    [--source session|retro] [--project <dir>] [--json]
+  tailor prune [--days <n>] [--json]
 
 Global options:
   --home <dir>   Tailor data directory (default: ~/.tailor or $TAILOR_HOME)
@@ -111,6 +117,12 @@ DSH skill to $DSH_AGENTS_HOME/skills/tailor (default ~/.agents/skills/tailor). C
 are resolved only with --supersede <ids> (disable old rules and record superseded_by) or
 --keep-both (record the decision and keep both active). Cross-scope differences are
 priority (project > global), not conflicts.
+
+correction records a correction.observed event (optionally tied to an active rule); it only
+appends to events.jsonl and never edits rule files. The quote can be positional or --quote.
+prune is read-only: it lists suggestions for high recurrence, stale candidates,
+near-duplicate rules, and rule-set budget warnings, and never disables, merges, or deletes
+rules.
 `;
 
 interface Spec {
@@ -872,6 +884,55 @@ function cmdReport(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   return { exitCode: 0, stdout: output, stderr: '' };
 }
 
+function cmdCorrection(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  if (args.positionals.length > 1) {
+    throw new CliUsageError('correction takes at most one positional argument: "<quote>".');
+  }
+  if (args.positionals.length === 1 && args.values.quote !== undefined) {
+    throw new CliUsageError('Provide the quote either as a positional argument or with --quote, not both.');
+  }
+  const quote = (args.positionals[0] ?? args.values.quote ?? '').trim();
+  if (quote === '') {
+    throw new CliUsageError('Missing correction quote: pass "<quote>" or --quote "<quote>".');
+  }
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  const event = recordCorrection(home, {
+    quote,
+    ruleId: args.values.rule ?? null,
+    agent: args.values.agent as SourceAgent | undefined,
+    project: args.values.project ?? null,
+    source: args.values.source as CorrectionSource | undefined,
+    cwd: ctx.cwd,
+  });
+  if (args.booleans.json === true) {
+    return { exitCode: 0, stdout: `${JSON.stringify(event, null, 2)}\n`, stderr: '' };
+  }
+  return {
+    exitCode: 0,
+    stdout: `Recorded correction (rule: ${event.rule_id ?? 'none'}, agent: ${event.agent}, source: ${event.source}).\n`,
+    stderr: '',
+  };
+}
+
+function cmdPrune(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  if (args.positionals.length > 0) {
+    throw new CliUsageError('prune takes no positional arguments.');
+  }
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  let days: number | undefined;
+  if (args.values.days !== undefined) {
+    const raw = args.values.days.trim();
+    if (!/^\d+$/.test(raw) || Number(raw) <= 0) {
+      throw new CliUsageError(`Invalid --days value "${args.values.days}". Expected a positive integer.`);
+    }
+    days = Number(raw);
+  }
+  const report = buildPruneReport({ home, days, env: ctx.env, cwd: ctx.cwd });
+  const output =
+    args.booleans.json === true ? `${JSON.stringify(report, null, 2)}\n` : formatPruneMarkdown(report);
+  return { exitCode: 0, stdout: output, stderr: '' };
+}
+
 function cmdProfile(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   if (args.positionals.length > 0) {
     throw new CliUsageError('profile takes no positional arguments.');
@@ -1067,6 +1128,16 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         parsed = parseArgs(rest, specFor(['project', 'out'], []));
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdCard(parsed, ctx);
+        break;
+      case 'correction':
+        parsed = parseArgs(rest, specFor(['rule', 'quote', 'agent', 'source', 'project'], ['json']));
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdCorrection(parsed, ctx);
+        break;
+      case 'prune':
+        parsed = parseArgs(rest, specFor(['days'], ['json']));
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdPrune(parsed, ctx);
         break;
       default:
         throw new CliUsageError(`Unknown command "${command}". Run "tailor --help" for usage.`);

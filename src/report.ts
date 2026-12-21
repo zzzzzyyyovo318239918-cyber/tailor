@@ -1,15 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  eventsPath,
   listCandidates,
   listLegacy,
   listRules,
   loadConfig,
   nowIso,
+  readEvents,
   ruleText,
 } from './store.js';
 import { CATEGORIES, type Category, type Scope, type TargetName } from './types.js';
+import { buildPruneReport } from './prune.js';
 
 export interface SyncTargetSummary {
   target: TargetName;
@@ -28,12 +29,47 @@ export interface CategorySummary {
   total: number;
 }
 
+export const GROWTH_SCOPE_NOTE =
+  'Based on in-session correction events recorded via the skill or CLI; session logs are not scanned, and this does not measure every correction or AI compliance.';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface GrowthTopRecurring {
+  rule_id: string;
+  count: number;
+  state: 'active' | 'disabled' | 'missing';
+  category: Category | null;
+  scope: Scope | null;
+  project_path: string | null;
+  text: string;
+}
+
+export interface GrowthData {
+  scope_note: string;
+  corrections_total: number;
+  recurrences: number;
+  recurrence_rate: number | null;
+  previous_window: {
+    corrections_total: number;
+    recurrences: number;
+    recurrence_rate: number | null;
+  };
+  top_recurring: GrowthTopRecurring[];
+  prune: {
+    high_recurrence: number;
+    pending_candidates: number;
+    near_duplicates: number;
+    budget: number;
+  };
+}
+
 export interface ReportData {
   generated_at: string;
   days: number;
   window_start: string;
   window_end: string;
   scope_note: string;
+  growth: GrowthData;
   activity: {
     rules_added: number;
     rules_confirmed: number;
@@ -86,27 +122,6 @@ export interface BuildReportOptions {
   now?: Date;
 }
 
-function readEventRecords(home: string): { events: Array<Record<string, unknown>>; invalid: number } {
-  const file = eventsPath(home);
-  if (!fs.existsSync(file)) return { events: [], invalid: 0 };
-  const events: Array<Record<string, unknown>> = [];
-  let invalid = 0;
-  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
-    if (line.trim() === '') continue;
-    try {
-      const parsed = JSON.parse(line);
-      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-        events.push(parsed as Record<string, unknown>);
-      } else {
-        invalid += 1;
-      }
-    } catch {
-      invalid += 1;
-    }
-  }
-  return { events, invalid };
-}
-
 export function buildReport(options: BuildReportOptions): ReportData {
   loadConfig(options.home);
   const days = options.days ?? 7;
@@ -120,7 +135,8 @@ export function buildReport(options: BuildReportOptions): ReportData {
   const rules = listRules(options.home);
   const candidates = listCandidates(options.home);
   const legacy = listLegacy(options.home);
-  const { events, invalid } = readEventRecords(options.home);
+  const { events, invalid } = readEvents(options.home);
+  const previousStartMs = windowStartMs - days * DAY_MS;
 
   const activity = {
     rules_added: 0,
@@ -137,12 +153,32 @@ export function buildReport(options: BuildReportOptions): ReportData {
 
   let eventsInWindow = 0;
   const syncMap = new Map<string, SyncTargetSummary>();
+  let correctionsTotal = 0;
+  let recurrences = 0;
+  let previousCorrections = 0;
+  let previousRecurrences = 0;
+  const recurrenceByRule = new Map<string, number>();
 
   for (const event of events) {
     const type = typeof event.type === 'string' ? event.type : '';
     const at = typeof event.at === 'string' ? event.at : '';
     const atMs = Date.parse(at);
     const inWindow = Number.isFinite(atMs) && atMs >= windowStartMs && atMs <= windowEndMs;
+    const inPreviousWindow = Number.isFinite(atMs) && atMs >= previousStartMs && atMs < windowStartMs;
+
+    if (type === 'correction.observed') {
+      const ruleId = typeof event.rule_id === 'string' && event.rule_id.trim() !== '' ? event.rule_id : null;
+      if (inWindow) {
+        correctionsTotal += 1;
+        if (ruleId !== null) {
+          recurrences += 1;
+          recurrenceByRule.set(ruleId, (recurrenceByRule.get(ruleId) ?? 0) + 1);
+        }
+      } else if (inPreviousWindow) {
+        previousCorrections += 1;
+        if (ruleId !== null) previousRecurrences += 1;
+      }
+    }
 
     if (inWindow) {
       eventsInWindow += 1;
@@ -236,6 +272,44 @@ export function buildReport(options: BuildReportOptions): ReportData {
   }
 
   const syncTargets = Array.from(syncMap.values()).sort((a, b) => a.target.localeCompare(b.target) || a.path.localeCompare(b.path));
+  const ruleById = new Map(rules.map((doc) => [doc.meta.id, doc]));
+  const topRecurring: GrowthTopRecurring[] = Array.from(recurrenceByRule.entries())
+    .map(([ruleId, count]): GrowthTopRecurring => {
+      const doc = ruleById.get(ruleId);
+      const state: GrowthTopRecurring['state'] = doc ? doc.meta.state : 'missing';
+      return {
+        rule_id: ruleId,
+        count,
+        state,
+        category: doc ? doc.meta.category : null,
+        scope: doc ? doc.meta.scope : null,
+        project_path: doc ? doc.meta.project_path : null,
+        text: doc ? ruleText(doc) : '(rule file not found)',
+      };
+    })
+    .sort((left, right) => right.count - left.count || left.rule_id.localeCompare(right.rule_id))
+    .slice(0, 10);
+  const pruneReport = buildPruneReport({ home: options.home, days, now });
+  const recurrenceRate = correctionsTotal === 0 ? null : recurrences / correctionsTotal;
+  const previousRate = previousCorrections === 0 ? null : previousRecurrences / previousCorrections;
+  const growth: GrowthData = {
+    scope_note: GROWTH_SCOPE_NOTE,
+    corrections_total: correctionsTotal,
+    recurrences,
+    recurrence_rate: recurrenceRate,
+    previous_window: {
+      corrections_total: previousCorrections,
+      recurrences: previousRecurrences,
+      recurrence_rate: previousRate,
+    },
+    top_recurring: topRecurring,
+    prune: {
+      high_recurrence: pruneReport.high_recurrence.items.length,
+      pending_candidates: pruneReport.pending_candidates.items.length,
+      near_duplicates: pruneReport.near_duplicates.items.length,
+      budget: pruneReport.budget.items.length,
+    },
+  };
 
   return {
     generated_at: nowIso(now),
@@ -243,6 +317,7 @@ export function buildReport(options: BuildReportOptions): ReportData {
     window_start: nowIso(new Date(windowStartMs)),
     window_end: nowIso(new Date(windowEndMs)),
     scope_note: 'This report summarizes rule-store activity only. It does not measure AI compliance or violation rates.',
+    growth,
     activity,
     totals: {
       rules_total: rules.length,
@@ -309,6 +384,51 @@ export function formatReportMarkdown(report: ReportData): string {
     lines.push('');
     lines.push(`Warning: skipped ${report.totals.invalid_events} unreadable event line(s) in \`events.jsonl\`.`);
   }
+  lines.push('');
+  lines.push('## Growth');
+  lines.push('');
+  lines.push(`> ${report.growth.scope_note}`);
+  lines.push('');
+  lines.push(`- Corrections recorded in window: ${report.growth.corrections_total}`);
+  lines.push(`- Recurrences (correction matched an active rule id): ${report.growth.recurrences}`);
+  lines.push(
+    `- Recurrence rate: ${
+      report.growth.corrections_total === 0
+        ? 'no data'
+        : `${report.growth.recurrences}/${report.growth.corrections_total} = ${((report.growth.recurrence_rate ?? 0) * 100).toFixed(1)}%`
+    }`,
+  );
+  const previous = report.growth.previous_window;
+  lines.push(
+    `- Previous window: ${
+      previous.corrections_total === 0
+        ? 'no baseline'
+        : `${previous.recurrences}/${previous.corrections_total} = ${((previous.recurrence_rate ?? 0) * 100).toFixed(1)}%`
+    }`,
+  );
+  lines.push('');
+  lines.push('### Top Recurring Rules');
+  lines.push('');
+  if (report.growth.top_recurring.length === 0) {
+    lines.push('_No recurring rules in window._');
+  } else {
+    for (const item of report.growth.top_recurring) {
+      const scopeText = item.scope
+        ? ` [${item.scope === 'project' && item.project_path ? `project:${item.project_path}` : 'global'}]`
+        : '';
+      const categoryText = item.category ? ` \`${item.category}\`` : '';
+      lines.push(`- **${item.rule_id}** x${item.count} (${item.state})${scopeText}${categoryText}: ${item.text}`);
+    }
+  }
+  lines.push('');
+  lines.push('### Prune Summary');
+  lines.push('');
+  lines.push(`- High recurrence rules: ${report.growth.prune.high_recurrence}`);
+  lines.push(`- Stale pending candidates: ${report.growth.prune.pending_candidates}`);
+  lines.push(`- Near-duplicate pairs: ${report.growth.prune.near_duplicates}`);
+  lines.push(`- Budget warnings: ${report.growth.prune.budget}`);
+  lines.push('');
+  lines.push('_Run `tailor prune` for details; it is read-only._');
   lines.push('');
 
   lines.push('## Categories');

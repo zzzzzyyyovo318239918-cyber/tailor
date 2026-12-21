@@ -20,7 +20,30 @@
 | Conflicts decided | 0 |
 | Legacy packs imported | 1 |
 | Sync writes | 2 |
-| Events in window / total | 8 / 8 |
+| Events in window / total | 10 / 10 |
+
+## Growth
+
+> Based on in-session correction events recorded via the skill or CLI; session logs are not scanned, and this does not measure every correction or AI compliance.
+
+- Corrections recorded in window: 2
+- Recurrences (correction matched an active rule id): 1
+- Recurrence rate: 1/2 = 50.0%
+- Previous window: 1/2 = 50.0%
+
+### Top Recurring Rules
+
+- **r-0001** x1 (active) [global] `communication`: Answer with the conclusion first, then list the steps.
+- **r-0099** x1 (missing): (rule file not found)
+
+### Prune Summary
+
+- High recurrence rules: 0
+- Stale pending candidates: 0
+- Near-duplicate pairs: 0
+- Budget warnings: 0
+
+_Run `tailor prune` for details; it is read-only._
 
 ## Categories
 

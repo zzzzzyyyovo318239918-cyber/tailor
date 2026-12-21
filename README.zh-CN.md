@@ -3,7 +3,7 @@
 > **让每个 AI 都适合你。**
 > Tailor 把你已经做过的纠正，变成经你确认、可审计、可迁移的规则，让任何 AI agent 都能按适合你的方式工作。
 
-**状态：v0.1.0 已发布，v0.1 核心闭环完成。** 本地规则库、候选/确认流、legacy 导入、受管区块同步（`dsh`、`codex`、`claude-code` 全局与项目目标）、冲突裁决、`doctor`、`report` 和 DSH 技能已实现并通过测试。
+**状态：v0.1.0 已发布；v0.2 成长闭环已实现（待版本号升级/发布批准）。** 本地规则库、候选/确认流、legacy 导入、受管区块同步（`dsh`、`codex`、`claude-code` 全局与项目目标）、冲突裁决、`doctor`、`report`、DSH 技能，以及 v0.2 成长闭环（`correction`、Growth 报告、`prune`）已实现并通过测试。
 先读 [docs/PLAN.md](docs/PLAN.md)（初始计划）、[docs/ISSUES.md](docs/ISSUES.md)（首批 issues）和 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)（验收记录）。English: [README.md](README.md)。
 
 ## 问题
@@ -21,6 +21,7 @@
 3. **你确认**——没有你的点头，不会变成生效规则。
 4. `tailor sync` 把受管区块写进各 agent 本来就会读的标准 `AGENTS.md` / `CLAUDE.md`。
 5. `tailor report` 给你一份规则周报。
+6. 每次明确纠正都会在本地记成一条事件，报告的 Growth 区因此能看出规则是否还在被反复纠正（复发），`tailor prune` 也会给出复查建议——但它自己绝不改规则。
 
 每条规则都带着来源：原话、工具、项目、时间。冲突会提示你裁决；停用一条规则只需要一条命令。
 
@@ -38,6 +39,7 @@ node dist/cli.js sync --target dsh --dry-run
 node dist/cli.js sync --target dsh
 node dist/cli.js doctor
 node dist/cli.js report --days 7
+node dist/cli.js prune
 ```
 
 也可以运行隔离的临时目录演示（不会触碰真实的 `~/.tailor`、`~/.dsh`、`~/.codex` 或 `~/.claude`）：
@@ -48,15 +50,34 @@ powershell -ExecutionPolicy Bypass -File docs\examples\demo.ps1
 
 示例文件：[docs/examples/rule-sample.md](docs/examples/rule-sample.md) 和 [docs/examples/weekly-report.md](docs/examples/weekly-report.md)。
 
-现已可用：`init`、`install-skill`、`import`、`add`、`candidate` / `candidates`、`confirm` / `reject`、`list`、`show`、`disable` / `enable`、显式冲突裁决（`--conflicts-with` 配合 `--supersede` / `--keep-both`）、`dsh` / `codex` / `claude-code` 全局与项目目标的 `sync`（支持 `--dry-run` / `--check`）、`doctor`（`--target`、`--project`、`--json`）、`report`（`--days`、`--out`、`--json`）、`profile`（`--out`、`--json`）和 `card`（`--project`、`--out`）。安装技能后，新开 DSH 会话说 **“记下来：……”** 或 **“复盘”** 即可使用。
+现已可用：`init`、`install-skill`、`import`、`add`、`candidate` / `candidates`、`confirm` / `reject`、`list`、`show`、`disable` / `enable`、显式冲突裁决（`--conflicts-with` 配合 `--supersede` / `--keep-both`）、`dsh` / `codex` / `claude-code` 全局与项目目标的 `sync`（支持 `--dry-run` / `--check`）、`doctor`（`--target`、`--project`、`--json`）、`report`（`--days`、`--out`、`--json`）、`profile`（`--out`、`--json`）、`card`（`--project`、`--out`）、`correction`（`--rule`、`--agent`、`--project`、`--source`、`--json`）和 `prune`（`--days`、`--json`）。安装技能后，新开 DSH 会话说 **“记下来：……”**、**“复盘”** 或 **“周报”** 即可使用。
 
 `tailor card` 输出不含来源引用的纯文本规则卡，可直接粘贴到网页 AI 对话中；这是 V2 网页集成的雏形，不是集成本身。
+
+### 成长闭环（v0.2）
+
+```powershell
+tailor correction "You skipped the steps again" --agent dsh                 # 新纠正事件
+tailor correction "You skipped the steps again" --rule r-0001 --agent dsh  # 命中 active 规则的复发事件
+tailor report --days 7                                                     # Growth 区 + 上一窗口
+tailor prune                                                               # 只读复查建议
+```
+
+- `tailor correction "<原话>" [--rule <rule-id>] [--agent manual|dsh] [--project <dir>] [--source session|retro] [--json]` 向 `~/.tailor/events.jsonl` 追加一条 `correction.observed` 事件；不改规则、候选或同步目标。`--rule` 必须指向存在且 **active** 的规则；不存在的、已停用的规则或候选 id 都会被拒绝。
+- `tailor report --days 7` 增加 **Growth** 区：窗口内纠正总数、复发数（带 `rule_id` 的事件）、复发率、前一等长窗口、Top 复发规则及其当前状态，以及 prune 四桶计数摘要。复发率只基于已记录事件：漏记的纠正不进分母，重复记录会虚增分母；不扫描会话日志，**不是**遵守率。
+- `tailor prune [--days 30] [--json]` 只读、退出码 0，分四桶：`high_recurrence`（窗口内复发 ≥ 2 的 active 规则，附最近原话）、`pending_candidates`（超过 `--days` 未处理的候选）、`near_duplicates`（同 scope、同 category 的 active 规则对：归一化后相同或去空白标点后的字符二元组 Jaccard ≥ 0.75）、`budget`（active 规则 > 50，或 DSH 全局注入块达到 64KB 预算的 80%）。它不自动停用/合并/删除规则、不写事件；零复发或长期未复发的规则不会被建议淘汰。
+- DSH 技能会先记录明确纠正（每条只记一次、静默、逐字、不含密钥/隐私），再走不变的确认闸门；“复盘”和“周报”会展示 Growth 报告与 prune 建议，并对每条复发规则用 `ask_user_question` 让你选择改写/停用/保留。
+
+### v0.2 不做
+
+自动扫描会话日志、推断纠正、统计遵守度/违规率、调用模型 API、自动确认候选或自动停用/取代/合并/删除规则、长期记忆/事实卡、技能/工作流生成、规则包/市场、UI、云同步、团队功能。仍然零运行时依赖、不调模型 API。
 
 ### 已知限制 / 未实测项
 
 - 真实 Codex 会话未测（开发环境 PATH 无 `codex`；文件级夹具已通过）。
 - 真实 Claude Code 会话未测（开发环境 PATH 无 `claude`；文件级夹具已通过）。
 - 非 Windows 平台未做人工验收（CI 覆盖 Node 20/22/24）。
+- Growth 指标依赖纠正记录的完整度：漏记的纠正不进分母，重复记录会虚增分母；复发率为零或没有变化也可能只是记录不全，不等于完全遵守。
 
 ### 全局规则装在哪
 
@@ -88,11 +109,11 @@ tailor sync --target dsh --project "D:\path\to\repo"
 - 显式冲突裁决（`--supersede` / `--keep-both`）、证据溯源、禁用/启用、`doctor`。
 - Markdown 规则周报。
 
-## 路线图：规则包与社区
+## 路线图：成长闭环、规则包与社区
 
-Tailor 越用越顺手，但刚下载时规则库是空的——这是冷启动问题。MVP 之后的**第一优先**是 **Tailor Pack（规则包）**：把一套已经培养好的规则（manifest + 规则 + 来源）版本化、可分享；你可以下载别人的“AI 适配层”，先看清它会改什么，确认后再装，然后按自己的纠正改成自己的版本。市场 v0 先走 Git 仓库索引（无后端、无账号），再考虑托管市场；核心 CLI 与包格式保持 MIT，包只是可读、可 fork、可停用的纯文本。
+Tailor 越用越顺手，但刚下载时规则库是空的——这是冷启动问题。MVP 之后的**第一步**是上面的 **v0.2 成长闭环**：纠正事件、复发率指标、只读瘦身建议与低摩擦技能记录。之后才是 **Tailor Pack（规则包）**：把一套已经培养好的规则（manifest + 规则 + 来源）版本化、可分享；你可以下载别人的“AI 适配层”，先看清它会改什么，确认后再装，然后按自己的纠正改成自己的版本。市场 v0 先走 Git 仓库索引（无后端、无账号），再考虑托管市场；核心 CLI 与包格式保持 MIT，包只是可读、可 fork、可停用的纯文本。
 
-本地 pack 导出/导入与内置 starter packs 已记录为 [docs/ISSUES.md](docs/ISSUES.md) 的 T-15/T-16，排在 4 周 v0.1 之后，不进 MVP。
+本地 pack 导出/导入与内置 starter packs 已记录为 [docs/ISSUES.md](docs/ISSUES.md) 的 T-15/T-16，排在 v0.2 成长闭环之后。
 
 ## v0.1 不做
 

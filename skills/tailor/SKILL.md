@@ -1,11 +1,11 @@
 ---
 name: tailor
-description: Use when the user says "记下来" (remember this) or "复盘" (retro) to save a personal behavior rule, or at the end of a task where the user clearly corrected the assistant, to propose candidate rules through the Tailor CLI. A rule is active only after explicit user confirmation. v0.1 stores behavior rules only, not facts or memories.
+description: Use when the user says "记下来" (remember this) or "复盘" (retro) to save a personal behavior rule, or at the end of a task where the user clearly corrected the assistant, to propose candidate rules through the Tailor CLI. Also use on any explicit user correction to record a correction event through the CLI, and for a weekly review ("周报") to show the Growth report and prune suggestions. A rule is active only after explicit user confirmation. v0.1 stores behavior rules only, not facts or memories.
 ---
 
 # Tailor — capture personal rules
 
-Tailor keeps the user's corrections as confirmed, sourced rules and syncs them into the `AGENTS.md` / `CLAUDE.md` files their agents already read. This skill is the conversation side of Tailor; the `tailor` CLI is the only thing that writes rules or target files.
+Tailor keeps the user's corrections as confirmed, sourced rules and syncs them into the `AGENTS.md` / `CLAUDE.md` files their agents already read. This skill is the conversation side of Tailor; the `tailor` CLI is the only thing that writes rules, events, or target files.
 
 ## Before you start
 
@@ -24,10 +24,24 @@ To install or refresh this skill after building the CLI, run `tailor install-ski
 - **Do not call `tailor add` from a retro for items the user did not confirm.** If the user wants to decide later, use `tailor candidate` (pending; never synced) and tell them `tailor confirm <id>` / `tailor reject <id>`.
 - **Never resolve a conflict on your own.** If a new rule conflicts with an existing active rule in the same scope, show the existing rule id and its text, and let the user choose: new replaces old (`--supersede <id>`), keep both (`--keep-both`), or keep the old rule (do not add). Pass the conflicting rule ids as `--conflicts-with <ids>`. Never pass `--supersede` or `--keep-both` unless the user chose it. Cross-scope differences are priority (project > global), not conflicts: do not pass an out-of-scope rule as a conflict target.
 - After a confirmed write, run `tailor sync --target dsh` and tell the user "新会话生效" (the current session may not hot-reload the rule). If the rule was project-scoped, also run `tailor sync --target dsh --project <project dir>`; this writes the project's `AGENTS.md` with global rules plus that project's rules (project rules come last and take priority). If sync fails (for example, an approval denial), show the exact command for the user to run.
+- **Recording a correction never changes rules.** `tailor correction` only appends a local `correction.observed` event; it never edits rules, candidates, or sync targets, and it never needs a confirmation dialog.
+
+## Recording corrections (v0.2 growth loop)
+
+When the user explicitly corrects your behavior — including a "记下来" or "复盘" request that states a behavior — record it before the rule flow:
+
+1. Check `tailor list --json` for an active rule that already covers this behavior.
+   - Match → run `tailor correction "<exact quote>" --rule <rule-id> --agent dsh` (counts as a recurrence).
+   - No match → run `tailor correction "<exact quote>" --agent dsh` (new correction).
+   - Add `--project <current project dir>` only when the correction is clearly project-specific; use `--source retro` for a retroactive backfill.
+2. **Record each correction once.** Do not record the same quote again in the same session; in a retro, skip quotes already recorded in this round. Never scan session logs, never infer corrections the user did not explicitly state.
+3. **Low friction:** do not interrupt the user or open a dialog to confirm the event itself. The quote must be verbatim; never record quotes containing secrets or private data (and never put them in a rule).
+4. Do not record facts/memory requests or anything that is not an explicit correction; never hand-edit `events.jsonl`.
+5. If `tailor correction` rejects the event (for example an older CLI), report the exact error and continue with the rule flow; never work around it by editing files.
 
 ## Flow A — "记下来：…" (capture now)
 
-1. Extract the behavior rule from the user's message. If it is a fact/memory, follow the hard rule and stop.
+1. Extract the behavior rule from the user's message. If it is a fact/memory, follow the hard rule and stop. If the message states a behavior preference, record the correction event first (see Recording corrections; use the user's verbatim words).
 2. Compare with `tailor list --json`: note exact duplicates and likely conflicts (same scope, contradictory behavior). Use the user's language for the rule text.
 3. Create a pending candidate or wait? Prefer this exact sequence:
    - Draft the rule text, category, scope, and the verbatim quote.
@@ -51,6 +65,7 @@ Categories: `communication`, `workflow`, `tooling`, `output`, `boundary`, `proje
    - explicit corrections ("不要…", "以后…", "记住…" meaning a behavior);
    - explicit output/format/workflow/tooling preferences.
    Exclude: facts about the user or project, one-off instructions, your own suggestions, anything already covered by an active rule.
+   For each explicit correction not yet recorded in this round, record the correction event first (see Recording corrections); skip quotes already recorded in this round.
 2. For each candidate, prepare:
    - rule text (short, imperative, one behavior, user's language);
    - **exact verbatim quote** from the user (copy the characters, do not paraphrase);
@@ -59,10 +74,18 @@ Categories: `communication`, `workflow`, `tooling`, `output`, `boundary`, `proje
 3. Present all candidates in a compact table, then use `ask_user_question` to confirm **each one**. Offer 确认 / 存为候选 / 不保存 / 修改 per item. If there are conflicts, include the conflict-resolution choice for that item.
 4. Write only the confirmed items with `tailor add ...` (with `--conflicts-with` plus `--supersede` / `--keep-both` per the user's choice); store deferred items with `tailor candidate` (including `--conflicts-with`); skip the rest. If the CLI rejects the conflict flags (older CLI), store that item as a candidate with `--conflicts-with <ids>` and tell the user.
 5. Run `tailor sync --target dsh` once at the end if anything was added; if any confirmed rule is project-scoped, also run `tailor sync --target dsh --project <project dir>` for each affected project. Summarize: saved rules (with new ids), candidates, skipped, conflicts resolved.
+6. After the retro, run `tailor report --days 7` and show the Growth section (corrections recorded, recurrences, recurrence rate, previous window, top recurring rules). For each recurring rule, use `ask_user_question` to let the user choose **改写文本** (draft the new rule and confirm it first) / **停用该规则** / **保留继续观察**; only after their explicit choice run the matching command (`tailor disable <rule-id>`, or the confirmed `tailor add ...`). Then run `tailor prune` and present its suggestions (high recurrence, pending candidates, near duplicates, budget) — it is read-only and never disables, merges, or deletes rules. State that the recurrence rate is not a compliance rate and is based only on recorded in-session events.
 
 ## Flow C — session-end nudge
 
-If the user clearly corrected you during the task and the conversation is wrapping up, you may ask once: "这轮有几处纠正，要不要复盘成 Tailor 规则？" Do not create candidates or write anything unless the user says yes. Do not nag if they decline or ignore it.
+If the user clearly corrected you during the task and the conversation is wrapping up, you may ask once: "这轮有几处纠正，要不要复盘成 Tailor 规则？" (If you already recorded correction events this round, say so; a retro can still review rules.) Do not create candidates or write anything unless the user says yes. Do not nag if they decline or ignore it.
+
+## Flow D — weekly review ("周报")
+
+1. Run `tailor report --days 7` and summarize the Growth section: corrections recorded in the window, recurrences, recurrence rate, previous equal-length window, and top recurring rules with their current state.
+2. For each top recurring rule, use `ask_user_question` to offer: **改写文本** (propose a sharper rule and confirm it per Flow A), **停用该规则** (`tailor disable <id>`), **保留继续观察** (no change). Act only on the user's explicit choice.
+3. Run `tailor prune` and show its read-only suggestions (high recurrence, pending candidates, near duplicates, budget). Explain that prune never disables, merges, or deletes rules, and that zero recurrence or a long-quiet rule is not a reason to remove it.
+4. Never describe the recurrence rate as a compliance rate: it only reflects corrections recorded in-session; session logs are not scanned.
 
 ## After the user confirms
 
