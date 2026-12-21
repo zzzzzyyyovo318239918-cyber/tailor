@@ -215,6 +215,18 @@
 - 范围：文档同步与验收证据；不包含版本号/tag/Release（待用户批准）。
 - 验收：`npm run build`、`npm run typecheck`、全量测试与真实进程验收通过；文档与实现一致。
 
+### T-25 — DSH 原生侧栏面板入口（只读）
+- 状态：完成（2026-12-21，待发布审批）。新增 `dsh-plugin/`（`dsh-tailor-panel`：`package.json`、`cordis.patch.yml`、`icon.svg`、`locale/en.json`、`locale/zh.json`、`index.js`、`host.js`、`client.js`、README）与 `test/dsh-plugin.test.mjs`；侧栏 `sidebar.panellist` 注册 `Tailor` 入口、`main` keyed slot 注册原生 React 面板，复用 `dist/ui.js` 的 `buildUiState` 与同一套五标签仪表盘；宿主 `webServer` 提供只读同源路由 `GET /tailor-dsh/api/state` 与 `/health`（GET-only、无写接口、无外部资源、零新增依赖）。已通过 DSH 插件管理器安装到 desktop profile，并在 DSH 窗口实机点击验证：侧栏 `Tailor` 入口可打开只读仪表盘，显示真实 store 的 6 条生效规则、21 条事件、复发率 50%；`node --test test/dsh-plugin.test.mjs` 5/5 通过，全部 65 项测试通过。
+- 标签：`area:cli, area:ui, priority:P1, size:M`
+- 依赖：T-22、T-23
+- 目标：让用户在 DSH 里通过侧栏按钮直接进入 Tailor 只读仪表盘，不再手动启动本地 Web 服务。
+- 范围：DSH bundle patch 与插件清单；宿主插件（`webServer` 同源只读路由、Tailor home/仓库定位、错误处理）；客户端插件（slots 注册、React 面板与五个标签页、主题 token、响应式）；测试与 README；不包含写操作、桌面壳、自动安装 profile。
+- 验收：单元/集成测试覆盖 manifest、slot 注册、只读路由与错误路径；实机在 DSH 桌面窗口中打开面板并核对数据与 CLI 一致；不手改 profile。
+
+## 里程碑 M7 — DSH 原生面板入口（v0.3 扩展，2026-12-21）
+
+> 2026-12-21 用户确认：采用「侧栏入口 + DSH 内原生面板」，作为只读 UI 的另一个入口；不改变只读边界与零依赖约束。实现与验收见 M6 的 T-25。
+
 ## V2 生态线（P2，成长闭环 v0.2 之后）
 
 > 2026-12-21 决定：先做成长闭环（T-17–T-21），完成后再做规则包/市场（T-15、T-16）。

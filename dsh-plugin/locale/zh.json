@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Tailor 面板",
+    "description": "在 DeepSeek Harness 内查看 Tailor 只读仪表盘。",
+    "detail": "展示已确认规则、成长报告、瘦身建议、健康检查和个人 AI 说明书。只读，不写入规则、候选或同步目标。"
+  }
+}

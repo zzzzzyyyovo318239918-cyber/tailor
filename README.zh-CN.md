@@ -3,7 +3,7 @@
 > **让每个 AI 都适合你。**
 > Tailor 把你已经做过的纠正，变成经你确认、可审计、可迁移的规则，让任何 AI agent 都能按适合你的方式工作。
 
-**状态：v0.2.0 已发布（2026-12-21）；v0.3 只读本地 Web 面板已实现（待发布审批）。** 本地规则库、候选/确认流、legacy 导入、受管区块同步（`dsh`、`codex`、`claude-code` 全局与项目目标）、冲突裁决、`doctor`、`report`、DSH 技能、v0.2 成长闭环（`correction`、Growth 报告、`prune`）以及 v0.3 只读面板（`ui`）已实现并通过测试。
+**状态：v0.2.0 已发布（2026-12-21）；v0.3 只读本地 Web 面板与 DSH 原生侧栏面板已实现（待发布审批）。** 本地规则库、候选/确认流、legacy 导入、受管区块同步（`dsh`、`codex`、`claude-code` 全局与项目目标）、冲突裁决、`doctor`、`report`、DSH 技能、v0.2 成长闭环（`correction`、Growth 报告、`prune`）以及 v0.3 只读面板（`ui` 与 DSH 原生面板）已实现并通过测试。
 先读 [docs/PLAN.md](docs/PLAN.md)（初始计划）、[docs/ISSUES.md](docs/ISSUES.md)（首批 issues）和 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)（验收记录）。English: [README.md](README.md)。
 
 ## 问题
@@ -80,9 +80,17 @@ tailor ui --port 0   # 自动选空闲端口并打印 URL
 - 页面包含五个标签页：总览、规则（搜索与 scope/category/state 过滤）、成长（窗口、复发率、Top 复发规则、prune 四桶与口径说明）、健康（doctor findings/targets、区块预算、近似重复、pending 候选、legacy 包）、个人 AI 说明书（active 全局规则按分类）。数据全部来自 CLI 同一套 `buildReport` / `buildPruneReport` / `runDoctor` / `buildProfile`，每次加载页面读一次快照。
 - 非本机 `Host` 请求返回 400，非 GET 返回 405（`Allow: GET`）；响应带 `Cache-Control: no-store`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer` 与严格 CSP。Ctrl+C 停止。
 
+### DSH 原生侧栏面板（v0.3）
+
+同一套只读仪表盘也可以直接在 DeepSeek Harness 里通过侧栏入口打开（插件包 `dsh-tailor-panel`，位于 [`dsh-plugin/`](dsh-plugin/README.md)）：
+
+1. 先构建 Tailor：`npm run build`（插件读取 `dist/ui.js`）。
+2. 在 DSH 插件管理器里安装本地 `dsh-plugin/` 目录，然后点击 DSH 侧栏的 **Tailor** 入口。
+3. 面板为只读：通过插件同源路由 `GET /tailor-dsh/api/state` 渲染与 Web 面板一致的总览 / 规则 / 成长 / 健康 / 说明书五个标签；没有写接口、没有外部资源、没有前端构建、没有新增依赖；禁用或移除插件即可隐藏入口。
+
 ### v0.3 不做
 
-面板中的任何写操作（确认候选、启停/编辑/删除规则、触发 `sync`）、登录鉴权或远程访问、自动刷新轮询、规则包/市场界面、DSH 插件或桌面壳、网页聊天/浏览器扩展、长期记忆/事实卡、技能/工作流生成、规则包/社区市场、自动会话扫描、云同步、团队功能、模型 API 调用。仍然零运行时依赖、不调模型 API。
+两个面板中的任何写操作（确认候选、启停/编辑/删除规则、触发 `sync`）、登录鉴权或远程访问、自动刷新轮询、规则包/市场界面、桌面壳、网页聊天/浏览器扩展、长期记忆/事实卡、技能/工作流生成、规则包/社区市场、自动会话扫描、云同步、团队功能、模型 API 调用。DSH 面板仅为已批准的只读入口，任何写操作需另行范围评审。仍然零运行时依赖、不调模型 API。
 
 ### v0.2 不做
 

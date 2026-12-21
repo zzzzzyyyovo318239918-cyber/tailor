@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Tailor Panel",
+    "description": "Read-only Tailor dashboard inside DeepSeek Harness.",
+    "detail": "Shows confirmed rules, the growth report, prune suggestions, health checks and the personal AI manual. It reads only; it never writes rules, candidates or sync targets."
+  }
+}

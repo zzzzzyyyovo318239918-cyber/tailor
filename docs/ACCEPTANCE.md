@@ -1,7 +1,7 @@
 # Tailor — 验收记录
 
 > 每次人工验收 / DSH 实测后追加一条；写清日期、环境、命令、结果、未验证项。
-> 当前阶段：T-01–T-14 已完成自动测试与人工验收；T-06「记下来」与 T-07 交互式冲突提问已于 2026-12-20 补齐；v0.1.0 版本升级/发布提交/推送已执行（2026-12-20），GitHub Release 页面已创建（2026-12-21，CI run 9 通过）；T-15/T-16 属 V2 范围护栏外，暂停待用户范围决策。
+> 当前阶段：v0.1.0 已发布（2026-12-20/21，T-01–T-14 与 T-06/T-07 人工验收完成）；v0.2.0 已发布（2026-12-21，成长闭环 T-17–T-21）；v0.3 只读本地 Web 面板（`tailor ui`，T-22–T-24）与 DSH 原生侧栏面板（`dsh-plugin/`，T-25）已实现并自验收，待发布审批；T-15/T-16 属 V2 生态线，暂停待用户范围决策。
 
 ## 环境基线（2026-12-19 实测）
 
@@ -194,8 +194,8 @@
 - 真实 Claude Code 会话：当前环境 `claude` 不在 PATH；`tailor sync --target claude-code` 仅完成文件级单测。
 - DSH 当前会话是否“实时热加载”未精确测量；本次观察到同步后当前会话被重新注入该文件，跨会话按 DSH 文档为新会话生效。
 - 非 Windows 平台：未做人工验收。
-- 已实现：`doctor`、`report`、`profile`、`card`（2026-12-20）；v0.2 成长闭环 T-17–T-21（2026-12-21，已发布 v0.2.0）；v0.3 只读本地 Web 面板 T-22–T-24（`tailor ui`，2026-12-21，待发布审批）；T-15 / T-16 属 V2 生态线，待范围决策（尚未开始）。
-- 只读 Web 面板的无头验收只覆盖 HTTP/JSON/脚本语法与只读边界，未做真实浏览器视觉走查；面板无鉴权，必须保持只监听 `127.0.0.1`。
+- 已实现：`doctor`、`report`、`profile`、`card`（2026-12-20）；v0.2 成长闭环 T-17–T-21（2026-12-21，已发布 v0.2.0）；v0.3 只读本地 Web 面板 T-22–T-24（`tailor ui`）与只读 DSH 原生侧栏面板 T-25（`dsh-plugin/`，2026-12-21，待发布审批）；T-15 / T-16 属 V2 生态线，待范围决策（尚未开始）。
+- 只读 Web 面板的无头验收覆盖 HTTP/JSON/脚本语法与只读边界，未做真实浏览器视觉走查；面板无鉴权，必须保持只监听 `127.0.0.1`。DSH 原生面板已做窗口级实机点击验证（见下节）；自动测试不覆盖 DSH 渲染器本身。
 - v0.2 指标局限：纠正复发率依赖 skill/CLI 记录完整度，漏记的纠正不进分母、重复记录会虚增分母，不扫描会话日志、无法估计遗漏率、不代表 AI 遵守率。
 - 项目同步的 Codex / Claude Code 目标仅完成文件级单测与临时项目测试；真实会话待对应 CLI 可用后补测。
 - T-06「记下来」与 T-07 技能侧交互式冲突提问已于 2026-12-20 补齐（见上）；`tailor install-skill` 已实现，`tailor` 通过 `npm link` 在 PATH 上，PowerShell 下使用 `tailor.cmd`。
@@ -209,3 +209,12 @@
 - Tag 与推送：`v0.2.0`（annotated）→ `2544a1e1...`，`main` → `07deae9`；push 使用一次性 `git -c http.proxy=http://127.0.0.1:10808 push`，未修改全局 git 代理配置。
 - GitHub Release：<https://github.com/zzzzzyyyovo318239918-cyber/tailor/releases/tag/v0.2.0>（ID 491215799，非 draft / 非 prerelease / Latest）。
 - CI：push 触发 workflow run [50805892777](https://github.com/zzzzzyyyovo318239918-cyber/tailor/actions/runs/50805892777)，状态 completed / success。
+
+### 2026-12-21 — v0.3 DSH 原生侧栏面板入口验收（T-25）
+
+- 范围：新增 `dsh-plugin/`（`dsh-tailor-panel`，bundle patch 条目 `id: tailor-panel`）与 `test/dsh-plugin.test.mjs`；只读、零新增依赖、无前端构建；侧栏 `sidebar.panellist` 注册 `Tailor`（`id: tailor`，`order: 20`），`main` keyed slot 注册 `key: tailor` 原生 React 面板，复用 `dist/ui.js` 的 `buildUiState` 与同一套五标签仪表盘。
+- 自动化：`node --test test/dsh-plugin.test.mjs` 5/5 通过（manifest/locale/icon/客户端静态检查、slot 注册与 `webServer.register`、`resolvePluginOptions`、`GET /tailor-dsh/api/state` 与 `/health`、405/404、只读快照、未初始化 home/缺 build 的友好错误）；`npm.cmd run build`、`npm.cmd run typecheck` 通过；全量 `node --test test/*.test.mjs` 15 个文件 65/65 通过。
+- 安装：经 DSH 插件管理器 `install_bundle` 安装本地 `dsh-plugin` 目录，返回 `stage: enable`、`enabled: true`、`application: applied`；profile 由插件管理器维护，未手改。`cordis_inspect` 确认 `sidebar.panellist` 有 `{id: 'tailor', order: 20, active: true}`、`main` 有 `{key: 'tailor', active: true}`。
+- 实机验收（DSH 桌面窗口，profile `desktop`）：侧栏出现 `Tailor` 入口；点击后 `main` 面板显示「Tailor — Make every AI suit you · 个人 AI 规则层 · 只读仪表盘」、版本 `v0.2.0`、`刷新数据` 按钮以及五个标签「总览 / 规则 / 成长 / 健康 / 说明书」；总览显示生效规则 6、已停用 0、待定候选 0、窗口内纠正 2、复发率 50.0%（1 次复发 / 2 次纠正）、事件总数 21（含 0 条损坏行）；成长快照 `2 / 1 (50.0%)`、上一等长窗口 `无基线`、Top 复发 `r-0001` ×1；健康摘要 `doctor 正常 / 错误 0 / 警告 1`、prune 四桶均为 0；数据与 CLI `list` / `report` / `doctor` 一致。
+- 路由与边界：DSH Web 端口 7076 对未鉴权直连请求（如 `/tailor-dsh/api/health`）返回 401，说明宿主鉴权仍生效；面板通过浏览器内同源 `GET /tailor-dsh/api/state` 取数。插件路由仅 GET，未提供任何写接口；自动测试确认 state 只读快照前后 store 文件无变化。
+- 已知限制：面板依赖 Tailor 仓库已构建的 `dist/ui.js`，且需插件目录父级为 Tailor 仓库（或用插件配置 `tailorDir` / 环境变量 `TAILOR_DIR` 指定）；DSH 插件依赖 DSH 的 bundle patch 与 `webServer` 服务（当前 DSH 0.3.x）；自动测试不启动 DSH 渲染器，实机验证通过 CUA 截图完成。

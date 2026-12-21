@@ -3,7 +3,7 @@
 > **Make every AI suit you.**
 > Tailor turns the corrections you already make into confirmed, auditable, portable rules that any AI agent can follow.
 
-**Status: v0.2.0 released (2026-12-21); v0.3 read-only local web panel implemented (pending release approval).** The local rule store,
+**Status: v0.2.0 released (2026-12-21); v0.3 read-only local web panel and DSH native panel implemented (pending release approval).** The local rule store,
 candidate/confirm flow, legacy import, managed-block sync (`dsh`, `codex`, `claude-code` global and project targets),
 conflict resolution, `doctor`, `report`, the DSH skill, and the v0.2 growth loop (`correction`, Growth report, `prune`) are implemented and tested.
 Read the initial plan in [docs/PLAN.md](docs/PLAN.md) (Chinese), the work queue in [docs/ISSUES.md](docs/ISSUES.md),
@@ -84,9 +84,17 @@ tailor ui --port 0   # pick a free port; prints the URL
 - The page has five tabs: Overview, Rules (search + scope/category/state filters), Growth (window, recurrence rate, top recurring rules, prune buckets, scope note), Health (doctor findings/targets, block budget, near duplicates, pending candidates, legacy packs), and Profile (active global rules by category). Everything comes from the same `buildReport` / `buildPruneReport` / `runDoctor` / `buildProfile` functions used by the CLI; state is read once per page load.
 - Requests with a foreign `Host` header get 400, non-GET methods get 405 (`Allow: GET`), and responses carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and a restrictive CSP. Press Ctrl+C to stop.
 
+### DSH native panel (v0.3)
+
+The same read-only dashboard is also available inside DeepSeek Harness as a native sidebar entry and panel (package `dsh-tailor-panel` in [`dsh-plugin/`](dsh-plugin/README.md)):
+
+1. Build Tailor first: `npm run build` (the plugin reads `dist/ui.js`).
+2. Install the local `dsh-plugin/` folder through DSH's plugin manager, then click **Tailor** in the DSH sidebar.
+3. The panel is read-only: it renders the same Overview / Rules / Growth / Health / Profile tabs from the plugin's same-origin host route `GET /tailor-dsh/api/state`. It has no write endpoints, no external assets, no frontend build, and no new dependencies; disable or remove the plugin to hide the entry.
+
 ### Not in v0.3
 
-Any write action in the panel (confirming candidates, enabling/disabling/editing/deleting rules, triggering sync), authentication or remote binding, auto-refresh polling, pack/market UI, DSH plugin or desktop shells, web-chat/browser integration, long-term memory/fact cards, skills/workflows generation, rule packs/marketplace, automatic session scanning, cloud sync, team features, and model API calls. Still zero runtime dependencies and no model API calls.
+Any write action in the panels (confirming candidates, enabling/disabling/editing/deleting rules, triggering sync), authentication or remote binding, auto-refresh polling, pack/market UI, desktop shells, web-chat/browser integration, long-term memory/fact cards, skills/workflows generation, rule packs/marketplace, automatic session scanning, cloud sync, team features, and model API calls. The DSH panel is an approved read-only entry only; any write action in it needs a separate scope decision. Still zero runtime dependencies and no model API calls.
 
 ### Not in v0.2
 
