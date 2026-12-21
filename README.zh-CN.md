@@ -101,7 +101,7 @@ tailor ui --port 0   # 自动选空闲端口并打印 URL
    ```
 
    如果 `codex` 不在 PATH 上，请使用桌面版自带的 `codex.exe`（位于其 `app\resources\` 目录）。
-3. 若插件未出现，重启一次 Codex 桌面版；然后在 Codex 侧栏 **更多 → Open Tailor** 打开，面板会以 `Tailor` 标签页显示，内容与 Web 面板一致（总览 / 规则 / 成长 / 健康 / 说明书）。
+3. 若插件未出现，重启一次 Codex 桌面版；然后进入 Codex **插件 → 管理 → Tailor → 打开设置** 打开只读仪表盘。面板显示在设置界面中，没有聊天输入条，内容与 Web 面板一致（总览 / 规则 / 成长 / 健康 / 说明书）。Tailor 不注册 `global` 入口：Codex 会给全局入口叠加无法由插件隐藏的聊天输入条。
 4. 只读边界：`tailor mcp` 只暴露 `tailor.open` / `tailor.refresh` 与一个内联 HTML 资源，没有写工具、不发网络请求、无外部资源、无前端构建、无新增依赖；页面只通过 MCP Apps `postMessage` 与 Codex 通信。资源 URI 内含构建页面指纹，升级后 Codex 按 URI 的缓存会自动刷新。
 
 ### v0.3 不做

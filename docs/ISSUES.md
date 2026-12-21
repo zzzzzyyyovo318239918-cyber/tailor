@@ -233,7 +233,7 @@
 > 2026-12-21 用户确认：在 Codex 桌面版安装 Tailor，并提供适配的只读 UI。实现与验收见 T-26。
 
 ### T-26 — Codex 原生面板入口（MCP Apps，只读）
-- 状态：完成（2026-12-21，待发布审批）。新增 `src/mcp.ts`（`tailor mcp` stdio MCP server：`tailor.open` / `tailor.refresh`、`ui://tailor/dashboard/<fingerprint>` 资源、MCP Apps bridge）、`src/cli.ts` 的 `mcp` 命令、`src/ui-page.ts` 的 `window.__tailorLoadState` 钩子；新增 `codex-plugin/`（本地市场 `tailor-local` + 插件 `tailor` + `.mcp.json` + 图标 + README）与 `test/mcp.test.mjs`；修复 MCP Apps 握手（`ui/initialize` + `protocolVersion` + `ui/notifications/initialized`），并用资源 URI 模板指纹避免 Codex 按 URI 缓存旧 HTML。已安装到本机 Codex 桌面版 `26.1215.5372.0`，通过侧栏 更多 → Open Tailor 实机打开只读仪表盘，验证标签切换与 刷新数据；`node --test test/mcp.test.mjs` 7/7，全量 72/72。
+- 状态：完成（2026-12-21，待发布审批；2026-12-22 入口调整）。新增 `src/mcp.ts`（`tailor mcp` stdio MCP server：`tailor.open` / `tailor.refresh`、`ui://tailor/dashboard/<fingerprint>` 资源、MCP Apps bridge）、`src/cli.ts` 的 `mcp` 命令、`src/ui-page.ts` 的 `window.__tailorLoadState` 钩子；新增 `codex-plugin/`（本地市场 `tailor-local` + 插件 `tailor` + `.mcp.json` + 图标 + README）与 `test/mcp.test.mjs`；修复 MCP Apps 握手（`ui/initialize` + `protocolVersion` + `ui/notifications/initialized`），并用资源 URI 模板指纹避免 Codex 按 URI 缓存旧 HTML。已安装到本机 Codex 桌面版 `26.1215.5372.0`，通过侧栏 更多 → Open Tailor 实机打开只读仪表盘，验证标签切换与 刷新数据；`node --test test/mcp.test.mjs` 7/7，全量 72/72。2026-12-22 用户反馈全局入口带宿主聊天输入条，改为 MCP Apps `settings` entrypoint（`{type:'settings', searchTerms:['tailor','rules','dashboard']}`）并移除 `global` entrypoint：插件管理 → Tailor → 打开设置可打开无聊天输入条的只读仪表盘，页脚完整显示；`node --test test/mcp.test.mjs` 7/7，全量 72/72。
 - 标签：`area:cli, area:ui, area:integration, priority:P1, size:M`
 - 依赖：T-22、T-23
 - 目标：让用户在 Codex 桌面版里通过侧栏入口直接进入 Tailor 只读仪表盘，不手动启动本地 Web 服务。

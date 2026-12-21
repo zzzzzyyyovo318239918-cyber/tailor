@@ -103,7 +103,7 @@ test('mcp initialize negotiates protocol and advertises tools/resources capabili
   assert.deepEqual(call(handler, 'ping', {}, 3).result, {});
 });
 
-test('mcp tools/list exposes global tailor.open and app-only tailor.refresh', () => {
+test('mcp tools/list exposes settings tailor.open and app-only tailor.refresh', () => {
   const t = makeEnv();
   seed(t.home, t.run, t.root);
   const handler = createMcpHandler({ home: t.home, env: t.env, cwd: t.root });
@@ -120,7 +120,9 @@ test('mcp tools/list exposes global tailor.open and app-only tailor.refresh', ()
   assert.equal(open.annotations.readOnlyHint, true);
   assert.equal(open._meta.ui.resourceUri, MCP_UI_RESOURCE_URI);
   assert.deepEqual(open._meta.ui.visibility, ['app']);
-  assert.deepEqual(open._meta['openai/ui'].entrypoints, [{ type: 'global' }]);
+  assert.deepEqual(open._meta['openai/ui'].entrypoints, [
+    { type: 'settings', searchTerms: ['tailor', 'rules', 'dashboard'] },
+  ]);
   assert.deepEqual(refresh._meta.ui.visibility, ['app']);
   assert.equal(refresh._meta['openai/ui'], undefined);
 });

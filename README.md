@@ -105,7 +105,7 @@ The same read-only dashboard is also available inside the OpenAI Codex desktop a
    ```
 
    If `codex` is not on `PATH`, use the `codex.exe` bundled with the desktop app (under its `app\resources\` folder).
-3. Restart the Codex desktop app once if the plugin is not listed, then open **更多 / More → Open Tailor** in the Codex sidebar. The panel opens as a `Tailor` tab and renders the same Overview / Rules / Growth / Health / Profile tabs.
+3. Restart the Codex desktop app once if the plugin is not listed, then open **插件 / Plugins → 管理 / Manage → Tailor → 打开设置 / Open settings**. The panel renders the same Overview / Rules / Growth / Health / Profile tabs in the Codex settings surface without the chat composer (Tailor does not register a `global` entrypoint, because Codex overlays its composer on global entrypoints).
 4. Read-only boundary: `tailor mcp` exposes only `tailor.open` / `tailor.refresh` and one inline HTML resource; it has no write tools, no network requests, no external assets, no frontend build, and adds no dependencies. The page talks to Codex only through MCP Apps `postMessage`. The resource URI embeds a fingerprint of the built page, so Codex's per-URI HTML cache refreshes after upgrades.
 
 ### Not in v0.3

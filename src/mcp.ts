@@ -87,7 +87,12 @@ function toolDefinitions(): Record<string, unknown>[] {
       annotations: readOnly,
       _meta: {
         ui: { resourceUri: MCP_UI_RESOURCE_URI, visibility: ['app'] },
-        'openai/ui': { entrypoints: [{ type: 'global' }] },
+        // The global entrypoint renders inside Codex's main surface with its chat
+        // composer overlaid at the bottom; the settings entrypoint opens the same
+        // read-only dashboard in the settings surface without a composer.
+        'openai/ui': {
+          entrypoints: [{ type: 'settings', searchTerms: ['tailor', 'rules', 'dashboard'] }],
+        },
       },
     },
     {

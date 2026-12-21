@@ -29,7 +29,7 @@
 | 成长闭环契约（2026-12-21） | v0.2 先做成长闭环（T-17–T-21）：会话内纠正/复发事件 + 复发率 + 只读瘦身建议 + 低摩擦 skill；不扫会话日志、不调模型、不自动停用/合并/删除；规则文件不存统计；T-15/T-16 后置 | 2026-12-21 用户决定 |
 | 成长闭环实现（2026-12-21） | T-17–T-21 已实现并自验收：真实会话 2 次纠正 / 1 次复发（1/2 = 50.0%），prune 只读四桶均空；已发布 v0.2.0（版本号/tag/push/GitHub Release） | 2026-12-21 实现与发布 |
 | UI 范围（2026-12-21） | 启动 v0.3：本地 Web 面板 `tailor ui`，只绑 `127.0.0.1`、默认 7575、零依赖；首版为**只读仪表盘**（总览/规则/成长/健康/个人 AI 说明书）；不做任何写操作（确认候选、启停/编辑/删除规则、触发 sync），不做远程访问/鉴权/规则包界面；写操作面板后续单独评审 | 2026-12-21 用户决定 |
-| Codex 原生入口（2026-12-21） | 通过本地 Codex 插件市场（`codex-plugin/`）+ `tailor mcp`（MCP Apps global entrypoint）在 Codex 桌面版提供只读 Tailor 面板；入口位于 更多 → Open Tailor；资源 URI 带模板指纹以绕过 Codex 按 URI 缓存；只读、零依赖、不手改 Codex 配置 | 2026-12-21 用户决定与实现 |
+| Codex 原生入口（2026-12-21，2026-12-22 入口调整） | 通过本地 Codex 插件市场（`codex-plugin/`）+ `tailor mcp`（MCP Apps settings entrypoint）在 Codex 桌面版提供只读 Tailor 面板；入口位于 插件管理 → Tailor → 打开设置（settings 界面无宿主聊天输入条）；不注册 global 入口（全局入口会带 Codex 聊天输入条）；资源 URI 带模板指纹以绕过 Codex 按 URI 缓存；只读、零依赖、不手改 Codex 配置 | 2026-12-21 用户决定与实现；2026-12-22 用户要求去掉聊天输入条 |
 | UI 实现（2026-12-21） | T-22–T-24 已实现并自验收：`tailor ui` 真实进程 200、页面无外部脚本、`/api/state` 与 CLI 一致、home 文件哈希零差异；未改版本号，待发布审批 | 2026-12-21 实现与验收 |
 | UI 入口（2026-12-21） | 新增只读 DSH 原生侧栏面板（`dsh-plugin/`，T-25）：侧栏 Tailor 入口 + `main` 面板复用同一状态投影，经插件同源路由 `GET /tailor-dsh/api/state` 读取；仅 GET、无写接口、无外部资源、零新增依赖；已安装到 desktop profile 并在 DSH 窗口实机验收 | 2026-12-21 用户选择与验证 |
 
@@ -501,15 +501,15 @@ tailor prune [--days 30] [--json]
 
 ### 12.5 Codex 原生面板（MCP Apps，2026-12-21，T-26）
 
-> 一句话：复用同一份只读仪表盘页面，通过 `tailor mcp` 作为 MCP Apps 服务器接入 Codex 桌面版，让 Codex 里也能从侧栏进入 Tailor。
+> 一句话：复用同一份只读仪表盘页面，通过 `tailor mcp` 作为 MCP Apps 服务器接入 Codex 桌面版，让 Codex 里也能从插件设置进入 Tailor。
 
-1. 新增 `tailor mcp`（`src/mcp.ts`，`src/cli.ts`）：stdio 换行分隔 JSON-RPC 2.0 服务器，支持 `initialize`、`tools/list`、`tools/call`、`resources/list`、`resources/read`、`ping`；只提供两个只读工具：`tailor.open`（MCP Apps global entrypoint，`_meta.ui.resourceUri` 指向仪表盘资源）与 `tailor.refresh`（app 内刷新，返回当前状态快照）；`resources/read` 返回 `text/html;profile=mcp-app` 的完整内联页面。
+1. 新增 `tailor mcp`（`src/mcp.ts`，`src/cli.ts`）：stdio 换行分隔 JSON-RPC 2.0 服务器，支持 `initialize`、`tools/list`、`tools/call`、`resources/list`、`resources/read`、`ping`；只提供两个只读工具：`tailor.open`（MCP Apps `settings` entrypoint，`searchTerms: ['tailor','rules','dashboard']`，`_meta.ui.resourceUri` 指向仪表盘资源）与 `tailor.refresh`（app 内刷新，返回当前状态快照）；`resources/read` 返回 `text/html;profile=mcp-app` 的完整内联页面。
 2. 页面复用 `src/ui-page.ts` 的只读仪表盘；`src/mcp.ts` 在页面前注入 MCP Apps bridge：通过 `postMessage` 向宿主发送 `ui/initialize`（含 `appInfo`、`appCapabilities`、`protocolVersion`），收到响应后发送 `ui/notifications/initialized`，随后用 `tools/call tailor.refresh` 取最新状态；握手未完成或失败时回退到内嵌的初始快照。bridge 不得依赖直接网络请求，不引入外部资源。
-3. 新增 `codex-plugin/` 本地插件市场（市场名 `tailor-local`，插件 `tailor` 版本 0.2.0）：`.agents/plugins/marketplace.json`、`plugins/tailor/.codex-plugin/plugin.json`（显示名、描述、图标、`mcpServers: "./.mcp.json"`）、`plugins/tailor/.mcp.json`（启动 `cmd.exe /d /s /c tailor.cmd mcp`，仅透传必要的环境变量）、`assets/tailor.svg`、`README.md`。安装只通过 Codex 插件管理器：`codex plugin marketplace add "<repo>\codex-plugin"` 与 `codex plugin add tailor@tailor-local --json`；入口出现在 Codex 侧栏 **更多 → Open Tailor**。
+3. 新增 `codex-plugin/` 本地插件市场（市场名 `tailor-local`，插件 `tailor` 版本 0.2.0）：`.agents/plugins/marketplace.json`、`plugins/tailor/.codex-plugin/plugin.json`（显示名、描述、图标、`mcpServers: "./.mcp.json"`）、`plugins/tailor/.mcp.json`（启动 `cmd.exe /d /s /c tailor.cmd mcp`，仅透传必要的环境变量）、`assets/tailor.svg`、`README.md`。安装只通过 Codex 插件管理器：`codex plugin marketplace add "<repo>\codex-plugin"` 与 `codex plugin add tailor@tailor-local --json`；安装后进入 Codex **插件管理 → Tailor → 打开设置**（插件设置页的 `Open Tailor` 按钮），在设置界面打开只读仪表盘。**不注册 `global` entrypoint**：Codex 会把它渲染在主界面并固定叠加聊天输入条（跨源 iframe 无法隐藏宿主 UI，`showComposerInFullWidth` 与远程配置也不对本地插件开放）；settings 界面没有聊天输入条。
 4. **只读与安全边界**：MCP 只暴露只读工具与一个 HTML 资源，无写工具、无文件写入、无网络回连、无遥测、无外部资源/CDN、无前端构建、零新增运行时依赖；页面数据全部来自 `buildUiState`（与 `tailor ui`、DSH 面板同一口径）。不手改 Codex profile / config，安装与卸载由 Codex 插件管理器负责。
 5. **Codex 缓存**：Codex 按资源 URI 缓存 MCP App HTML；仅重建 `dist/` 不会刷新已缓存页面。因此 `MCP_UI_RESOURCE_URI` 为 `ui://tailor/dashboard/<fingerprint>`，指纹取 `sha256(VERSION + UI_PAGE + bridgeScript 模板)[:12]`，模板或 bridge 变化会自动换 URI，旧 URI 缓存不再使用。不要回退为静态 URI。
 6. **不做**：任何写操作、独立 HTTP 服务器、自动启动 `tailor ui`、自动刷新轮询、桌面壳或新的数据/事件类型；Codex 面板与其它只读面板同属只读边界，任何写能力需另行评审。
-7. 验收（`test/mcp.test.mjs`）：协议 `initialize` / `tools/list` / `tools/call` / `resources/read`、只读工具与未知工具错误、页面内嵌状态转义与 fallback、stdio 传输与解析错误、`tailor mcp` CLI 入口、状态快照前后 store 文件不变；实机：Codex 桌面版 `26.1215.5372.0` 安装插件后 `tailor mcp` 可列出，Codex 侧栏 更多 → Open Tailor 打开只读仪表盘；标签切换与 `刷新数据` 可用（数据生成时间更新）。已知限制：入口依赖 PATH 中的 `tailor.cmd` 与已构建 `dist/`；Codex 面板入口在“更多”菜单内；旧 URI 缓存需刷新一次 Codex 页面/重启后才会切到新 URI。
+7. 验收（`test/mcp.test.mjs`）：协议 `initialize` / `tools/list` / `tools/call` / `resources/read`、只读工具与未知工具错误、页面内嵌状态转义与 fallback、stdio 传输与解析错误、`tailor mcp` CLI 入口、状态快照前后 store 文件不变；实机：Codex 桌面版 `26.1215.5372.0` 安装插件后 `tailor mcp` 可列出；插件管理中 Tailor 详情页显示 `Open Tailor` 设置项，点击「打开设置」进入 settings 界面，只读仪表盘显示真实数据（7 条生效规则、24 条事件、复发率 33.3%），五个标签与 `刷新数据` 可用，页面底部无聊天输入条；“更多”菜单不再出现 `Open Tailor`。已知限制：入口依赖 PATH 中的 `tailor.cmd` 与已构建 `dist/`；入口需经 插件管理 → Tailor → 打开设置（不在侧栏「更多」中）；旧 URI 缓存需刷新一次 Codex 页面/重启后才会切到新 URI。
 
 ## 13. V2+ 路线图（按价值与依赖排序）
 

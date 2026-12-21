@@ -5,7 +5,7 @@ This folder is a local Codex plugin marketplace that installs the **Tailor** rea
 ## What it does
 
 - Registers the `tailor` MCP server (`tailor mcp`) with Codex.
-- Adds a sidebar entry ("Open Tailor", under **More / 更多**) backed by an MCP Apps global entrypoint (`tailor.open`) and the dashboard UI resource.
+- Adds a plugin-settings entry (`Open Tailor`, under **插件管理 → Tailor → 打开设置**) backed by an MCP Apps `settings` entrypoint (`tailor.open`) and the dashboard UI resource. The settings surface has no chat composer.
 - Renders the same read-only dashboard as `tailor ui`: confirmed personal rules, growth metrics, prune suggestions, health checks, and the personal AI manual.
 - Never writes to `~/.tailor`, `AGENTS.md`, or any sync target.
 
@@ -24,7 +24,7 @@ codex plugin marketplace add "<repo>\codex-plugin"
 codex plugin add tailor@tailor-local --json
 ```
 
-Then open the Codex desktop app in **Codex** mode. The entry appears under **More / 更多 → Open Tailor**; click it to open the read-only dashboard as a `Tailor` tab.
+Then open the Codex desktop app in **Codex** mode. Go to **插件 / Plugins → 管理 / Manage → Tailor → 打开设置 / Open settings** to open the read-only dashboard in the settings surface. Tailor intentionally does not register a `global` entrypoint: Codex renders global entrypoints in its main surface with a chat composer overlaid at the bottom, which cannot be hidden by a plugin.
 
 If the entry does not appear, restart the Codex desktop app once and check `codex plugin list` / `codex mcp list` for the Tailor plugin and server. If `codex` is not on `PATH`, use the `codex.exe` bundled with the desktop app (under its `app\resources\` folder) for the two commands above.
 
