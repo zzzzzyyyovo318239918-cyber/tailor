@@ -3,6 +3,7 @@
 > 仓库已创建并推送到 GitHub（`https://github.com/zzzzzyyyovo318239918-cyber/tailor`）；issues 先保存在这里，后续用 `gh issue create` 或 GitHub 网页逐条录入。
 > 标签约定：`area:core` / `area:cli` / `area:dsh` / `area:export` / `area:report` / `area:docs`；`priority:P0`（闭环必需）/ `priority:P1`（4 周目标）/ `priority:P2`（可选）；`size:S`（≤ 2h）/ `size:M`（2–5h）。
 > 所有 issue 的验收都要求：不碰真实 home 的自动化测试（临时 `TAILOR_HOME`、临时 target 目录）、`npm run build`、`npm test` 通过、相关文档更新。
+> 2026-12-21：v0.2 成长闭环契约已定稿（`docs/PLAN.md` §11），拆分为 T-17–T-21（见 M5）；T-15/T-16 后置。
 
 ## 里程碑 M1 — 内核与首胜（W1）
 
@@ -141,7 +142,53 @@
 - 范围：`tailor card [--project <dir>] [--out <file>]` 或等价命令；只用 `state=active` 规则（全局 + 可选项目）；Markdown 输出，不含来源引用；不包含候选/停用；测试。
 - 验收：输出可读、可复制；单测覆盖 active/候选/停用过滤；README 或 PLAN 提及“这是 V2 网页集成的雏形，不是集成本身”。
 
-## V2 生态线（P2，MVP 后第一优先）
+## 里程碑 M5 — 成长闭环（v0.2，2026-12-21 起）
+
+> 契约见 `docs/PLAN.md` §11；总顺序：T-17 → T-18 → T-19 → T-20 → T-21。边界：不扫会话日志、不调模型 API、不自动停用/合并/删除、规则文件不存统计；`correction.observed` 事件仅由会话内显式调用写入。
+
+### T-17 — 纠正/复发事件与 `tailor correction`
+- 状态：待开始（2026-12-21 拆分）。
+- 标签：`area:core, area:cli, priority:P0, size:S`
+- 依赖：T-02、T-04
+- 目标：把“用户纠正”和“规则复发”落成可统计的本地事件。
+- 范围：`events.jsonl` 新增 `correction.observed`；写入校验（`quote` 去首尾空白后必填；`agent` 仅 `manual|dsh`，默认 `manual`；`project` 规范化绝对路径或 null；`source` 仅 `session|retro`，默认 `session`；`--rule` 必须指向存在且 `state=active` 的规则，否则拒绝）；`tailor correction "<原话>" [--rule <id>] [--agent manual|dsh] [--project <dir>] [--source session|retro] [--json]`；只追加事件，不改规则、不 sync、不写其他事件；`--json` 输出写入的事件；更新 `--help` 与 README 命令列表；新增 `test/correction.test.mjs`（临时 home）。
+- 验收：成功写入与 `--json` 输出正确；缺 `quote`、`rule_id` 不存在、规则 `disabled`、`rule_id` 指向候选时均被拒绝并给出清晰错误；`project` 归一化；既有事件与测试不回归；不产生任何规则文件改动。
+
+### T-18 — 成长报告（report Growth 区）
+- 状态：待开始（2026-12-21 拆分）。
+- 标签：`area:report, priority:P0, size:S/M`
+- 依赖：T-11、T-17
+- 目标：让“纠正复发率下降”可度量。
+- 范围：`buildReport` 新增 `growth`：窗口内 `corrections_total`、`recurrences`、`recurrence_rate`（分母 0 → `null` / `no data`）、`previous_window`（前一等长相邻窗口的 `corrections_total`、`recurrences`、`recurrence_rate`；无数据 → `no baseline`）、`top_recurring`（≤ 10：`rule_id`、次数、规则摘要与当前状态；规则之后被停用仍展示并标注状态）、`prune` 四桶计数摘要；`formatReportMarkdown` 新增 "Growth" 节；口径声明写入 Markdown 与 `--json`（仅基于会话内事件、不扫日志、不代表遵守率）；`--json` 增加 `growth`；既有报告字段兼容；空数据可读、不除零、不报错；新增 `test/growth.test.mjs`（窗口边界、复发率、上一窗口、无数据、规则停用后展示、损坏事件行不计入）。
+- 验收：数字与手算一致；`no data` / `no baseline` 明确；报告声明不声称遵守率；既有 report 测试不回归。
+
+### T-19 — 只读瘦身建议 `tailor prune`
+- 状态：待开始（2026-12-21 拆分）。
+- 标签：`area:cli, area:report, priority:P1, size:M`
+- 依赖：T-02、T-17
+- 目标：给规则库复查/瘦身建议，防止只增不减或规则失效。
+- 范围：新增 `src/prune.ts` 与 `tailor prune [--days 30] [--json]`；四桶：`high_recurrence`（窗口内复发 ≥ 2 的 active 规则，附次数与最近原话）、`pending_candidates`（候选创建/更新超过 days 天未处理，附等待天数）、`near_duplicates`（同 scope/category 的 active 规则对：归一化后相同，或去空白标点后字符二元组 Jaccard ≥ 0.75，输出 pair、相似度与阈值）、`budget`（active 总数 > 50，或 dsh 全局注入块 ≥ 64KB 的 80%，提示当前值与阈值）；每桶给建议动作（改写/拆细/停用、确认或拒绝、合并/保留其一、复查瘦身）；只读（不写事件、不改规则、不 sync），退出码 0；`--json` 结构化；新增 `test/prune.test.mjs`（每桶构造、空库无建议、阈值边界、`--days` 过滤、只读断言：运行前后 rules/candidates/events 哈希不变）。
+- 验收：四桶各自可触发且无建议时输出明确为空；任何输入下规则库字节不变；“零复发/长期未复发”不产生停用建议（文档与测试都体现）。
+
+### T-20 — skill 低摩擦捕获与复盘/周报流程
+- 状态：待开始（2026-12-21 拆分）。
+- 标签：`area:dsh, area:docs, priority:P0, size:S/M`
+- 依赖：T-17、T-18（建议 T-19 完成）
+- 目标：纠正记录不依赖用户说“记下来”，并串起“记录 → 复发 → 周报 → 复查”。
+- 范围：更新 `skills/tailor/SKILL.md`：①任何明确纠正先记录：对照 `tailor list --json`，命中 active 规则带 `--rule <id>`，否则不带，再进入候选/确认流程；②一次纠正只记一次，复盘跳过本轮已记原话；不扫会话日志、不自行推断纠正；③记录不弹窗打断，原话逐字，密钥/隐私不入事件与规则；④复盘/周报指引：先 `tailor report --days 7` 看 Growth，对复发规则逐条用 `ask_user_question` 选改写/停用/保留，再 `tailor prune` 展示建议，均由用户显式选择后执行；⑤v0.1 硬约束与确认闸门不变；更新 `tailor install-skill` 安装内容与 skill 测试（校验新流程文本）；README 技能触发说明同步。
+- 验收：重新安装后（临时 env 或 `~/.agents/skills/tailor/SKILL.md`）包含新流程；skill 测试通过；人工验收留到 T-21。
+
+### T-21 — v0.2 文档、验收与发布准备
+- 状态：待开始（2026-12-21 拆分）。
+- 标签：`area:docs, priority:P1, size:S/M`
+- 依赖：T-17–T-20
+- 目标：v0.2 可公开验收并按 v0.1 流程发布。
+- 范围：更新 `README.md` / `README.zh-CN.md`（`correction` / `prune` 用法、Growth 报告、口径与局限、skill 新行为）；核对 `docs/PLAN.md` §11 契约与实现一致（偏差回填）；`docs/ACCEPTANCE.md` 新增 v0.2 人工验收记录（真实会话：新纠正事件 → 命中 active 规则的复发事件 → `tailor report --days 7` 复发率 1/2 → `tailor prune` 只读建议；记录原始命令与输出）；更新 `docs/examples/` 报告样例含 Growth 区；版本号与 tag/Release 按 v0.1 流程经用户批准（候选 0.2.0）；已知限制写清（依赖记录完整度、漏记/重复记录影响分母、不扫日志、不测遵守度、Codex/Claude Code 沿用未实测）。
+- 验收：`npm run build`、`npm run typecheck`、`npm test` 全通过；README 可复现新命令；人工验收记录可追溯；发布动作经用户确认。
+
+## V2 生态线（P2，成长闭环 v0.2 之后）
+
+> 2026-12-21 决定：先做成长闭环（T-17–T-21），完成后再做规则包/市场（T-15、T-16）。
 
 ### T-15 —（V2）Tailor Pack 导出/导入 + starter packs
 - 标签：`area:ecosystem, priority:P2, size:M`
@@ -167,6 +214,6 @@
 - 技能/工作流沉淀与复用（复用 DSH skills 生态）
 - 只读“个人 AI 说明书”静态页 → 本地 Web 面板
 - 网页 AI 一键规则卡 → 浏览器扩展；ComfyUI 规则注入
-- 多设备同步；遵守度/纠正频次统计（会话扫描）
+- 多设备同步；遵守度自动统计（需扫会话日志；v0.2 只做会话内 `correction.observed` 事件与复发率，见 T-17 / T-18）
 - 托管网页市场（浏览/评分/更新提醒/审核，在 v0 registry 之后）
-- 自动复盘/后台触发（在 DSH 能力允许且不增加 API 成本的前提下）
+- 自动复盘/后台触发（v0.2 明确不做；前提不变：不扫日志、不加 API 成本）

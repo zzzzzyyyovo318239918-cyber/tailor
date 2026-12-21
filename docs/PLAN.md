@@ -1,7 +1,7 @@
 # Tailor — 初始计划
 
-> 状态：v0.2 · 2026-12-19 · 由 DSH grilling（7 轮）+ 后续补充产出
-> 阶段：计划与仓库骨架；尚无可用功能。
+> 状态：v0.1.0 已发布（2026-12-21）· v0.2 成长闭环契约已定稿（设计，未实现）
+> 阶段：v0.1 规则闭环已发布；v0.2 成长闭环按 §11 契约拆分 T-17–T-21（见 `docs/ISSUES.md`）
 > 一句话：**Tailor 把你的纠正变成经你确认、可审计、可迁移的个人规则，让每个 AI agent 都按适合你的方式工作。**
 > 定位：不是“学习你”，而是“适合你”。
 
@@ -17,7 +17,7 @@
 | 导入现状 | 把现有 `~/.codex/AGENTS.md` 原样作为 legacy 规则包挂给 DSH；以后按需拆条 | 第 7 轮 |
 | MVP 范围 | 行为规则 + 项目规则；规则周报；本地数据 + 可选 git；CLI + 标准文件 + DSH skill | 第 5–7 轮 |
 | 非 MVP | 长期记忆/事实、技能/工作流生成、规则包导出/导入与社区市场、UI、网页聊天/浏览器扩展、自动扫会话、云、模型 API | 第 5–7 轮、后续补充 |
-| 冷启动/生态 | MVP 用 legacy 导入与 starter pack 起步；规则包（Tailor Pack）与社区市场列为 V2 第一优先（见 §2.1、§11） | 后续补充 |
+| 冷启动/生态 | MVP 用 legacy 导入与 starter pack 起步；规则包（Tailor Pack）与社区市场列为 V2 生态线，排在成长闭环 v0.2 之后（见 §2.1、§12） | 后续补充 |
 | 防误判 | 人工确认、证据溯源、显式冲突裁决；规则与事实分离；不静默覆盖 | 第 6 轮 |
 | 数据 | 本地文件夹（默认 `~/.tailor/`）+ 可选 git；不依赖 Obsidian | 第 6 轮 |
 | 验收 | 1 为主（纠错→入库→跨工具生效）、4 顺带（规则周报）；跨 agent 以 DSH 端到端 + Codex/Claude Code 文件级验证 | 第 5、7 轮 |
@@ -26,6 +26,7 @@
 | 技术 | Node.js + TypeScript；运行时零依赖；测试用 `node:test`；MIT | 本计划建议 |
 | 成长方向（2026-12-20） | v0.2 核心指标 = 纠正复发率下降；反馈数据来自会话内写本地事件（不扫会话日志、不调外部模型）；先做复发追踪/淘汰瘦身/低摩擦捕获，再做规则包/市场 | 2026-12-20 方向评估 |
 | 封版（2026-12-20） | 保留 v0.1 规则闭环作为成长骨架，先封 v0.1.0 稳定底座；T-15/T-16 属 V2 生态线，待范围决策 | 2026-12-20 |
+| 成长闭环契约（2026-12-21） | v0.2 先做成长闭环（T-17–T-21）：会话内纠正/复发事件 + 复发率 + 只读瘦身建议 + 低摩擦 skill；不扫会话日志、不调模型、不自动停用/合并/删除；规则文件不存统计；T-15/T-16 后置 | 2026-12-21 用户决定 |
 
 > 说明：第 6 轮你给“可视化”的补充是“UI 很重要，但先功能、后 UI”；第 7 轮确认 MVP 不做 UI。因此“分类 / 可读 / 报告”在 MVP 通过 CLI 输出与 Markdown 报告体现，可视化界面进入 V2。
 >
@@ -205,7 +206,7 @@ source: {"kind":"correction","agent":"dsh","quote":"以后回答先用一句话�
 - `category`（MVP 固定六类，可扩展）：`communication` 沟通表达、`workflow` 做事流程、`tooling` 工具与命令、`output` 输出格式、`boundary` 禁区/安全、`project` 项目约定。
 - 候选文件结构相同，`id` 为 `c-0001`，`state` 为 `candidate`，多一个 `conflicts: ["r-0003"]` 字段（可为空）。
 - legacy 包：`id: "l-0001"`、`kind: "legacy"`、`source_path`、`sha256`、`scope`、`project_path`、`imported_at`；正文是原文件内容，**不做改写**。
-- 事件：`{ "at": "...", "type": "rule.added", ... }`，类型包括 `init`、`legacy.imported`、`candidate.created`、`rule.added`、`rule.confirmed`、`candidate.rejected`、`rule.disabled`、`rule.enabled`、`rule.superseded`、`conflict.decided`、`sync.written`、`sync.skipped`、`report.generated`、`skill.installed`。
+- 事件：`{ "at": "...", "type": "rule.added", ... }`，类型包括 `init`、`legacy.imported`、`candidate.created`、`rule.added`、`rule.confirmed`、`candidate.rejected`、`rule.disabled`、`rule.enabled`、`rule.superseded`、`conflict.decided`、`sync.written`、`sync.skipped`、`report.generated`、`skill.installed`、`correction.observed`（v0.2，见 §11）。
 - 写入采用临时文件 + rename；`tailor doctor` 检查字段完整性、ID 唯一、坏 JSON、断链引用、受管区块配对。
 
 ### 4.3 同步目标
@@ -266,6 +267,8 @@ tailor disable <id>
 tailor enable <id>
 tailor sync [--target dsh|codex|claude-code]... [--project <dir>] [--dry-run] [--check]
 tailor report [--days 7] [--out <file>] [--json]
+tailor correction "<原话>" [--rule <id>] [--agent manual|dsh] [--project <dir>] [--source session|retro] [--json]
+tailor prune [--days 30] [--json]
 tailor doctor
 tailor --help | --version
 ```
@@ -274,6 +277,7 @@ tailor --help | --version
 - 所有命令支持 `--home <dir>` 或 `TAILOR_HOME` 环境变量；测试必须使用临时目录，绝不触碰真实 home。
 - `--json` 用于 skill/未来 UI；MVP 至少 `list`、`show`、`report` 提供 `--json`。
 - `add` 是显式写入（手动或已确认的 skill 调用）；`candidate` 只写 `candidates/`；`confirm` 才把候选变成 active。
+- v0.2 增量：`correction`、`prune` 与 `report` 的 Growth 区（见 §11）；仍遵守零依赖、纯本地；`correction` 只追加事件、`prune` 只读，均不修改规则文件、不触发 sync。
 
 ### 5.2 DSH skill（`skills/tailor/SKILL.md`）
 
@@ -291,6 +295,7 @@ tailor --help | --version
   3. 用 `ask_user_question` 逐条确认（可一次多题）；对冲突让用户选“新规则取代旧规则 / 两者都保留 / 旧规则保留”。
   4. 只写入用户确认的；未确认的可以存候选；最后 sync 并汇总“写入/保留/跳过”。
 - **硬约束**：不直接编辑 AGENTS.md/CLAUDE.md（只通过 CLI）；不保存事实（v0.1 只做规则）；不编造原话；不把项目级纠正擅自提升为全局；规则短小、可执行（建议 ≤ 200 字）；不把密钥/隐私写进规则；不调用额外模型 API。
+- **v0.2 记录补充**：每次明确纠正先执行 `tailor correction`（命中已有 active 规则时带 `--rule <id>` 表示复发），再走上述候选/确认流程；复盘/周报先看 `tailor report` 成长区与 `tailor prune` 建议。不扫描会话日志、不自行推断纠正。详见 §11.4。
 - 如果 `tailor` 不在 PATH：告知用户如何构建/安装（`npm install && npm run build && npm link`），不要自行手写目标文件。
 
 ## 6. 防误判设计（对抗“规则让人产生幻觉/误判”）
@@ -312,9 +317,9 @@ tailor --help | --version
 - 技能/工作流生成或迁移（V2；现有 skills 先不动）
 - UI（先只读“个人 AI 说明书”页，再本地 Web 面板；V2）
 - 网页 AI 一键规则卡 / 浏览器扩展（V2；先在 agent 侧跑通）
-- 自动扫描 DSH 会话日志提取候选（MVP 由 skill 在对话中完成；不额外调模型 API）
+- 自动扫描 DSH 会话日志提取候选（MVP 由 skill 在对话中完成；不额外调模型 API；v0.2 仍不做，`correction` 事件仅由会话内显式记录，见 §11）
 - 云同步、账号、团队协作、App、Obsidian 写入（V2 可选适配）
-- 规则包（Tailor Pack）导出/导入、starter packs、社区市场 v0（V2 第一优先，见 §2.1、§11）；遵守度自动统计（更晚）
+- 规则包（Tailor Pack）导出/导入、starter packs、社区市场 v0（V2 生态线，排在成长闭环 v0.2 之后，见 §2.1、§12）；遵守度自动统计（更晚）
 
 > B（全部 AI 使用）是最终目标，不是 MVP 目标；MVP 的“顺手项”判定标准见 §0（T-14）。任何网页/浏览器集成都必须等 agent 侧闭环跑通并进入 V2。
 
@@ -368,32 +373,116 @@ tailor --help | --version
 | 0 元预算 | 不能调外部模型 | skill 复用当前 agent；CLI 纯本地；不引入 API 依赖 |
 | 现有全局 AGENTS.md 被误改 | 用户既有配置受损 | 只写受管区块；备份 + dry-run + check；legacy 导入不改源文件；测试用临时目录 |
 
-## 11. V2+ 路线图（按价值与依赖排序）
+## 11. v0.2 成长闭环契约（2026-12-21 定稿，设计未实现）
 
-1. **V2.1 规则包（Tailor Pack）**：pack 格式、`tailor pack export/import`、内置 starter packs；解决空规则库冷启动，让“下载别人培养好的 AI 适配层”成为可能。
-2. **V2.2 社区市场 v0**：Git-based registry（PR 提交 + 索引 + `tailor pack search/install`），无后端、0 元；之后评估托管网页市场（浏览、评分、更新、审核）。
-3. **V2.3 显式事实卡（长期记忆）**：事实/偏好必须你确认、带来源与时间；可复查、可过期；与规则分库；可选 Obsidian 导出，但不强制。
-4. **V2.4 技能/工作流**：把反复成功的工作流沉淀为可复用 skill/流程；仍走确认与来源；先复用现有 DSH skills 生态。
-5. **V2.5 UI**：先只读“个人 AI 说明书 / 成长报告”静态页；再本地 Web 面板（确认候选、启停规则、看统计与来源、管理已装规则包）。
-6. **V2.6 网页 AI 与其他工具**：先做可复制“个人规则卡”（ChatGPT/Claude/豆包/Kimi，T-14 是它在 MVP 的 P2 雏形），再做浏览器扩展；ComfyUI 规则注入；仍坚持本地优先。
-7. **更晚**：跨设备同步、遵守度/纠正频次统计（需要会话扫描，另行评估隐私与 0 元）、团队/多人共享。
+> 一句话：**把“纠正 → 规则 → 是否复发”变成可度量的本地数据，让规则库随时间变准、变瘦，而不是只变多。**
+> 依据：§0 2026-12-20 / 2026-12-21 决策；实现拆分见 `docs/ISSUES.md` T-17–T-21。
+
+### 11.1 目标与非目标
+
+目标：
+
+1. **复发追踪**：每次明确用户纠正可在会话内记录为本地事件；命中已有 active 规则时记为“复发”。
+2. **度量**：`tailor report` 的 Growth 区给出纠正总数、复发数、复发率、Top 复发规则、与上一等长窗口对比；无数据时明确写“无数据/无基线”，不除零、不虚报。
+3. **瘦身建议**：`tailor prune` 只读输出复查/瘦身建议（高复发规则、候选积压、近似重复、预算提示）；**永不自动停用、合并、删除**。
+4. **低摩擦捕获**：skill 在识别到明确纠正时先记录事件，再走原有候选/确认流程；记录不打断用户。
+5. **单一权威源**：规则文件仍是规则内容与状态的唯一权威源；统计只从 `events.jsonl` 派生，规则文件不存计数字段。
+
+非目标（v0.2 不做，沿用 v0.1 边界）：
+
+- 不扫描 DSH/Codex/Claude Code 会话日志；不自动提取纠正；不统计遵守度/违规率。事件仅由会话内 agent 或用户显式调用 `tailor correction` 写入。
+- 不调用任何外部模型 API。
+- 不自动确认候选、不自动停用/取代/合并/删除规则；所有变更仍需显式用户选择。
+- 不新增长期记忆/事实卡、skills/workflows 生成、规则包/市场、UI、云同步、团队功能。
+- **零复发是正面信号，不是淘汰依据**：不设“长期未复发 → 建议停用”类建议。
+
+### 11.2 事件与数据
+
+`events.jsonl` 新增 `correction.observed`（沿用 `appendEvent`：`{ at: nowIso(), ...event }`，调用方不可覆盖 `at`）：
+
+```json
+{"at":"2026-12-21T18:30:00+08:00","type":"correction.observed","quote":"以后回复先给步骤再给结论","agent":"dsh","project":"D:\\projects\\my-app","rule_id":"r-0001","source":"session"}
+```
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `type` | 是 | 固定 `correction.observed` |
+| `quote` | 是 | 用户原话，逐字；去首尾空白后非空，不编造 |
+| `agent` | 否 | `manual`（默认）或 `dsh` |
+| `project` | 否 | 规范化绝对路径，或省略/null（无项目即全局） |
+| `rule_id` | 否 | 命中现有 **active** 规则时填其 id，表示“复发”；必须存在且 `state=active`，否则命令拒绝写入 |
+| `source` | 否 | `session`（默认，会话内记录）或 `retro`（复盘补记） |
+
+- 复发定义：时间窗口内 `correction.observed` 且带 `rule_id` 的事件。
+- 不自动去重：同一原话重复记录会重复计数；由 skill 保证“一次纠正只记一次”（见 §11.4）。`report` 的 `invalid_events` 统计坏事件行（丢弃，不中断）。
+- 规模假设：本地事件量为千条级，report/prune 全量读取线性扫描即可，不引入索引。
+- 隐私：`events.jsonl` 中的 `quote` 不会进入同步目标；同步内容仍只来自规则文件正文（§4.4）。
+
+### 11.3 CLI 与报告增量
+
+```text
+tailor correction "<原话>" [--rule <id>] [--agent manual|dsh] [--project <dir>] [--source session|retro] [--json]
+tailor prune [--days 30] [--json]
+```
+
+- `correction`：校验后追加一条事件；`--json` 输出写入的事件；不修改规则文件、不 sync、不写其他事件；成功退出 0，校验失败非 0。
+- `prune`：只读；不写事件、不改规则、不 sync；分四桶：
+  - `high_recurrence`：窗口内复发次数 ≥ 2 的 active 规则（附次数与最近原话）；
+  - `pending_candidates`：`candidates/` 中创建/更新超过 `--days`（默认 30）未处理的候选；
+  - `near_duplicates`：同 scope、同 category 的 active 规则对；归一化（去首尾空白、空白折叠、转小写）后相同，或去空白标点后的字符二元组 Jaccard ≥ 0.75（阈值最终实现时写入输出）；
+  - `budget`：active 规则总数 > 50，或 dsh 全局同步注入块 ≥ 64KB 预算的 80% 时提示。
+  - 每桶给出建议动作（改写/拆细/停用、确认或拒绝、合并/保留其一、复查瘦身），仅供参考。
+- `report --days N` 新增 Growth 区（英文标题，沿用 CLI 英文惯例）：`corrections_total`、`recurrences`、`recurrence_rate`（分母为 0 → `null` / `no data`）、`previous_window`（前一等长相邻窗口同口径；无数据 → `no baseline`）、`top_recurring`（≤ 10 条：rule_id、次数、规则摘要与当前状态）、`prune` 四桶计数摘要；`--json` 增加 `growth` 对象；既有字段保持兼容。
+- 口径声明（必须出现在 Markdown 报告与 `--json` 的说明字段中）：*Based on in-session correction events recorded via the skill or CLI; session logs are not scanned, and this does not measure every correction or AI compliance.* 不把复发率说成遵守率。
+
+### 11.4 skill 变化
+
+1. **任何明确纠正先记录**：对照 `tailor list --json`，若纠正对应已有 active 规则 → `tailor correction "<原话>" --rule <id> --agent dsh`（复发）；否则 `tailor correction "<原话>" --agent dsh`（新纠正）。然后才进入 v0.1 的候选/冲突/确认流程。
+2. **一次纠正只记一次**：复盘时跳过本轮已记录的原话；不遍历完整会话日志、不自行推断纠正（只记录用户明确说出的纠正，或“记下来/复盘”中确认过的原话）。
+3. **低摩擦**：记录本身不弹窗打断；但原话必须逐字，含密钥/隐私的原话不写入事件与规则。
+4. **复盘/周报**：先运行 `tailor report --days 7` 看 Growth 区，对复发规则逐条用 `ask_user_question` 让用户选“改写/停用/保留”；再运行 `tailor prune` 展示复查建议；均由用户显式选择后才执行。
+5. v0.1 的硬约束与确认闸门不变（未确认不写入规则、不直接编辑 AGENTS.md/CLAUDE.md、不调模型 API）。
+
+### 11.5 指标与口径
+
+- 核心指标：**纠正复发率** = 窗口内带 `rule_id` 的 `correction.observed` 数 / 窗口内全部 `correction.observed` 数；同口径下目标随时间下降。
+- 首周为基线；与上一等长窗口对比仅作参考，小样本波动不宣称因果。
+- 已知局限（写入 README/报告）：依赖 skill 记录完整度；漏记的纠正不进分母；重复记录会虚增分母；不扫日志因此无法估计遗漏率；只反映“用户再次纠正”这一可见信号。
+
+### 11.6 验收指引
+
+- 自动化（临时 `TAILOR_HOME`）：`correction` 写入与校验（缺 quote、rule_id 不存在/停用/候选被拒、`--rule` 成功）；report 窗口/上一窗口/无数据/规则停用后展示；prune 四桶、阈值边界、只读断言；`--json` 结构；既有测试不回归。
+- 人工：真实会话一次新纠正 → 事件；再次重复同一纠正（命中 active 规则）→ 复发事件；`tailor report --days 7` 显示 1 次复发、复发率 1/2；`tailor prune` 给出对应建议；全程未自动改写规则、未把事件原话写进 AGENTS.md/CLAUDE.md。
+- 沿用 v0.1 发布流程：实现完成 → 文档/验收 → 用户批准 → 版本号与 tag/Release。
+
+## 12. V2+ 路线图（按价值与依赖排序）
+
+1. **V2.0 成长闭环（v0.2，当前第一优先）**：按 §11 实现 T-17–T-21（复发事件、成长报告、只读瘦身建议、skill 低摩擦捕获）；指标与边界见 §0 2026-12-20 / 2026-12-21 决策。
+2. **V2.1 规则包（Tailor Pack）**：pack 格式、`tailor pack export/import`、内置 starter packs；解决空规则库冷启动，让“下载别人培养好的 AI 适配层”成为可能。
+3. **V2.2 社区市场 v0**：Git-based registry（PR 提交 + 索引 + `tailor pack search/install`），无后端、0 元；之后评估托管网页市场（浏览、评分、更新、审核）。
+4. **V2.3 显式事实卡（长期记忆）**：事实/偏好必须你确认、带来源与时间；可复查、可过期；与规则分库；可选 Obsidian 导出，但不强制。
+5. **V2.4 技能/工作流**：把反复成功的工作流沉淀为可复用 skill/流程；仍走确认与来源；先复用现有 DSH skills 生态。
+6. **V2.5 UI**：先只读“个人 AI 说明书 / 成长报告”静态页；再本地 Web 面板（确认候选、启停规则、看统计与来源、管理已装规则包）。
+7. **V2.6 网页 AI 与其他工具**：先做可复制“个人规则卡”（ChatGPT/Claude/豆包/Kimi，T-14 是它在 MVP 的 P2 雏形），再做浏览器扩展；ComfyUI 规则注入；仍坚持本地优先。
+8. **更晚**：跨设备同步、遵守度自动统计（需要会话扫描，另行评估隐私与 0 元；v0.2 只做会话内事件与复发率，见 §11）、团队/多人共享。
 
 长期画面：**你拥有一个随工作成长的个人 AI 适配层；换 agent、换模型、换电脑，规则都跟着你走。** 并且你可以从社区拿到别人已经培养好的规则包作为起点，再把它改成属于自己的版本——个人层与社区生态互相喂养。
 
-## 12. 待确认 / 后续决策（不阻塞 W1）
+## 13. 待确认 / 后续决策（不阻塞 W1）
 
 > 2026-12-20 已确认：v0.2 核心指标为“纠正复发率下降”；反馈数据仅来自会话内写本地事件（不扫描会话日志、不调外部模型）；v0.1.0 先封版，成长闭环在 v0.2 实现（见 §0 决策快照）。
+> 2026-12-21 已确认：成长闭环契约定稿（见 §11），issue 拆分为 T-17–T-21（见 `docs/ISSUES.md`）；先做成长闭环，再做规则包/市场（T-15/T-16 后置）。
 
 - npm 包名 / GitHub 仓库名最终确定（暂用 `tailor`；发布前查重）。
 - MIT 版权署名方式（暂用 “Tailor contributors”）。
 - Codex / Claude Code 真实安装形态与测试时机（当前环境 CLI 不在 PATH；订阅/安装后补测）。
-- 规则包格式与社区市场审核策略（进入 V2 前定；MVP 不实现）。
+- 规则包格式与社区市场审核策略（V2 生态线前定；先完成成长闭环 v0.2；MVP 不实现）。
 - DSH 目标选 `$DSH_HOME/AGENTS.md` 还是同时兼容 `~/.agents/AGENTS.md`（MVP 选前者；验证后可加）。
 - “记下来”是否需要同时支持事实（MVP 只规则；V2 事实卡）。
 - 是否接入 Obsidian（V2 可选；MVP 数据自包含）。
 - 规则语言：MVP 默认用户原语言（中文）；开源后是否需要英文模板（文档先双语）。
 
-## 13. 参考
+## 14. 参考
 
 - Rulesync: <https://rulesync.dyoshikawa.com/guide/configuration.html>
 - Ruler: <https://www.npmjs.com/package/@intellectronica/ruler>
