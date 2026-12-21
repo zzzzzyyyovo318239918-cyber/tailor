@@ -118,7 +118,7 @@
 - 验收：单测构造 7 天事件窗口 + 规则文件，校验报告数字；报告可读；空数据也能生成。
 
 ### T-12 — 文档、示例与 v0.1.0 发布
-- 状态：完成（2026-12-20）；已更新 `README.md` / `README.zh-CN.md`，新增 `CONTRIBUTING.md`、`.github/ISSUE_TEMPLATE/`、`.github/pull_request_template.md`、`docs/examples/rule-sample.md`、`docs/examples/weekly-report.md`、`docs/examples/demo.ps1`（隔离临时目录端到端实测通过）；已检查 `LICENSE`、`.gitignore`、`ci.yml` 与 `skills/tailor/SKILL.md`；版本号已升至 `0.1.0`，已创建 `v0.1.0` tag 并推送（用户批准后执行，2026-12-20）；GitHub Release 页面未创建（本机无 `gh` CLI）。
+- 状态：完成（2026-12-20）；已更新 `README.md` / `README.zh-CN.md`，新增 `CONTRIBUTING.md`、`.github/ISSUE_TEMPLATE/`、`.github/pull_request_template.md`、`docs/examples/rule-sample.md`、`docs/examples/weekly-report.md`、`docs/examples/demo.ps1`（隔离临时目录端到端实测通过）；已检查 `LICENSE`、`.gitignore`、`ci.yml` 与 `skills/tailor/SKILL.md`；版本号已升至 `0.1.0`，已创建 `v0.1.0` tag、推送并创建 GitHub Release 页面（2026-12-20 / 2026-12-21，CI run 9 通过）。
 - 标签：`area:docs, priority:P0, size:M`
 - 依赖：T-01–T-11
 - 目标：新用户能按 README 复现；仓库可公开。

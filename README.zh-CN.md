@@ -57,7 +57,6 @@ powershell -ExecutionPolicy Bypass -File docs\examples\demo.ps1
 - 真实 Codex 会话未测（开发环境 PATH 无 `codex`；文件级夹具已通过）。
 - 真实 Claude Code 会话未测（开发环境 PATH 无 `claude`；文件级夹具已通过）。
 - 非 Windows 平台未做人工验收（CI 覆盖 Node 20/22/24）。
-- 待补真实 DSH 会话人工脚本：T-06「记下来」与 T-07 交互式冲突提问（详见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)）。
 
 ### 全局规则装在哪
 

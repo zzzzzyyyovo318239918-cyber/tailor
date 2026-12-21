@@ -61,7 +61,6 @@ What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candi
 - Real Codex sessions (CLI not installed in the dev environment; file-level fixtures pass).
 - Real Claude Code sessions (CLI not installed in the dev environment; file-level fixtures pass).
 - Non-Windows platforms (path case/symlink checks verified on Windows; CI covers Node 20/22/24).
-- Remaining manual DSH session scripts: T-06 "记下来" and T-07 interactive conflict prompt (see [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)).
 
 ### Where the global rules are installed
 

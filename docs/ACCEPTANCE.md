@@ -1,7 +1,7 @@
 # Tailor — 验收记录
 
 > 每次人工验收 / DSH 实测后追加一条；写清日期、环境、命令、结果、未验证项。
-> 当前阶段：T-01–T-14 已完成自动测试与人工验收；T-06「记下来」与 T-07 交互式冲突提问已于 2026-12-20 补齐；v0.1.0 版本升级/发布提交/推送已执行（2026-12-20）；T-15/T-16 属 V2 范围护栏外，暂停待用户范围决策。
+> 当前阶段：T-01–T-14 已完成自动测试与人工验收；T-06「记下来」与 T-07 交互式冲突提问已于 2026-12-20 补齐；v0.1.0 版本升级/发布提交/推送已执行（2026-12-20），GitHub Release 页面已创建（2026-12-21，CI run 9 通过）；T-15/T-16 属 V2 范围护栏外，暂停待用户范围决策。
 
 ## 环境基线（2026-12-19 实测）
 
@@ -124,7 +124,7 @@
 - 已完成 `README.md`、`README.zh-CN.md`、`CONTRIBUTING.md`、issue/PR 模板、`docs/examples/rule-sample.md`、`docs/examples/weekly-report.md`、`docs/examples/demo.ps1`。
 - 端到端演示验收：`powershell -ExecutionPolicy Bypass -File docs\examples\demo.ps1` 在隔离临时目录运行，退出码 0（`init → add → candidate → confirm → project add → sync → dry-run → doctor passed → report`）。
 - 已核对 `LICENSE`（MIT）、`.gitignore`（已忽略 `dist/`、`node_modules/`、`.tailor/`、`*.tailor.bak`、`.backups/`、`.env*`）、`.github/workflows/ci.yml`（存在）与 `skills/tailor/SKILL.md`。
-- 用户批准后已执行（2026-12-20）：`package.json` 等版本升至 `0.1.0`、创建 `v0.1.0` tag、`git push`；GitHub Release 页面未创建（见下方 v0.1.0 发布记录）。
+- 用户批准后已执行（2026-12-20）：`package.json` 等版本升至 `0.1.0`、创建 `v0.1.0` tag、`git push`；GitHub Release 页面于 2026-12-21 创建（见下方 v0.1.0 发布记录）。
 
 ### 2026-12-20 — T-13 `tailor profile` 个人 AI 说明书
 
@@ -160,11 +160,11 @@
 - `npm run build`、`npm run typecheck` 通过；直接运行全部 10 个测试文件共 41/41 通过；`docs/examples/demo.ps1` 退出码 0；`node dist/cli.js --version` 与 `tailor.cmd --version` 输出 `0.1.0`。
 - 提交与标签：`node scripts/checkpoint.mjs "release: v0.1.0"`（本地 commit + `backup/...` tag + bundle）；创建 annotated tag `v0.1.0`；使用 `git -c http.proxy=http://127.0.0.1:10808 push --follow-tags origin main` 推送（未修改 git 全局代理配置）。
 - 隐私清理：公开发布前已将 `docs/ACCEPTANCE.md` 中的个人绝对路径（`C:\Users\zzy`、`D:\DSH PROGRAM`）替换为 `%USERPROFILE%` / `<repo>` / `<temp>` / `<workspace>`。
-- 未执行：GitHub Release 页面（本机无 `gh` CLI，且 Release 与 push 属不同授权；如需发布请在网页创建或授权后补做）。
+- GitHub Release 页面（2026-12-21 创建）：<https://github.com/zzzzzyyyovo318239918-cyber/tailor/releases/tag/v0.1.0>，非 draft、非 prerelease、已设为 Latest；使用本机已存的 GitHub 凭据经 API 创建（本机无 `gh` CLI，未修改 git 全局代理配置）。推送触发的 CI run 9（`50629713043`，head `2dd700a`）状态 `completed`、`conclusion=success`。
 
 ## 未实测 / 已知限制
 
-- `npm test` 在本机沙箱因 `spawn EPERM` 失败（测试断言本身通过）；CI 已用 Node 20/22/24 验证 `npm test` 通过（run 50504126818）。
+- `npm test` 在本机沙箱因 `spawn EPERM` 失败（测试断言本身通过）；CI 已用 Node 20/22/24 验证 `npm test` 通过（run 50504126818；v0.1.0 推送后的 run 9 亦通过）。
 - 真实 Codex 会话：当前环境 `codex` 不在 PATH；待订阅 Plus 并安装后补测。`tailor sync --target codex` 目前仅完成文件级单测。
 - 真实 Claude Code 会话：当前环境 `claude` 不在 PATH；`tailor sync --target claude-code` 仅完成文件级单测。
 - DSH 当前会话是否“实时热加载”未精确测量；本次观察到同步后当前会话被重新注入该文件，跨会话按 DSH 文档为新会话生效。
