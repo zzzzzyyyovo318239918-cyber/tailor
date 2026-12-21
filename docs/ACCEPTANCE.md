@@ -188,3 +188,12 @@
 - 项目同步的 Codex / Claude Code 目标仅完成文件级单测与临时项目测试；真实会话待对应 CLI 可用后补测。
 - T-06「记下来」与 T-07 技能侧交互式冲突提问已于 2026-12-20 补齐（见上）；`tailor install-skill` 已实现，`tailor` 通过 `npm link` 在 PATH 上，PowerShell 下使用 `tailor.cmd`。
 - 本机 `npm test`（`node --test`）在 2026-12-21 v0.2 回归中已可直接运行（13 个测试文件 55/55 通过）；此前受限记录保留在上文。
+
+### 2026-12-21 — v0.2.0 发布记录
+
+- 发布提交：`07deae9`（`release: v0.2.0`）；备份 tag `backup/20261221-205856`；bundle `.backups/tailor-20261221-205856.bundle`。
+- 版本号：`0.2.0`（`package.json`、`package-lock.json`、`src/index.ts`、`src/types.ts`）；`node dist/cli.js --version` 输出 `0.2.0`。
+- 发布前验证：`npm.cmd run build`、`npm.cmd run typecheck` 通过；`node --test test/*.test.mjs` 13 文件 55/55 通过；`docs/examples/demo.ps1` 退出码 0（临时目录 `%TEMP%\tailor-demo-354a6f04`）；`git diff --check` 通过。
+- Tag 与推送：`v0.2.0`（annotated）→ `2544a1e1...`，`main` → `07deae9`；push 使用一次性 `git -c http.proxy=http://127.0.0.1:10808 push`，未修改全局 git 代理配置。
+- GitHub Release：<https://github.com/zzzzzyyyovo318239918-cyber/tailor/releases/tag/v0.2.0>（ID 491215799，非 draft / 非 prerelease / Latest）。
+- CI：push 触发 workflow run [50805892777](https://github.com/zzzzzyyyovo318239918-cyber/tailor/actions/runs/50805892777)，状态 completed / success。
