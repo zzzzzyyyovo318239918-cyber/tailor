@@ -3,7 +3,7 @@
 > **Make every AI suit you.**
 > Tailor turns the corrections you already make into confirmed, auditable, portable rules that any AI agent can follow.
 
-**Status: v0.1.0 released; v0.2 growth loop implemented (pending version bump/release approval).** The local rule store,
+**Status: v0.2.0 released (2026-12-21).** The local rule store,
 candidate/confirm flow, legacy import, managed-block sync (`dsh`, `codex`, `claude-code` global and project targets),
 conflict resolution, `doctor`, `report`, the DSH skill, and the v0.2 growth loop (`correction`, Growth report, `prune`) are implemented and tested.
 Read the initial plan in [docs/PLAN.md](docs/PLAN.md) (Chinese), the work queue in [docs/ISSUES.md](docs/ISSUES.md),

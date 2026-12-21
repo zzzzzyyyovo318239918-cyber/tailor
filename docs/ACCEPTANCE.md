@@ -174,7 +174,7 @@
   - `tailor.cmd prune`（exit 0）输出 `Read-only suggestions...` 与阈值（`recurrence >= 2`、`stale candidates > 30 day(s)`、`near-duplicate Jaccard >= 0.75`、`active rules > 50`、`dsh block warning >= 52429 bytes`）；四桶均 `_No suggestions._`（1 次复发低于 ≥2 阈值）；`tailor.cmd prune --json` 结构化输出 `high_recurrence` / `pending_candidates` / `near_duplicates` / `budget` 的 `items` 均为空数组。
   - 只读与边界：`tailor.cmd doctor` exit 0，Store 仍为 6 条规则（6 active、0 disabled）、0 候选、1 legacy、21 条事件（含本次 2 条 correction）；report 的 Sync Targets 最近写入仍为 2026-12-20（验收未触发 sync）；纠正原话只写入本地 `events.jsonl`，未进入同步目标文件。
 - 未验证项/限制：复发率只基于显式记录的事件，漏记不进分母、重复记录虚增分母，不扫日志、不是遵守率；`--rule` 必须指向 active 规则；真实 Codex / Claude Code 会话仍待对应 CLI 与真实使用；非 Windows 未人工验收。
-- 发布：0.2.0 版本号、tag、push、GitHub Release 均未执行，等用户批准（候选 0.2.0）。
+- 发布：经用户批准后已执行（2026-12-21）：版本号升至 `0.2.0`、提交、创建并推送 `v0.2.0` tag、创建 GitHub Release 页面；记录见下方“v0.2.0 发布记录”。
 
 ## 未实测 / 已知限制
 
@@ -183,7 +183,7 @@
 - 真实 Claude Code 会话：当前环境 `claude` 不在 PATH；`tailor sync --target claude-code` 仅完成文件级单测。
 - DSH 当前会话是否“实时热加载”未精确测量；本次观察到同步后当前会话被重新注入该文件，跨会话按 DSH 文档为新会话生效。
 - 非 Windows 平台：未做人工验收。
-- 已实现：`doctor`、`report`、`profile`、`card`（2026-12-20）；v0.2 成长闭环 T-17–T-21（2026-12-21，待发布批准）；T-15 / T-16 属 V2 生态线，待范围决策（尚未开始）。
+- 已实现：`doctor`、`report`、`profile`、`card`（2026-12-20）；v0.2 成长闭环 T-17–T-21（2026-12-21，已发布 v0.2.0）；T-15 / T-16 属 V2 生态线，待范围决策（尚未开始）。
 - v0.2 指标局限：纠正复发率依赖 skill/CLI 记录完整度，漏记的纠正不进分母、重复记录会虚增分母，不扫描会话日志、无法估计遗漏率、不代表 AI 遵守率。
 - 项目同步的 Codex / Claude Code 目标仅完成文件级单测与临时项目测试；真实会话待对应 CLI 可用后补测。
 - T-06「记下来」与 T-07 技能侧交互式冲突提问已于 2026-12-20 补齐（见上）；`tailor install-skill` 已实现，`tailor` 通过 `npm link` 在 PATH 上，PowerShell 下使用 `tailor.cmd`。

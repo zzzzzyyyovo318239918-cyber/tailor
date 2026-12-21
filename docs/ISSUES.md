@@ -3,7 +3,7 @@
 > 仓库已创建并推送到 GitHub（`https://github.com/zzzzzyyyovo318239918-cyber/tailor`）；issues 先保存在这里，后续用 `gh issue create` 或 GitHub 网页逐条录入。
 > 标签约定：`area:core` / `area:cli` / `area:dsh` / `area:export` / `area:report` / `area:docs`；`priority:P0`（闭环必需）/ `priority:P1`（4 周目标）/ `priority:P2`（可选）；`size:S`（≤ 2h）/ `size:M`（2–5h）。
 > 所有 issue 的验收都要求：不碰真实 home 的自动化测试（临时 `TAILOR_HOME`、临时 target 目录）、`npm run build`、`npm test` 通过、相关文档更新。
-> 2026-12-21：v0.2 成长闭环契约已定稿（`docs/PLAN.md` §11），T-17–T-21 已完成并自验收（见 M5 与 `docs/ACCEPTANCE.md`）；T-15/T-16 后置；0.2.0 发布待用户批准。
+> 2026-12-21：v0.2 成长闭环契约已定稿（`docs/PLAN.md` §11），T-17–T-21 已完成并自验收（见 M5 与 `docs/ACCEPTANCE.md`）；T-15/T-16 后置；v0.2.0 已发布。
 
 ## 里程碑 M1 — 内核与首胜（W1）
 
@@ -179,7 +179,7 @@
 - 验收：重新安装后（临时 env 或 `~/.agents/skills/tailor/SKILL.md`）包含新流程；skill 测试通过；人工验收留到 T-21。
 
 ### T-21 — v0.2 文档、验收与发布准备
-- 状态：完成（2026-12-21，发布待批准）。`README.md` / `README.zh-CN.md` 更新 correction/prune/Growth/口径与限制；`docs/PLAN.md` 状态与 §11 偏差回填（`--quote` 备选、`at` 强制）；`docs/examples/weekly-report.md` 新增 Growth 节；`docs/ACCEPTANCE.md` 新增 v0.2 自动验证与真实会话人工验收记录；`npm.cmd run build`、`npm.cmd run typecheck`、`npm.cmd test`（13 文件 55/55）、`docs/examples/demo.ps1`（退出码 0）通过。0.2.0 版本号、tag、push、Release 未执行，等用户批准。
+- 状态：完成（2026-12-21，已发布 v0.2.0）。`README.md` / `README.zh-CN.md` 更新 correction/prune/Growth/口径与限制；`docs/PLAN.md` 状态与 §11 偏差回填（`--quote` 备选、`at` 强制）；`docs/examples/weekly-report.md` 新增 Growth 节；`docs/ACCEPTANCE.md` 新增 v0.2 自动验证与真实会话人工验收记录；`npm.cmd run build`、`npm.cmd run typecheck`、`npm.cmd test`（13 文件 55/55）、`docs/examples/demo.ps1`（退出码 0）通过。版本号已升至 `0.2.0`，已创建 `v0.2.0` tag、推送并创建 GitHub Release 页面（2026-12-21）。
 - 标签：`area:docs, priority:P1, size:S/M`
 - 依赖：T-17–T-20
 - 目标：v0.2 可公开验收并按 v0.1 流程发布。
