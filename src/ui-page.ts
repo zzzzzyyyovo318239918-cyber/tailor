@@ -56,6 +56,7 @@ export const UI_PAGE = `<!doctype html>
   }
   .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, "SFMono-Regular", monospace; font-size: 0.92em; }
   .app { max-width: 1220px; margin: 0 auto; padding: 22px 20px 28px; }
+  .embedded .app { padding-bottom: calc(max(120px, var(--host-safe-bottom, 0px)) + env(safe-area-inset-bottom, 0px)); }
   .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; justify-content: space-between; margin-bottom: 16px; }
   .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .logo {
@@ -187,6 +188,7 @@ export const UI_PAGE = `<!doctype html>
   }
   @media (max-width: 760px) {
     .app { padding: 14px 12px 22px; }
+    .embedded .app { padding-bottom: calc(max(112px, var(--host-safe-bottom, 0px)) + env(safe-area-inset-bottom, 0px)); }
     .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .cols-2, .cols-3 { grid-template-columns: 1fr; }
     .dup-grid { grid-template-columns: 1fr; }

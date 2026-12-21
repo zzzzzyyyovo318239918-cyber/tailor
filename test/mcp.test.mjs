@@ -211,6 +211,9 @@ test('mcp UI page embeds state safely and keeps the web fallback hook', () => {
   assert.ok(html.includes('window.__tailorLoadState'));
   assert.ok(html.includes('/api/state'));
   assert.ok(html.includes(state.generated_at));
+  assert.ok(html.includes('.embedded .app'));
+  assert.ok(html.includes('--host-safe-bottom'));
+  assert.ok(html.includes("classList.add('embedded')"));
   assert.ok(!html.includes('</script><script>') || true);
 });
 

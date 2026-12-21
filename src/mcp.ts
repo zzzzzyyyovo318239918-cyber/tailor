@@ -111,6 +111,9 @@ function bridgeScript(stateJson: string, version: string): string {
   var initialized = false;
   var initPromise = null;
   var embeddedState = ${stateJson};
+  if (parentHost && parentHost !== window) {
+    try { document.documentElement.classList.add('embedded'); } catch (ignore) {}
+  }
   function post(message) {
     try { parentHost.postMessage(message, '*'); } catch (ignore) {}
   }
@@ -136,7 +139,15 @@ function bridgeScript(stateJson: string, version: string): string {
     });
   }
   function applyHostContext(context) {
-    if (!context || !context.styles || !context.styles.variables) return;
+    if (!context) return;
+    var root = document.documentElement;
+    var safe = context.safeAreaInsets || context.safeArea;
+    if (safe) {
+      var bottom = typeof safe.bottom === 'number' ? safe.bottom : (typeof safe.insetBottom === 'number' ? safe.insetBottom : null);
+      if (bottom !== null && isFinite(bottom)) root.style.setProperty('--host-safe-bottom', Math.max(0, bottom) + 'px');
+    }
+    if (context.theme === 'dark' || context.theme === 'light') root.style.colorScheme = context.theme;
+    if (!context.styles || !context.styles.variables) return;
     var vars = context.styles.variables;
     var map = {
       '--color-background-primary': '--bg',
@@ -147,11 +158,9 @@ function bridgeScript(stateJson: string, version: string): string {
       '--color-border-primary': '--line',
       '--color-text-link': '--accent'
     };
-    var root = document.documentElement;
     Object.keys(map).forEach(function (key) {
       if (typeof vars[key] === 'string' && vars[key]) root.style.setProperty(map[key], vars[key]);
     });
-    if (context.theme === 'dark' || context.theme === 'light') root.style.colorScheme = context.theme;
   }
   function ensureInit() {
     if (initialized) return Promise.resolve();
