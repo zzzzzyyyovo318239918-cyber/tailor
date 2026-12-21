@@ -1,0 +1,991 @@
+export const UI_PAGE = `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tailor — 只读仪表盘</title>
+<style>
+  :root {
+    --bg: #f3f5f8;
+    --panel: #ffffff;
+    --panel-2: #f8fafc;
+    --ink: #18222e;
+    --muted: #5d6b7a;
+    --line: #e3e9f0;
+    --accent: #0f6b5a;
+    --accent-soft: #e2f3ee;
+    --ok: #1a7f4b;
+    --ok-soft: #e3f5ea;
+    --warn: #8a5a00;
+    --warn-soft: #fdf1da;
+    --danger: #a33a3a;
+    --danger-soft: #fcebea;
+    --muted-soft: #eef1f5;
+    --shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 10px 28px rgba(16, 24, 40, 0.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e141a;
+      --panel: #161e26;
+      --panel-2: #1b242e;
+      --ink: #e7eef5;
+      --muted: #9dafc0;
+      --line: #283541;
+      --accent: #63d3b9;
+      --accent-soft: #163a33;
+      --ok: #83dfac;
+      --ok-soft: #173a26;
+      --warn: #f0c26d;
+      --warn-soft: #3a2f1a;
+      --danger: #f09b9b;
+      --danger-soft: #3d2222;
+      --muted-soft: #202b36;
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background:
+      radial-gradient(1100px 500px at 85% -10%, var(--accent-soft), transparent 60%),
+      radial-gradient(900px 420px at -10% 0%, var(--panel-2), transparent 55%),
+      var(--bg);
+    color: var(--ink);
+    font: 15px/1.55 -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    min-height: 100vh;
+  }
+  .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, "SFMono-Regular", monospace; font-size: 0.92em; }
+  .app { max-width: 1220px; margin: 0 auto; padding: 22px 20px 28px; }
+  .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; justify-content: space-between; margin-bottom: 16px; }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .logo {
+    width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--accent), #2a8f7b); color: #fff; font-weight: 800; font-size: 20px;
+    box-shadow: var(--shadow); letter-spacing: 0.5px;
+  }
+  .brand-name { font-size: 20px; font-weight: 750; letter-spacing: 0.2px; }
+  .brand-sub { color: var(--muted); font-size: 12.5px; }
+  .topbar-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px;
+    background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 12px;
+  }
+  .btn {
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 9px;
+    padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; transition: background 0.15s, border-color 0.15s;
+  }
+  .btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .btn:focus-visible, .tab:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn-link { border: none; background: none; color: var(--accent); padding: 0; cursor: pointer; font: inherit; font-size: 13px; }
+  .btn-link:hover { text-decoration: underline; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); margin-bottom: 18px; box-shadow: var(--shadow); }
+  .tab {
+    flex: 0 0 auto; border: none; background: none; color: var(--muted); font: inherit; font-size: 14px;
+    padding: 7px 15px; border-radius: 8px; cursor: pointer; white-space: nowrap;
+  }
+  .tab:hover { color: var(--ink); background: var(--panel-2); }
+  .tab.active { color: var(--accent); background: var(--accent-soft); font-weight: 650; }
+  .view { min-height: 62vh; }
+  .grid { display: grid; gap: 12px; }
+  .stats-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-bottom: 14px; }
+  .cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stat {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 13px; box-shadow: var(--shadow);
+    min-width: 0;
+  }
+  .stat-label { color: var(--muted); font-size: 12px; }
+  .stat-value { font-size: 24px; font-weight: 740; line-height: 1.25; margin: 2px 0 1px; letter-spacing: -0.2px; }
+  .stat-value.ok { color: var(--ok); }
+  .stat-value.warn { color: var(--warn); }
+  .stat-value.danger { color: var(--danger); }
+  .stat-sub { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 15px;
+    box-shadow: var(--shadow); margin-bottom: 14px; min-width: 0;
+  }
+  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 12px; margin-bottom: 10px; flex-wrap: wrap; }
+  .card-title { font-size: 14.5px; font-weight: 700; margin: 0; }
+  .card-note { color: var(--muted); font-size: 12px; }
+  .card-note.quote { font-style: italic; }
+  h3.subhead { font-size: 13px; font-weight: 700; margin: 14px 0 7px; color: var(--ink); }
+  h3.subhead:first-child { margin-top: 0; }
+  .pill {
+    display: inline-flex; align-items: center; padding: 1.5px 8px; border-radius: 999px; font-size: 11.5px;
+    background: var(--muted-soft); color: var(--muted); white-space: nowrap; line-height: 1.5;
+  }
+  .pill-ok { background: var(--ok-soft); color: var(--ok); }
+  .pill-warn { background: var(--warn-soft); color: var(--warn); }
+  .pill-danger { background: var(--danger-soft); color: var(--danger); }
+  .pill-accent { background: var(--accent-soft); color: var(--accent); }
+  .pill-muted { background: var(--muted-soft); color: var(--muted); }
+  .pill-cat { background: var(--accent-soft); color: var(--accent); }
+  .pill-scope { background: var(--muted-soft); color: var(--muted); }
+  .empty { color: var(--muted); font-size: 13px; padding: 10px 2px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11.5px; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+  tr:last-child td { border-bottom: none; }
+  .list-count { color: var(--muted); font-size: 12.5px; margin: 0 2px 8px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .toolbar input[type="search"] {
+    flex: 1 1 240px; min-width: 160px; border: 1px solid var(--line); background: var(--panel-2); color: var(--ink);
+    border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px;
+  }
+  .toolbar select {
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px;
+    padding: 6px 8px; font: inherit; font-size: 13px; max-width: 180px;
+  }
+  .rule-list { display: flex; flex-direction: column; gap: 8px; }
+  .rule-card { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 11px 13px; box-shadow: var(--shadow); }
+  .rule-card.is-disabled { opacity: 0.72; }
+  .rule-top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 5px; }
+  .rule-id { font-weight: 650; color: var(--muted); margin-right: 2px; }
+  .rule-text { margin: 0 0 6px; font-size: 14.5px; line-height: 1.55; overflow-wrap: anywhere; }
+  .rule-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 11.8px; }
+  .rule-meta span { overflow-wrap: anywhere; }
+  .kv { display: grid; grid-template-columns: minmax(110px, 38%) 1fr; gap: 4px 10px; font-size: 13px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; overflow-wrap: anywhere; }
+  .finding { display: flex; flex-wrap: wrap; gap: 6px 9px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .finding:last-child { border-bottom: none; }
+  .finding .msg { flex: 1 1 260px; overflow-wrap: anywhere; }
+  .finding .where { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
+  .bar { height: 6px; border-radius: 4px; background: var(--muted-soft); overflow: hidden; min-width: 70px; margin-top: 3px; }
+  .bar > span { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+  .bar > span.warn { background: var(--warn); }
+  .bar > span.danger { background: var(--danger); }
+  .subrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  .top-recurring { display: flex; flex-direction: column; gap: 8px; }
+  .recurring-item, .suggestion-item { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; background: var(--panel-2); }
+  .recurring-item .text, .suggestion-item .text { font-size: 13.5px; overflow-wrap: anywhere; margin: 3px 0; }
+  .recurring-item .row, .suggestion-item .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .dup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0; }
+  .dup-side { border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; background: var(--panel); font-size: 13px; overflow-wrap: anywhere; }
+  .dup-side .who { color: var(--muted); font-size: 11.5px; display: block; margin-bottom: 2px; }
+  .dup-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .activity-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .activity-cell { background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; }
+  .activity-cell .num { font-size: 18px; font-weight: 700; }
+  .activity-cell .lab { color: var(--muted); font-size: 11.5px; }
+  details.legacy { border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; background: var(--panel-2); margin-top: 7px; }
+  details.legacy summary { cursor: pointer; font-size: 13px; overflow-wrap: anywhere; }
+  .legacy-text { white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; margin-top: 7px; max-height: 240px; overflow: auto; color: var(--muted); }
+  .scope-note { color: var(--muted); font-size: 12px; margin: 0 0 10px; line-height: 1.5; }
+  .section-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; }
+  .section-head h2 { font-size: 16px; margin: 0; }
+  .footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; color: var(--muted); font-size: 11.5px; margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .footer .mono { overflow-wrap: anywhere; }
+  .error-box { border: 1px solid var(--danger); background: var(--danger-soft); color: var(--danger); border-radius: 11px; padding: 12px 14px; font-size: 13.5px; overflow-wrap: anywhere; }
+  .loading { color: var(--muted); font-size: 13.5px; padding: 18px 2px; }
+  .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; vertical-align: -1px; margin-right: 6px; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (max-width: 1040px) {
+    .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .activity-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 760px) {
+    .app { padding: 14px 12px 22px; }
+    .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cols-2, .cols-3 { grid-template-columns: 1fr; }
+    .dup-grid { grid-template-columns: 1fr; }
+    .activity-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">T</div>
+      <div>
+        <div class="brand-name">Tailor</div>
+        <div class="brand-sub">Make every AI suit you · 个人 AI 规则层 · 只读仪表盘</div>
+      </div>
+    </div>
+    <div class="topbar-meta">
+      <span id="meta-version" class="chip"></span>
+      <span id="meta-time" class="chip"></span>
+      <button id="refresh" class="btn" type="button">刷新数据</button>
+    </div>
+  </header>
+  <nav id="tabs" class="tabs" aria-label="视图"></nav>
+  <main id="view" class="view" aria-live="polite"></main>
+  <footer class="footer">
+    <span>只读面板 · 不会修改规则、候选、事件或同步目标；所有变更须通过 CLI 或 DSH skill 显式确认后执行。</span>
+    <span id="meta-home" class="mono"></span>
+  </footer>
+</div>
+<script>
+(function () {
+  'use strict';
+  var state = null;
+  var tab = 'overview';
+  var filters = { q: '', scope: 'all', category: 'all', state: 'all' };
+  var tabsDef = [
+    ['overview', '总览'],
+    ['rules', '规则'],
+    ['growth', '成长'],
+    ['health', '健康'],
+    ['profile', '说明书']
+  ];
+  var CATS = ['communication', 'workflow', 'tooling', 'output', 'boundary', 'project'];
+  var CAT_LABELS = {
+    communication: '沟通',
+    workflow: '流程',
+    tooling: '工具',
+    output: '输出',
+    boundary: '边界',
+    project: '项目'
+  };
+  var ACTIVITY = [
+    ['rules_added', '新增规则'],
+    ['rules_confirmed', '确认规则'],
+    ['rules_disabled', '停用规则'],
+    ['rules_enabled', '启用规则'],
+    ['rules_superseded', '取代旧规则'],
+    ['candidates_created', '新建候选'],
+    ['candidates_rejected', '拒绝候选'],
+    ['conflicts_decided', '冲突裁决'],
+    ['legacy_imported', '导入 legacy'],
+    ['syncs_written', '同步写入']
+  ];
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function add(parent) {
+    for (var i = 1; i < arguments.length; i += 1) {
+      var child = arguments[i];
+      if (child === null || child === undefined || child === false) continue;
+      if (Array.isArray(child)) {
+        for (var j = 0; j < child.length; j += 1) add(parent, child[j]);
+      } else if (typeof child === 'string' || typeof child === 'number') {
+        parent.appendChild(document.createTextNode(String(child)));
+      } else {
+        parent.appendChild(child);
+      }
+    }
+    return parent;
+  }
+
+  function clear(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function pill(text, kind) {
+    return el('span', 'pill pill-' + (kind || 'muted'), text);
+  }
+
+  function button(text, onClick, cls) {
+    var b = el('button', 'btn' + (cls ? ' ' + cls : ''), text);
+    b.type = 'button';
+    if (onClick) b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function linkButton(text, onClick) {
+    var b = el('button', 'btn-link', text);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function empty(text) {
+    return el('div', 'empty', text);
+  }
+
+  function fmtTime(iso) {
+    if (typeof iso !== 'string' || iso === '') return '—';
+    return iso.replace('T', ' ').slice(0, 19);
+  }
+
+  function fmtPct(rate) {
+    if (rate === null || rate === undefined) return '—';
+    return (rate * 100).toFixed(1) + '%';
+  }
+
+  function catName(cat) {
+    return CAT_LABELS[cat] || cat || '—';
+  }
+
+  function scopeText(scope, projectPath) {
+    if (scope === 'project') return '项目 · ' + (projectPath || '?');
+    return '全局';
+  }
+
+  function statePill(s) {
+    if (s === 'active') return pill('生效', 'ok');
+    if (s === 'disabled') return pill('已停用', 'muted');
+    if (s === 'candidate') return pill('候选', 'warn');
+    if (s === 'missing') return pill('规则缺失', 'danger');
+    return pill(String(s), 'muted');
+  }
+
+  function sourceText(src) {
+    if (!src) return '';
+    var parts = [];
+    parts.push((src.kind === 'correction' ? '纠正' : '手工') + ' / ' + (src.agent || 'manual'));
+    if (src.quote) parts.push('原话：「' + src.quote + '」');
+    if (src.at) parts.push(fmtTime(src.at));
+    if (src.project) parts.push('项目 ' + src.project);
+    return parts.join(' · ');
+  }
+
+  function stat(label, value, sub, tone) {
+    var node = el('div', 'stat');
+    add(node,
+      el('div', 'stat-label', label),
+      el('div', 'stat-value' + (tone ? ' ' + tone : ''), value),
+      sub ? el('div', 'stat-sub', sub) : null
+    );
+    return node;
+  }
+
+  function sectionCard(title, note) {
+    var card = el('section', 'card');
+    var head = el('div', 'card-head');
+    var titleEl = el('h2', 'card-title', title);
+    head.appendChild(titleEl);
+    if (note) head.appendChild(el('span', 'card-note', note));
+    card.appendChild(head);
+    return card;
+  }
+
+  function goTab(next) {
+    tab = next;
+    render();
+    if (window.scrollTo) window.scrollTo(0, 0);
+  }
+
+  function renderMeta() {
+    document.getElementById('meta-version').textContent = state ? 'v' + state.version : '';
+    document.getElementById('meta-time').textContent = state ? '数据生成 ' + fmtTime(state.generated_at) : '';
+    document.getElementById('meta-home').textContent = state ? state.home : '';
+  }
+
+  function renderTabs() {
+    var nav = document.getElementById('tabs');
+    clear(nav);
+    for (var i = 0; i < tabsDef.length; i += 1) {
+      (function (def) {
+        var active = tab === def[0];
+        var b = el('button', 'tab' + (active ? ' active' : ''), def[1]);
+        b.type = 'button';
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+        b.addEventListener('click', function () { goTab(def[0]); });
+        nav.appendChild(b);
+      })(tabsDef[i]);
+    }
+  }
+
+  function statGrid(items) {
+    var grid = el('div', 'grid stats-grid');
+    for (var i = 0; i < items.length; i += 1) {
+      grid.appendChild(stat(items[i][0], items[i][1], items[i][2], items[i][3]));
+    }
+    return grid;
+  }
+
+  function renderOverview(view) {
+    var r = state.report;
+    var g = r.growth;
+    var d = state.doctor;
+    var p = state.prune;
+
+    var rateTone = '';
+    if (g.recurrence_rate !== null && g.recurrence_rate >= 0.5) rateTone = 'warn';
+    if (g.recurrence_rate !== null && g.recurrence_rate >= 0.75) rateTone = 'danger';
+
+    add(view, statGrid([
+      ['生效规则', state.counts.active_rules, '全局 ' + r.scopes.global_active + ' · 项目 ' + r.scopes.project_active],
+      ['已停用', state.counts.disabled_rules, '保留可追溯，不参与同步'],
+      ['待定候选', state.counts.candidates, '确认前不会同步'],
+      ['窗口内纠正', g.corrections_total, '最近 ' + r.days + ' 天'],
+      ['复发率', fmtPct(g.recurrence_rate), g.recurrences + ' 次复发 / ' + g.corrections_total + ' 次纠正', rateTone],
+      ['事件总数', r.totals.events_total, '含 ' + r.totals.invalid_events + ' 条损坏行']
+    ]));
+
+    var cols = el('div', 'grid cols-2');
+
+    var growthCard = sectionCard('成长快照', '最近 ' + r.days + ' 天');
+    var growthBody = el('div');
+    var growthKv = el('dl', 'kv');
+    add(growthKv,
+      el('dt', '', '纠正 / 复发'), el('dd', '', g.corrections_total + ' / ' + g.recurrences + '（' + fmtPct(g.recurrence_rate) + '）'),
+      el('dt', '', '上一等长窗口'), el('dd', '', g.previous_window.corrections_total === 0 ? '无基线（no baseline）' : g.previous_window.corrections_total + ' / ' + g.previous_window.recurrences + '（' + fmtPct(g.previous_window.recurrence_rate) + '）'),
+      el('dt', '', '窗口范围'), el('dd', '', fmtTime(r.window_start) + ' → ' + fmtTime(r.window_end)),
+      el('dt', '', '规则库'), el('dd', '', r.totals.rules_total + ' 条规则（' + r.totals.rules_active + ' 生效 / ' + r.totals.rules_disabled + ' 停用）')
+    );
+    growthBody.appendChild(growthKv);
+    if (g.top_recurring.length > 0) {
+      growthBody.appendChild(el('h3', 'subhead', '复发最多的规则'));
+      var topWrap = el('div', 'top-recurring');
+      for (var i = 0; i < Math.min(3, g.top_recurring.length); i += 1) {
+        var item = g.top_recurring[i];
+        var row = el('div', 'recurring-item');
+        var rowHead = el('div', 'row');
+        add(rowHead, el('span', 'mono', item.rule_id), statePill(item.state), pill('× ' + item.count, 'accent'));
+        add(row, rowHead, el('div', 'text', item.text));
+        topWrap.appendChild(row);
+      }
+      growthBody.appendChild(topWrap);
+    } else {
+      growthBody.appendChild(empty('当前窗口还没有复发记录。'));
+    }
+    var growthFoot = el('div', 'subrow');
+    growthFoot.appendChild(linkButton('查看成长与周报 →', function () { goTab('growth'); }));
+    growthBody.appendChild(growthFoot);
+    growthCard.appendChild(growthBody);
+
+    var healthCard = sectionCard('健康摘要', 'doctor + prune');
+    var healthBody = el('div');
+    var okRow = el('div', 'subrow');
+    add(okRow,
+      pill(d.ok ? 'doctor 正常' : 'doctor 有问题', d.ok ? 'ok' : 'danger'),
+      pill('错误 ' + d.counts.errors, d.counts.errors > 0 ? 'danger' : 'muted'),
+      pill('警告 ' + d.counts.warnings, d.counts.warnings > 0 ? 'warn' : 'muted')
+    );
+    healthBody.appendChild(okRow);
+    healthBody.appendChild(el('h3', 'subhead', '只读瘦身建议'));
+    var pruneKv = el('dl', 'kv');
+    add(pruneKv,
+      el('dt', '', '高复发规则'), el('dd', '', p.high_recurrence.items.length + ' 条（窗口内复发 ≥ ' + p.thresholds.recurrence_min + ' 次）'),
+      el('dt', '', '候选积压'), el('dd', '', p.pending_candidates.items.length + ' 条（超过 ' + p.thresholds.candidate_days + ' 天未处理）'),
+      el('dt', '', '近似重复'), el('dd', '', p.near_duplicates.items.length + ' 对（Jaccard ≥ ' + p.thresholds.near_duplicate_jaccard + '）'),
+      el('dt', '', '预算提醒'), el('dd', '', p.budget.items.length + ' 条（active > ' + p.thresholds.max_active_rules + ' 或注入块 ≥ ' + p.thresholds.dsh_block_warn_bytes + ' bytes）')
+    );
+    healthBody.appendChild(pruneKv);
+    var healthFoot = el('div', 'subrow');
+    healthFoot.appendChild(linkButton('查看健康检查 →', function () { goTab('health'); }));
+    healthBody.appendChild(healthFoot);
+    healthCard.appendChild(healthBody);
+
+    add(cols, growthCard, healthCard);
+    view.appendChild(cols);
+
+    var syncCard = sectionCard('同步目标', '来自最近 sync 事件');
+    if (r.sync_targets.length === 0) {
+      syncCard.appendChild(empty('还没有 sync 记录。运行 tailor sync --target dsh 后，这里会显示目标文件、规则数与窗口内写入次数。'));
+    } else {
+      var syncWrap = el('div', 'table-wrap');
+      var syncTable = el('table');
+      var syncHead = el('tr');
+      add(syncHead,
+        el('th', '', '目标'), el('th', '', '范围'), el('th', '', '路径'),
+        el('th', '', '最近写入'), el('th', '', '规则 / legacy'), el('th', '', '窗口内写入')
+      );
+      var thead = el('thead'); thead.appendChild(syncHead); syncTable.appendChild(thead);
+      var tbody = el('tbody');
+      for (var s = 0; s < r.sync_targets.length; s += 1) {
+        var t = r.sync_targets[s];
+        var tr = el('tr');
+        add(tr,
+          el('td', 'mono', t.target),
+          el('td', '', scopeText(t.scope, t.project_path)),
+          el('td', 'mono', t.path),
+          el('td', '', fmtTime(t.last_written_at)),
+          el('td', '', t.last_rules_count + ' / ' + t.last_legacy_count),
+          el('td', '', String(t.writes_in_window))
+        );
+        tbody.appendChild(tr);
+      }
+      syncTable.appendChild(tbody);
+      syncWrap.appendChild(syncTable);
+      syncCard.appendChild(syncWrap);
+    }
+    view.appendChild(syncCard);
+
+    var pendingCard = sectionCard('待定候选', state.candidates.length + ' 条待确认');
+    if (state.candidates.length === 0) {
+      pendingCard.appendChild(empty('没有待定候选。'));
+    } else {
+      for (var c = 0; c < state.candidates.length; c += 1) {
+        pendingCard.appendChild(candidateCard(state.candidates[c]));
+      }
+    }
+    view.appendChild(pendingCard);
+  }
+
+  function candidateCard(c) {
+    var box = el('div', 'recurring-item');
+    var head = el('div', 'row');
+    add(head,
+      el('span', 'mono', c.id),
+      statePill(c.state),
+      pill(catName(c.category), 'cat'),
+      pill(scopeText(c.scope, c.project_path), 'scope'),
+      c.conflicts.length > 0 ? pill('冲突 ' + c.conflicts.join(', '), 'danger') : null
+    );
+    add(box, head, el('div', 'text', c.text));
+    var meta = el('div', 'subrow');
+    add(meta, el('span', '', '记录于 ' + fmtTime(c.created) + ' · 更新于 ' + fmtTime(c.updated)));
+    add(box, meta);
+    if (c.source && c.source.quote) {
+      var quote = el('div', 'subrow');
+      add(quote, el('span', '', '原话：「' + c.source.quote + '」'));
+      add(box, quote);
+    }
+    return box;
+  }
+
+  function renderRules(view) {
+    var toolbar = el('div', 'card toolbar');
+    var search = el('input');
+    search.type = 'search';
+    search.value = filters.q;
+    search.placeholder = '搜索规则文本 / ID / 原话…';
+    search.setAttribute('aria-label', '搜索规则');
+    search.addEventListener('input', function () { filters.q = search.value; renderRuleList(); });
+
+    var scopeSel = el('select');
+    scopeSel.setAttribute('aria-label', '按范围筛选');
+    add(scopeSel, option('全部范围', 'all'), option('全局', 'global'), option('项目', 'project'));
+    scopeSel.value = filters.scope;
+    scopeSel.addEventListener('change', function () { filters.scope = scopeSel.value; renderRuleList(); });
+
+    var catSel = el('select');
+    catSel.setAttribute('aria-label', '按分类筛选');
+    catSel.appendChild(option('全部分类', 'all'));
+    for (var i = 0; i < CATS.length; i += 1) catSel.appendChild(option(catName(CATS[i]) + ' ' + CATS[i], CATS[i]));
+    catSel.value = filters.category;
+    catSel.addEventListener('change', function () { filters.category = catSel.value; renderRuleList(); });
+
+    var stateSel = el('select');
+    stateSel.setAttribute('aria-label', '按状态筛选');
+    add(stateSel, option('全部状态', 'all'), option('生效', 'active'), option('已停用', 'disabled'));
+    stateSel.value = filters.state;
+    stateSel.addEventListener('change', function () { filters.state = stateSel.value; renderRuleList(); });
+
+    add(toolbar, search, scopeSel, catSel, stateSel);
+    view.appendChild(toolbar);
+
+    var count = el('div', 'list-count');
+    count.id = 'rules-count';
+    view.appendChild(count);
+
+    var list = el('div', 'rule-list');
+    list.id = 'rules-list';
+    view.appendChild(list);
+    renderRuleList();
+  }
+
+  function option(text, value) {
+    var o = el('option', '', text);
+    o.value = value;
+    return o;
+  }
+
+  function renderRuleList() {
+    var list = document.getElementById('rules-list');
+    var count = document.getElementById('rules-count');
+    if (!list || !count) return;
+    clear(list);
+    var q = filters.q.trim().toLowerCase();
+    var filtered = state.rules.filter(function (r) {
+      if (filters.scope !== 'all' && r.scope !== filters.scope) return false;
+      if (filters.category !== 'all' && r.category !== filters.category) return false;
+      if (filters.state !== 'all' && r.state !== filters.state) return false;
+      if (q) {
+        var haystack = [r.id, r.text, r.category, r.project_path || '', r.source && r.source.quote ? r.source.quote : ''].join(' ').toLowerCase();
+        if (haystack.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+    filtered.sort(function (a, b) {
+      var ao = a.state === 'active' ? 0 : 1;
+      var bo = b.state === 'active' ? 0 : 1;
+      if (ao !== bo) return ao - bo;
+      return a.id.localeCompare(b.id);
+    });
+    count.textContent = '显示 ' + filtered.length + ' / ' + state.rules.length + ' 条规则';
+    if (filtered.length === 0) {
+      list.appendChild(empty('没有匹配的规则。'));
+      return;
+    }
+    for (var i = 0; i < filtered.length; i += 1) list.appendChild(ruleCard(filtered[i]));
+  }
+
+  function ruleCard(r) {
+    var card = el('article', 'rule-card' + (r.state === 'disabled' ? ' is-disabled' : ''));
+    var top = el('div', 'rule-top');
+    add(top,
+      el('span', 'mono rule-id', r.id),
+      statePill(r.state),
+      pill(catName(r.category) + ' · ' + r.category, 'cat'),
+      pill(scopeText(r.scope, r.project_path), 'scope')
+    );
+    add(card, top, el('p', 'rule-text', r.text));
+    var meta = el('div', 'rule-meta');
+    add(meta, el('span', '', sourceText(r.source)));
+    if (r.tags && r.tags.length > 0) add(meta, el('span', '', '标签 ' + r.tags.join(', ')));
+    if (r.superseded_by) add(meta, el('span', '', '被 ' + r.superseded_by + ' 取代'));
+    add(card, meta);
+    return card;
+  }
+
+  function renderGrowth(view) {
+    var r = state.report;
+    var g = r.growth;
+    var p = state.prune;
+
+    add(view, statGrid([
+      ['窗口内纠正', g.corrections_total, '最近 ' + r.days + ' 天'],
+      ['复发', g.recurrences, '命中 active 规则的纠正'],
+      ['复发率', fmtPct(g.recurrence_rate), '复发的纠正 / 全部纠正'],
+      ['上一窗口复发率', fmtPct(g.previous_window.recurrence_rate), g.previous_window.corrections_total === 0 ? '无基线' : g.previous_window.corrections_total + ' 次纠正'],
+      ['Top 复发规则', g.top_recurring.length, '最多展示 10 条'],
+      ['四桶建议', g.prune.high_recurrence + g.prune.pending_candidates + g.prune.near_duplicates + g.prune.budget, '高复发 ' + g.prune.high_recurrence + ' · 候选 ' + g.prune.pending_candidates + ' · 重复 ' + g.prune.near_duplicates + ' · 预算 ' + g.prune.budget]
+    ]));
+
+    var noteCard = sectionCard('口径说明', null);
+    var noteP = el('p', 'scope-note', g.scope_note);
+    add(noteCard, noteP);
+    var rangeP = el('p', 'scope-note', '统计窗口：' + fmtTime(r.window_start) + ' → ' + fmtTime(r.window_end) + ' · 事件类型：correction.observed');
+    add(noteCard, rangeP);
+    view.appendChild(noteCard);
+
+    var topCard = sectionCard('复发最多的规则（Top Recurring Rules）', '规则之后被停用仍会显示并标注状态');
+    if (g.top_recurring.length === 0) {
+      topCard.appendChild(empty('当前窗口还没有复发记录。'));
+    } else {
+      for (var i = 0; i < g.top_recurring.length; i += 1) {
+        var item = g.top_recurring[i];
+        var box = el('div', 'recurring-item');
+        var row = el('div', 'row');
+        add(row,
+          el('span', 'mono', item.rule_id),
+          statePill(item.state),
+          pill('× ' + item.count, 'accent'),
+          item.category ? pill(catName(item.category), 'cat') : null,
+          item.scope ? pill(scopeText(item.scope, item.project_path), 'scope') : null
+        );
+        add(box, row, el('div', 'text', item.text));
+        topCard.appendChild(box);
+      }
+    }
+    view.appendChild(topCard);
+
+    var actCard = sectionCard('窗口内活动', '最近 ' + r.days + ' 天');
+    var actGrid = el('div', 'activity-grid');
+    for (var a = 0; a < ACTIVITY.length; a += 1) {
+      var key = ACTIVITY[a][0];
+      var cell = el('div', 'activity-cell');
+      add(cell, el('div', 'num', String(r.activity[key] || 0)), el('div', 'lab', ACTIVITY[a][1]));
+      actGrid.appendChild(cell);
+    }
+    actCard.appendChild(actGrid);
+    view.appendChild(actCard);
+
+    var highCard = sectionCard('高复发规则（只读建议）', '窗口内复发 ≥ ' + p.thresholds.recurrence_min + ' 次');
+    if (p.high_recurrence.items.length === 0) {
+      highCard.appendChild(empty('没有达到阈值的高复发规则。'));
+    } else {
+      highCard.appendChild(el('p', 'scope-note', p.high_recurrence.suggestion));
+      for (var h = 0; h < p.high_recurrence.items.length; h += 1) {
+        var hi = p.high_recurrence.items[h];
+        var hbox = el('div', 'suggestion-item');
+        var hrow = el('div', 'row');
+        add(hrow,
+          el('span', 'mono', hi.rule_id),
+          pill('× ' + hi.count, 'warn'),
+          pill(catName(hi.category), 'cat'),
+          pill(scopeText(hi.scope, hi.project_path), 'scope')
+        );
+        add(hbox, hrow, el('div', 'text', hi.text));
+        add(hbox, el('div', 'subrow', '最近原话：「' + hi.latest_quote + '」 · ' + fmtTime(hi.latest_at)));
+        highCard.appendChild(hbox);
+      }
+    }
+    view.appendChild(highCard);
+
+    var staleCard = sectionCard('候选积压（只读建议）', '超过 ' + p.thresholds.candidate_days + ' 天未处理');
+    if (p.pending_candidates.items.length === 0) {
+      staleCard.appendChild(empty('没有超过 ' + p.thresholds.candidate_days + ' 天未处理的候选。'));
+    } else {
+      staleCard.appendChild(el('p', 'scope-note', p.pending_candidates.suggestion));
+      for (var s = 0; s < p.pending_candidates.items.length; s += 1) {
+        var pc = p.pending_candidates.items[s];
+        var pbox = el('div', 'suggestion-item');
+        var prow = el('div', 'row');
+        add(prow,
+          el('span', 'mono', pc.id),
+          pill('等待 ' + pc.waiting_days + ' 天', 'warn'),
+          pill(catName(pc.category), 'cat'),
+          pill(scopeText(pc.scope, pc.project_path), 'scope')
+        );
+        add(pbox, prow, el('div', 'text', pc.text));
+        add(pbox, el('div', 'subrow', '创建于 ' + fmtTime(pc.created) + ' · 更新于 ' + fmtTime(pc.updated)));
+        staleCard.appendChild(pbox);
+      }
+    }
+    view.appendChild(staleCard);
+  }
+
+  function statusPill(status) {
+    if (status === 'ok') return pill('正常', 'ok');
+    if (status === 'missing') return pill('缺失', 'warn');
+    if (status === 'drift') return pill('漂移', 'warn');
+    if (status === 'unpaired') return pill('区块未配对', 'danger');
+    return pill(status, 'danger');
+  }
+
+  function renderHealth(view) {
+    var d = state.doctor;
+    var p = state.prune;
+
+    add(view, statGrid([
+      ['doctor 状态', d.ok ? '正常' : '有问题', d.ok ? '未发现 error 级问题' : '存在 error 级问题', d.ok ? 'ok' : 'danger'],
+      ['错误', d.counts.errors, 'doctor findings'],
+      ['警告', d.counts.warnings, 'doctor findings'],
+      ['规则 / 候选', d.counts.active_rules + ' / ' + d.counts.candidates, d.counts.rules + ' 条规则（含停用）· ' + d.counts.legacy + ' legacy'],
+      ['事件', d.counts.events, 'events.jsonl 可解析行数'],
+      ['四桶建议', p.high_recurrence.items.length + p.pending_candidates.items.length + p.near_duplicates.items.length + p.budget.items.length, '只读，不自动修改']
+    ]));
+
+    var docCard = sectionCard('Doctor 检查结果', '只读检查，不修复');
+    if (d.findings.length === 0) {
+      docCard.appendChild(empty('没有发现问题。'));
+    } else {
+      for (var i = 0; i < d.findings.length; i += 1) {
+        var f = d.findings[i];
+        var row = el('div', 'finding');
+        add(row,
+          pill(f.severity === 'error' ? '错误' : '警告', f.severity === 'error' ? 'danger' : 'warn'),
+          el('span', 'mono', f.code),
+          el('span', 'msg', f.message)
+        );
+        var where = [];
+        if (f.path) where.push(f.path);
+        if (f.id) where.push(f.id);
+        if (where.length > 0) add(row, el('span', 'where', where.join(' · ')));
+        docCard.appendChild(row);
+      }
+    }
+    view.appendChild(docCard);
+
+    var targetCard = sectionCard('同步目标检查', d.targets.length + ' 个目标');
+    if (d.targets.length === 0) {
+      targetCard.appendChild(empty('没有需要检查的同步目标。'));
+    } else {
+      var wrap = el('div', 'table-wrap');
+      var table = el('table');
+      var headRow = el('tr');
+      add(headRow, el('th', '', '目标'), el('th', '', '范围'), el('th', '', '路径'), el('th', '', '状态'), el('th', '', '注入块 / 预算'));
+      var thead = el('thead'); thead.appendChild(headRow); table.appendChild(thead);
+      var tbody = el('tbody');
+      for (var t = 0; t < d.targets.length; t += 1) {
+        var tg = d.targets[t];
+        var tr = el('tr');
+        var pct = tg.budget_bytes > 0 ? Math.min(100, Math.round((tg.block_bytes / tg.budget_bytes) * 100)) : 0;
+        var bar = el('div', 'bar');
+        var fill = el('span', pct >= 100 ? 'danger' : pct >= 80 ? 'warn' : '');
+        fill.style.width = pct + '%';
+        bar.appendChild(fill);
+        var sizeCell = el('td');
+        add(sizeCell, el('span', '', tg.block_bytes + ' / ' + tg.budget_bytes + ' bytes（' + pct + '%）'), bar);
+        add(tr,
+          el('td', 'mono', tg.target),
+          el('td', '', scopeText(tg.scope, tg.project_path)),
+          el('td', 'mono', tg.path),
+          el('td', '', statusPill(tg.status)),
+          sizeCell
+        );
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      targetCard.appendChild(wrap);
+    }
+    view.appendChild(targetCard);
+
+    var dupCard = sectionCard('近似重复规则（只读）', p.near_duplicates.items.length + ' 对 · Jaccard ≥ ' + p.thresholds.near_duplicate_jaccard);
+    if (p.near_duplicates.items.length === 0) {
+      dupCard.appendChild(empty('没有近似重复的 active 规则。'));
+    } else {
+      dupCard.appendChild(el('p', 'scope-note', p.near_duplicates.suggestion));
+      for (var n = 0; n < p.near_duplicates.items.length; n += 1) {
+        var dup = p.near_duplicates.items[n];
+        var dbox = el('div', 'suggestion-item');
+        var dhead = el('div', 'dup-head');
+        add(dhead,
+          pill('相似度 ' + Math.round(dup.similarity * 100) + '%', 'warn'),
+          dup.exact ? pill('归一化后相同', 'danger') : null,
+          pill(catName(dup.category), 'cat'),
+          pill(scopeText(dup.scope, dup.project_path), 'scope')
+        );
+        var dgrid = el('div', 'dup-grid');
+        var left = el('div', 'dup-side');
+        add(left, el('span', 'who mono', dup.left.id), dup.left.text);
+        var right = el('div', 'dup-side');
+        add(right, el('span', 'who mono', dup.right.id), dup.right.text);
+        add(dgrid, left, right);
+        add(dbox, dhead, dgrid);
+        dupCard.appendChild(dbox);
+      }
+    }
+    view.appendChild(dupCard);
+
+    var budgetCard = sectionCard('预算提醒（只读）', 'active > ' + p.thresholds.max_active_rules + ' 或 DSH 注入块 ≥ ' + p.thresholds.dsh_block_warn_bytes + ' bytes');
+    if (p.budget.items.length === 0) {
+      budgetCard.appendChild(empty('规则数量与注入块大小均在预算内。'));
+    } else {
+      budgetCard.appendChild(el('p', 'scope-note', p.budget.suggestion));
+      for (var b = 0; b < p.budget.items.length; b += 1) {
+        var bi = p.budget.items[b];
+        var bbox = el('div', 'suggestion-item');
+        var brow = el('div', 'row');
+        add(brow, pill(bi.kind, 'warn'), el('span', 'mono', bi.current + ' / ' + bi.threshold));
+        add(bbox, brow, el('div', 'text', bi.message));
+        budgetCard.appendChild(bbox);
+      }
+    }
+    view.appendChild(budgetCard);
+
+    var noteCard = sectionCard('只读与阈值说明', null);
+    add(noteCard,
+      el('p', 'scope-note', p.scope_note),
+      el('p', 'scope-note', '阈值：复发 ≥ ' + p.thresholds.recurrence_min + ' 次；候选超过 ' + p.thresholds.candidate_days + ' 天；近似重复 Jaccard ≥ ' + p.thresholds.near_duplicate_jaccard + '；active 规则上限 ' + p.thresholds.max_active_rules + '；DSH 注入块告警 ' + p.thresholds.dsh_block_warn_bytes + ' bytes（预算 ' + p.thresholds.dsh_block_budget_bytes + ' bytes）。')
+    );
+    view.appendChild(noteCard);
+
+    var legacyCard = sectionCard('Legacy 规则包', state.legacy.length + ' 个');
+    if (state.legacy.length === 0) {
+      legacyCard.appendChild(empty('没有导入 legacy 规则包。'));
+    } else {
+      for (var l = 0; l < state.legacy.length; l += 1) {
+        var lv = state.legacy[l];
+        var details = el('details', 'legacy');
+        var summary = el('summary', '', lv.id + ' · ' + scopeText(lv.scope, lv.project_path) + ' · ' + lv.source_path);
+        add(details, summary);
+        var info = el('div', 'subrow');
+        add(info, el('span', '', '导入于 ' + fmtTime(lv.imported_at) + ' · sha256 ' + lv.sha256.slice(0, 12)));
+        add(details, info, el('div', 'legacy-text', lv.text));
+        legacyCard.appendChild(details);
+      }
+    }
+    view.appendChild(legacyCard);
+  }
+
+  function renderProfile(view) {
+    var pr = state.profile;
+    add(view, statGrid([
+      ['生效全局规则', pr.totals.active_global_rules, '仅 global + active'],
+      ['来自纠正', pr.totals.corrections, 'correction 来源'],
+      ['来自手工', pr.totals.manual, 'manual 来源'],
+      ['带原话', pr.totals.with_quote, '可追溯原话'],
+      ['项目规则', state.counts.active_rules - pr.totals.active_global_rules, '不在此说明书，仅全局规则'],
+      ['候选', state.counts.candidates, '未确认，不进入说明书']
+    ]));
+
+    var noteCard = sectionCard('Personal AI Manual（Tailor Profile）', '只读');
+    add(noteCard, el('p', 'scope-note', pr.scope_note));
+    view.appendChild(noteCard);
+
+    if (pr.totals.active_global_rules === 0) {
+      view.appendChild(empty('还没有 active 的全局规则。'));
+      return;
+    }
+    for (var c = 0; c < CATS.length; c += 1) {
+      var cat = CATS[c];
+      var entries = pr.categories[cat] || [];
+      var card = sectionCard(catName(cat) + ' · ' + cat, entries.length + ' 条');
+      if (entries.length === 0) {
+        card.appendChild(empty('该分类暂无规则。'));
+      } else {
+        for (var e = 0; e < entries.length; e += 1) {
+          var entry = entries[e];
+          var box = el('div', 'recurring-item');
+          var row = el('div', 'row');
+          add(row,
+            el('span', 'mono', entry.id),
+            pill(catName(entry.category), 'cat'),
+            pill(entry.source_kind === 'correction' ? '纠正来源' : '手工来源', entry.source_kind === 'correction' ? 'accent' : 'muted'),
+            entry.has_quote ? pill('含原话', 'ok') : null
+          );
+          add(box, row, el('div', 'text', entry.text));
+          add(box, el('div', 'subrow', '来源 agent：' + entry.source_agent));
+          card.appendChild(box);
+        }
+      }
+      view.appendChild(card);
+    }
+  }
+
+  function render() {
+    if (!state) return;
+    renderMeta();
+    renderTabs();
+    var view = document.getElementById('view');
+    clear(view);
+    if (tab === 'rules') renderRules(view);
+    else if (tab === 'growth') renderGrowth(view);
+    else if (tab === 'health') renderHealth(view);
+    else if (tab === 'profile') renderProfile(view);
+    else renderOverview(view);
+  }
+
+  function showLoading() {
+    var view = document.getElementById('view');
+    clear(view);
+    var box = el('div', 'loading');
+    box.appendChild(el('span', 'spinner'));
+    box.appendChild(document.createTextNode('正在读取 Tailor 数据…'));
+    view.appendChild(box);
+  }
+
+  function showError(error) {
+    var view = document.getElementById('view');
+    clear(view);
+    var box = el('div', 'error-box');
+    add(box, el('strong', '', '读取失败：'), el('span', '', error && error.message ? error.message : String(error)));
+    view.appendChild(box);
+    var again = button('重试', function () { load(); });
+    again.style.marginTop = '10px';
+    view.appendChild(again);
+  }
+
+  function parseError(text, status) {
+    try {
+      var data = JSON.parse(text);
+      if (data && data.error) return new Error(data.error + '（HTTP ' + status + '）');
+    } catch (ignore) {}
+    return new Error('HTTP ' + status);
+  }
+
+  function load() {
+    var refresh = document.getElementById('refresh');
+    if (refresh) refresh.disabled = true;
+    if (!state) showLoading();
+    fetch('/api/state', { cache: 'no-store' })
+      .then(function (response) {
+        if (!response.ok) {
+          return response.text().then(function (text) {
+            throw parseError(text, response.status);
+          });
+        }
+        return response.json();
+      })
+      .then(function (data) {
+        state = data;
+        if (refresh) refresh.disabled = false;
+        render();
+      })
+      .catch(function (error) {
+        if (refresh) refresh.disabled = false;
+        showError(error);
+      });
+  }
+
+  document.getElementById('refresh').addEventListener('click', function () { load(); });
+  load();
+})();
+</script>
+</body>
+</html>
+`;

@@ -51,6 +51,7 @@ import { buildReport, formatReportMarkdown, writeReportFile } from './report.js'
 import { buildProfile, formatProfileMarkdown } from './profile.js';
 import { renderRuleCard } from './card.js';
 import { buildPruneReport, formatPruneMarkdown } from './prune.js';
+import { startUiServer, type UiLaunchOptions } from './ui.js';
 
 export interface CliEnvironment {
   env: NodeJS.ProcessEnv;
@@ -61,6 +62,8 @@ export interface CliResult {
   exitCode: number;
   stdout: string;
   stderr: string;
+  /** Present only for commands that launch a long-running server (currently `ui`). */
+  ui?: UiLaunchOptions;
 }
 
 export interface MainIO extends Partial<CliEnvironment> {
@@ -94,6 +97,7 @@ Usage:
   tailor correction "<quote>" [--rule <rule-id>] [--agent manual|dsh]
                     [--source session|retro] [--project <dir>] [--json]
   tailor prune [--days <n>] [--json]
+  tailor ui [--port <n>]
 
 Global options:
   --home <dir>   Tailor data directory (default: ~/.tailor or $TAILOR_HOME)
@@ -123,6 +127,9 @@ appends to events.jsonl and never edits rule files. The quote can be positional 
 prune is read-only: it lists suggestions for high recurrence, stale candidates,
 near-duplicate rules, and rule-set budget warnings, and never disables, merges, or deletes
 rules.
+ui starts a local read-only web panel bound to 127.0.0.1 (default port 7575). It shows
+rules, growth, prune suggestions, doctor results, and the profile without modifying any
+data. Use --port 0 to pick a free port.
 `;
 
 interface Spec {
@@ -1004,6 +1011,33 @@ function cmdInstallSkill(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   };
 }
 
+function cmdUi(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  if (args.positionals.length > 0) {
+    throw new CliUsageError('ui takes no positional arguments.');
+  }
+  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
+  if (!fs.existsSync(configPath(home))) {
+    throw new Error(`Tailor home is not initialized at ${home}. Run "tailor init" first.`);
+  }
+  let port = 7575;
+  if (args.values.port !== undefined) {
+    const raw = args.values.port.trim();
+    if (!/^\d+$/.test(raw)) {
+      throw new CliUsageError(`Invalid --port value "${args.values.port}". Expected an integer between 0 and 65535.`);
+    }
+    port = Number(raw);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) {
+      throw new CliUsageError(`Invalid --port value "${args.values.port}". Expected an integer between 0 and 65535.`);
+    }
+  }
+  return {
+    exitCode: 0,
+    stdout: '',
+    stderr: '',
+    ui: { home, env: ctx.env, cwd: ctx.cwd, port },
+  };
+}
+
 export function runCli(argv: string[], environment: CliEnvironment): CliResult {
   try {
     let args = [...argv];
@@ -1139,6 +1173,11 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdPrune(parsed, ctx);
         break;
+      case 'ui':
+        parsed = parseArgs(rest, specFor(['port'], []));
+        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
+        result = cmdUi(parsed, ctx);
+        break;
       default:
         throw new CliUsageError(`Unknown command "${command}". Run "tailor --help" for usage.`);
     }
@@ -1161,6 +1200,22 @@ export function main(argv: string[], io: MainIO = {}): number {
   if (result.stderr !== '') {
     const write = io.stderr ?? ((line: string) => console.error(line.replace(/\n$/, '')));
     write(result.stderr);
+  }
+  if (result.ui) {
+    const writeOut = io.stdout ?? ((line: string) => console.log(line.replace(/\n$/, '')));
+    const writeErr = io.stderr ?? ((line: string) => console.error(line.replace(/\n$/, '')));
+    void startUiServer(result.ui).then(
+      (handle) => {
+        writeOut(
+          `Tailor UI is running at ${handle.url}\nData home: ${handle.home}\nRead-only panel; press Ctrl+C to stop.\n`,
+        );
+      },
+      (error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        writeErr(`tailor: error: ${message}\n`);
+        process.exitCode = 1;
+      },
+    );
   }
   return result.exitCode;
 }

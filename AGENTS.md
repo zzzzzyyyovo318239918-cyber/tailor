@@ -9,12 +9,13 @@ Tailor turns a user's corrections into **confirmed, auditable, portable personal
 ## v0.1 scope guardrails
 
 - Build the **rule loop only**: rule store → candidate/confirmation → provenance → conflict resolution → sync → report.
-- **Do not add** long-term memory/fact cards, skill/workflow generation, rule packs/community marketplace, any UI, web-chat/browser integration, automatic session scanning, cloud sync, team features, or paid model API calls. If an issue seems to need one of these, stop and ask for a scope decision instead of adding it.
+- **Do not add** long-term memory/fact cards, skill/workflow generation, rule packs/community marketplace, write-capable UI, web-chat/browser integration, automatic session scanning, cloud sync, team features, or paid model API calls. The approved **read-only local web panel** (`tailor ui`, `docs/PLAN.md` §12, v0.3) is in scope; any UI write action, new dependency, or new integration still needs a scope decision first.
 - **No silent writes.** Candidates are not active rules. Only explicit user confirmation may create an active rule; the DSH skill must not call `tailor add` before the user picks a confirm option.
 - **Never modify content outside** the `<!-- tailor:begin ... -->` / `<!-- tailor:end -->` managed block of a target file. Never write to a target file without going through `tailor sync`. Preserve user hand-written content byte-for-byte.
 - **Never auto-confirm**, never auto-disable an old rule, and never auto-supersede. A conflict is resolved only by explicit user choice (`--supersede` or `--keep-both`).
 - Keep **facts and rules separate**: v0.1 stores behavior rules only. Do not turn a fact/memory request into a rule.
 - Runtime dependencies stay at **zero** unless an issue explicitly changes that decision.
+- **UI (v0.3) is read-only and local.** `tailor ui` binds only `127.0.0.1` (default port `7575`; `--port 0` picks a free port), writes nothing, and serves one inline HTML/CSS/JS page (`src/ui-page.ts`) plus `GET /api/state` from the CLI process (`src/ui.ts`). Do not add write endpoints, auth-free remote binding, external assets/CDNs, or a frontend build without a scope decision. Render dynamic text with DOM `textContent`, never `innerHTML`. Tests live in `test/ui.test.mjs`.
 
 ## Stack and commands
 

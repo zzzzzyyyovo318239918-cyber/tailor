@@ -4,6 +4,7 @@
 > 标签约定：`area:core` / `area:cli` / `area:dsh` / `area:export` / `area:report` / `area:docs`；`priority:P0`（闭环必需）/ `priority:P1`（4 周目标）/ `priority:P2`（可选）；`size:S`（≤ 2h）/ `size:M`（2–5h）。
 > 所有 issue 的验收都要求：不碰真实 home 的自动化测试（临时 `TAILOR_HOME`、临时 target 目录）、`npm run build`、`npm test` 通过、相关文档更新。
 > 2026-12-21：v0.2 成长闭环契约已定稿（`docs/PLAN.md` §11），T-17–T-21 已完成并自验收（见 M5 与 `docs/ACCEPTANCE.md`）；T-15/T-16 后置；v0.2.0 已发布。
+> 2026-12-21：v0.3 只读本地 Web 面板（`tailor ui`）已实现并自验收（M6 T-22–T-24，见 `docs/ACCEPTANCE.md`）；未改版本号，待发布审批。
 
 ## 里程碑 M1 — 内核与首胜（W1）
 
@@ -186,6 +187,34 @@
 - 范围：更新 `README.md` / `README.zh-CN.md`（`correction` / `prune` 用法、Growth 报告、口径与局限、skill 新行为）；核对 `docs/PLAN.md` §11 契约与实现一致（偏差回填）；`docs/ACCEPTANCE.md` 新增 v0.2 人工验收记录（真实会话：新纠正事件 → 命中 active 规则的复发事件 → `tailor report --days 7` 复发率 1/2 → `tailor prune` 只读建议；记录原始命令与输出）；更新 `docs/examples/` 报告样例含 Growth 区；版本号与 tag/Release 按 v0.1 流程经用户批准（候选 0.2.0）；已知限制写清（依赖记录完整度、漏记/重复记录影响分母、不扫日志、不测遵守度、Codex/Claude Code 沿用未实测）。
 - 验收：`npm run build`、`npm run typecheck`、`npm test` 全通过；README 可复现新命令；人工验收记录可追溯；发布动作经用户确认。
 
+## 里程碑 M6 — 只读本地 Web 面板（v0.3）
+
+> 2026-12-21 决定（见 `docs/PLAN.md` §0 / §12）：启动 UI 工作，首版为本地只读 Web 面板；不改规则库、不引入依赖、不做写操作。
+
+### T-22 — `tailor ui` 只读服务端与状态投影
+- 状态：完成（2026-12-21）。新增 `src/ui.ts`（`buildUiState`、`createUiHandler`、`startUiServer`）与 `src/cli.ts` 的 `ui` 命令/帮助；只绑 `127.0.0.1`（默认 `7575`，`--port 0` 自动端口），Host 校验、只读 GET 路由（`/`、`/api/state`、`/favicon.ico`）、安全头与 CSP；状态复用 `buildReport` / `buildPruneReport` / `runDoctor` / `buildProfile`，零依赖、无写路径；`test/ui.test.mjs` 覆盖命令行、投影、HTTP 边界、只读与未初始化失败。`npm run build`、`npm run typecheck` 通过。
+- 标签：`area:cli, area:core, priority:P1, size:M`
+- 依赖：T-17–T-19
+- 目标：一条命令在本地查看规则库、成长、健康与说明书，全程只读。
+- 范围：`ui` 子命令参数校验与未初始化提示；HTTP 服务（127.0.0.1、Host 校验、GET-only、404/405/204/安全头）；`/api/state` 投影（rules / candidates / legacy / report / prune / doctor / profile / counts）；启动失败错误退出。
+- 验收：自动测试覆盖服务端/投影/只读/失败路径；真实入口 `node dist/cli.js ui --port 0` 返回 200；临时 home 文件哈希前后一致。
+
+### T-23 — 单文件只读仪表盘页面
+- 状态：完成（2026-12-21）。`src/ui-page.ts` 输出内联 HTML/CSS/JS（约 44KB）：总览、规则、成长、健康、个人 AI 说明书五个标签页；规则搜索与 scope/category/state 过滤；成长口径、Top recurring、活动网格、高复发与候选积压建议；健康 findings/targets、近似重复、预算、legacy 详情；全部动态文本用 DOM `textContent`，无外部资源/CDN/`innerHTML`；深色与响应式。
+- 标签：`area:cli, priority:P1, size:M`
+- 依赖：T-22
+- 目标：不新增前端构建和依赖，用一页只读界面看清当前状态。
+- 范围：内联页面资源与只读 fetch；`/api/state` 渲染；空状态与错误态；安全渲染（无 `innerHTML`）。
+- 验收：页面无外部脚本/样式请求；客户端脚本通过 `node --check`；无头环境以 HTTP + 状态 JSON 核验，不替代浏览器视觉验收。
+
+### T-24 — v0.3 文档与验收记录
+- 状态：完成（2026-12-21，待发布审批）。更新 `AGENTS.md` 范围护栏（允许只读 Web 面板，写操作 UI 仍需评审）、`docs/PLAN.md`（新增 §12 只读 Web 面板，V2+ 路线图顺延为 §13，决策快照补行）、`docs/ISSUES.md`（M6 T-22–T-24）、`docs/ACCEPTANCE.md`（v0.3 自动与真实进程验收记录）、`README.md` / `README.zh-CN.md`（`tailor ui` 用法与限制）；未改版本号、未发布。
+- 标签：`area:docs, priority:P1, size:S`
+- 依赖：T-22、T-23
+- 目标：v0.3 只读面板可追溯验收，并明确写操作 UI 的边界。
+- 范围：文档同步与验收证据；不包含版本号/tag/Release（待用户批准）。
+- 验收：`npm run build`、`npm run typecheck`、全量测试与真实进程验收通过；文档与实现一致。
+
 ## V2 生态线（P2，成长闭环 v0.2 之后）
 
 > 2026-12-21 决定：先做成长闭环（T-17–T-21），完成后再做规则包/市场（T-15、T-16）。
@@ -212,7 +241,7 @@
 
 - 显式事实卡 / 长期记忆（必须确认 + 来源 + 时间；可复习/过期；Obsidian 可选导出）
 - 技能/工作流沉淀与复用（复用 DSH skills 生态）
-- 只读“个人 AI 说明书”静态页 → 本地 Web 面板
+- 写操作本地 Web 面板（确认候选、启停/编辑规则、管理已装规则包等；v0.3 只读面板见 M6）
 - 网页 AI 一键规则卡 → 浏览器扩展；ComfyUI 规则注入
 - 多设备同步；遵守度自动统计（需扫会话日志；v0.2 只做会话内 `correction.observed` 事件与复发率，见 T-17 / T-18）
 - 托管网页市场（浏览/评分/更新提醒/审核，在 v0 registry 之后）

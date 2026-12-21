@@ -176,6 +176,17 @@
 - 未验证项/限制：复发率只基于显式记录的事件，漏记不进分母、重复记录虚增分母，不扫日志、不是遵守率；`--rule` 必须指向 active 规则；真实 Codex / Claude Code 会话仍待对应 CLI 与真实使用；非 Windows 未人工验收。
 - 发布：经用户批准后已执行（2026-12-21）：版本号升至 `0.2.0`、提交、创建并推送 `v0.2.0` tag、创建 GitHub Release 页面；记录见下方“v0.2.0 发布记录”。
 
+### 2026-12-21 — v0.3 只读本地 Web 面板（`tailor ui`）：自动验证 + 真实进程验收
+
+- 自动检查：`npm.cmd run build`、`npm.cmd run typecheck` 通过；`node --test test/ui.test.mjs` 5/5 通过；全量 `node --test test/*.test.mjs` 14 个测试文件 60/60 通过（新增 `test/ui.test.mjs` 5 项，旧 55 项不回归；新增 `src/ui.ts`、`src/ui-page.ts`，`src/cli.ts` 增加 `ui` 命令）；`docs/examples/demo.ps1` 退出码 0（临时目录 `%TEMP%\tailor-demo-fe63debd`）；`git diff --check` 通过。
+- 真实进程验收（临时 store，真实 `~/.tailor`、`~/.dsh` 等未触碰）：临时根 `%TEMP%\tailor-ui-accept-426804a764bf497cb880b2bcbdacc05c`（`tailor-home` / `user-home`）。种子数据：`init` → `add r-0001`（workflow）→ `add r-0002`（communication）→ `disable r-0002` → `candidate c-0001`（quote `make it concise`，agent `dsh`，category `output`）→ `correction "conclusion first please" --rule r-0001 --json` → `import legacy.md` → `sync --target dsh`（`events.jsonl` 共 8 条事件）。
+  - `node dist/cli.js ui --port 0`（在 `D:\DSH PROGRAM\GitHub\tailor`）→ stdout：`Tailor UI is running at http://127.0.0.1:14072`、`Data home: C:\Users\zzy\AppData\Local\Temp\tailor-ui-accept-426804a764bf497cb880b2bcbdacc05c\tailor-home`、`Read-only panel; press Ctrl+C to stop.`；stderr 为空。
+  - `GET /` → 200 `text/html; charset=utf-8`，44612 字节，含标题“只读仪表盘”，页面无外部脚本标签；提取内联客户端脚本 31814 字节，`node --check` 通过。
+  - `GET /api/state` → 200，`version=0.2.0`、`home` 为临时 home、`counts`：`active_rules=1`、`disabled_rules=1`、`candidates=1`、`legacy=1`、`events=8`；`rules=2`、`candidates=1`、`legacy=1`、`report.growth`：`corrections_total=1`、`recurrences=1`、`recurrence_rate=1`、`sync_targets=1`、`doctor.ok=true`、`findings=0`、`profile.totals.active_global_rules=1`。
+  - 二次启动复核边界：`GET /nope` → 404；`POST /api/state` → 405 `Allow: GET`；`Host: evil.example` → 400；正常 `GET /api/state` → 200；home 文件哈希前后 6/6 一致（diff=0）；`ui.err.log` 为空。
+- 未验证项/限制：无头环境只做 HTTP/JSON/内联脚本语法核验，未在真实浏览器中人工点击走查（本机浏览器无 CDP 调试端口）；页面只读、只绑 `127.0.0.1`、无鉴权/远程访问、无自动刷新；写操作面板、规则包界面、DSH 插件/桌面壳仍属后续范围（见 `docs/PLAN.md` §12.1）。
+- 发布：未改版本号（仍 `0.2.0`）、未打 tag、未推送；待用户发布审批。
+
 ## 未实测 / 已知限制
 
 - `npm test` 曾在本机沙箱因 `spawn EPERM` 失败（测试断言本身通过）；CI 已用 Node 20/22/24 验证 `npm test` 通过（run 50504126818；v0.1.0 推送后的 run 9 亦通过）；2026-12-21 v0.2 回归中本机 `npm.cmd test` 直接运行 13 文件 55/55 通过。
@@ -183,7 +194,8 @@
 - 真实 Claude Code 会话：当前环境 `claude` 不在 PATH；`tailor sync --target claude-code` 仅完成文件级单测。
 - DSH 当前会话是否“实时热加载”未精确测量；本次观察到同步后当前会话被重新注入该文件，跨会话按 DSH 文档为新会话生效。
 - 非 Windows 平台：未做人工验收。
-- 已实现：`doctor`、`report`、`profile`、`card`（2026-12-20）；v0.2 成长闭环 T-17–T-21（2026-12-21，已发布 v0.2.0）；T-15 / T-16 属 V2 生态线，待范围决策（尚未开始）。
+- 已实现：`doctor`、`report`、`profile`、`card`（2026-12-20）；v0.2 成长闭环 T-17–T-21（2026-12-21，已发布 v0.2.0）；v0.3 只读本地 Web 面板 T-22–T-24（`tailor ui`，2026-12-21，待发布审批）；T-15 / T-16 属 V2 生态线，待范围决策（尚未开始）。
+- 只读 Web 面板的无头验收只覆盖 HTTP/JSON/脚本语法与只读边界，未做真实浏览器视觉走查；面板无鉴权，必须保持只监听 `127.0.0.1`。
 - v0.2 指标局限：纠正复发率依赖 skill/CLI 记录完整度，漏记的纠正不进分母、重复记录会虚增分母，不扫描会话日志、无法估计遗漏率、不代表 AI 遵守率。
 - 项目同步的 Codex / Claude Code 目标仅完成文件级单测与临时项目测试；真实会话待对应 CLI 可用后补测。
 - T-06「记下来」与 T-07 技能侧交互式冲突提问已于 2026-12-20 补齐（见上）；`tailor install-skill` 已实现，`tailor` 通过 `npm link` 在 PATH 上，PowerShell 下使用 `tailor.cmd`。

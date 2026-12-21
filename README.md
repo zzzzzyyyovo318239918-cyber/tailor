@@ -3,7 +3,7 @@
 > **Make every AI suit you.**
 > Tailor turns the corrections you already make into confirmed, auditable, portable rules that any AI agent can follow.
 
-**Status: v0.2.0 released (2026-12-21).** The local rule store,
+**Status: v0.2.0 released (2026-12-21); v0.3 read-only local web panel implemented (pending release approval).** The local rule store,
 candidate/confirm flow, legacy import, managed-block sync (`dsh`, `codex`, `claude-code` global and project targets),
 conflict resolution, `doctor`, `report`, the DSH skill, and the v0.2 growth loop (`correction`, Growth report, `prune`) are implemented and tested.
 Read the initial plan in [docs/PLAN.md](docs/PLAN.md) (Chinese), the work queue in [docs/ISSUES.md](docs/ISSUES.md),
@@ -44,6 +44,7 @@ node dist/cli.js sync --target dsh
 node dist/cli.js doctor
 node dist/cli.js report --days 7
 node dist/cli.js prune
+node dist/cli.js ui
 ```
 
 Try an isolated walkthrough (never touches your real `~/.tailor`, `~/.dsh`, `~/.codex`, or `~/.claude`):
@@ -54,7 +55,7 @@ powershell -ExecutionPolicy Bypass -File docs\examples\demo.ps1
 
 Sample artifacts: [docs/examples/rule-sample.md](docs/examples/rule-sample.md) and [docs/examples/weekly-report.md](docs/examples/weekly-report.md).
 
-What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, explicit conflict resolution (`--conflicts-with` with `--supersede` / `--keep-both`), `sync` for `dsh`, `codex`, and `claude-code` global and project targets (with `--dry-run` and `--check`), `doctor` (`--target`, `--project`, `--json`), `report` (`--days`, `--out`, `--json`), `profile` (`--out`, `--json`), `card` (`--project`, `--out`), `correction` (`--rule`, `--agent`, `--project`, `--source`, `--json`), and `prune` (`--days`, `--json`). After installing the skill, start a new DSH session and say **"记下来：…"** (capture), **"复盘"** (retro), or **"周报"** (weekly review).
+What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, explicit conflict resolution (`--conflicts-with` with `--supersede` / `--keep-both`), `sync` for `dsh`, `codex`, and `claude-code` global and project targets (with `--dry-run` and `--check`), `doctor` (`--target`, `--project`, `--json`), `report` (`--days`, `--out`, `--json`), `profile` (`--out`, `--json`), `card` (`--project`, `--out`), `correction` (`--rule`, `--agent`, `--project`, `--source`, `--json`), `prune` (`--days`, `--json`), and `ui` (`--port`). After installing the skill, start a new DSH session and say **"记下来：…"** (capture), **"复盘"** (retro), or **"周报"** (weekly review).
 
 `tailor card` outputs a copy-pasteable plain-Markdown rule card without source quotes; it is an early preview for V2 web-chat integration, not a web integration itself.
 
@@ -72,6 +73,21 @@ tailor prune                                                               # rea
 - `tailor prune [--days 30] [--json]` is read-only and exits 0. It reports four buckets: `high_recurrence` (active rules with ≥ 2 recurrences in the window, with the latest quote), `pending_candidates` (candidates untouched for more than `--days`), `near_duplicates` (active rules with the same scope and category: normalized equality or character-bigram Jaccard ≥ 0.75), and `budget` (more than 50 active rules, or the DSH global managed block ≥ 80% of its 64KB budget). It never disables, merges, deletes, or writes events; zero recurrence or a long-quiet rule is not a reason to remove it.
 - The DSH skill records explicit corrections first — once per quote, silently, verbatim, never with secrets — then follows the unchanged confirm gate. "复盘" and "周报" show the Growth report and prune suggestions and ask you to choose rewrite/disable/keep for each recurring rule.
 
+### Read-only web panel (v0.3)
+
+```powershell
+tailor ui            # http://127.0.0.1:7575
+tailor ui --port 0   # pick a free port; prints the URL
+```
+
+- `tailor ui [--port <n>]` starts a local **read-only** dashboard (default port `7575`; `--port 0` picks a free port and prints the URL). The CLI process serves one inline HTML/CSS/JS page (`src/ui-page.ts`) and `GET /api/state` from `src/ui.ts`. There are no write endpoints, no auth, no remote binding, no extra dependencies, and no external assets/CDNs; the page never uses `innerHTML`.
+- The page has five tabs: Overview, Rules (search + scope/category/state filters), Growth (window, recurrence rate, top recurring rules, prune buckets, scope note), Health (doctor findings/targets, block budget, near duplicates, pending candidates, legacy packs), and Profile (active global rules by category). Everything comes from the same `buildReport` / `buildPruneReport` / `runDoctor` / `buildProfile` functions used by the CLI; state is read once per page load.
+- Requests with a foreign `Host` header get 400, non-GET methods get 405 (`Allow: GET`), and responses carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and a restrictive CSP. Press Ctrl+C to stop.
+
+### Not in v0.3
+
+Any write action in the panel (confirming candidates, enabling/disabling/editing/deleting rules, triggering sync), authentication or remote binding, auto-refresh polling, pack/market UI, DSH plugin or desktop shells, web-chat/browser integration, long-term memory/fact cards, skills/workflows generation, rule packs/marketplace, automatic session scanning, cloud sync, team features, and model API calls. Still zero runtime dependencies and no model API calls.
+
 ### Not in v0.2
 
 Automatic session-log scanning, inferred corrections, compliance/violation statistics, model API calls, automatic candidate confirmation or rule disabling/superseding/merging/deletion, long-term memory/fact cards, skills/workflows generation, packs/marketplace, UI, cloud sync, and team features. Still zero runtime dependencies and no model API calls.
@@ -82,6 +98,7 @@ Automatic session-log scanning, inferred corrections, compliance/violation stati
 - Real Claude Code sessions (CLI not installed in the dev environment; file-level fixtures pass).
 - Non-Windows platforms (path case/symlink checks verified on Windows; CI covers Node 20/22/24).
 - Growth metrics depend on how completely corrections are recorded: missed corrections never enter the denominator, duplicate recordings inflate it, and a zero or unchanged recurrence rate can reflect under-recording rather than perfect compliance.
+- The read-only web panel is verified by automated tests and real-process HTTP checks; no manual browser walkthrough was performed in the headless environment. It has no authentication and must stay bound to `127.0.0.1`.
 
 ### Where the global rules are installed
 
@@ -115,13 +132,13 @@ tailor sync --target dsh --project "D:\path\to\repo"
 
 ## Roadmap: growth loop, packs and a community
 
-Tailor gets more useful the longer you use it, so a fresh install starts with an empty rule library. The first post-v0.1 step is the **v0.2 growth loop** above: correction events, recurrence metrics, read-only prune suggestions, and low-friction skill capture. After that comes **Tailor Packs**: versioned, shareable rule packs (a manifest + rules + provenance) that let you download an AI setup someone else has already cultivated, inspect exactly what it changes, confirm it, and then remix it as your own. A Git-based registry (no server, no account) comes before any hosted marketplace; the core CLI and pack format stay MIT, and packs are plain text you can read, fork, and disable.
+Tailor gets more useful the longer you use it, so a fresh install starts with an empty rule library. The v0.2 **growth loop** above covers correction events, recurrence metrics, read-only prune suggestions, and low-friction skill capture; the v0.3 **read-only local web panel** (`tailor ui`) now makes the rule store, growth and health visible without writing anything. Next comes **Tailor Packs**: versioned, shareable rule packs (a manifest + rules + provenance) that let you download an AI setup someone else has already cultivated, inspect exactly what it changes, confirm it, and then remix it as your own. A Git-based registry (no server, no account) comes before any hosted marketplace; the core CLI and pack format stay MIT, and packs are plain text you can read, fork, and disable. A write-capable panel and DSH-plugin/desktop shells are separate later decisions.
 
 Local pack export/import and a few starter packs are scoped as T-15/T-16 in [docs/ISSUES.md](docs/ISSUES.md) and come after the v0.2 growth loop.
 
 ## Not in v0.1
 
-Long-term memory or fact cards, skill/workflow generation, rule packs or a community marketplace, any UI, web-chat integrations or browser extensions, automatic session scanning, cloud sync, team features, or paid model APIs. Those come later, in that order, only after the rule loop works.
+Long-term memory or fact cards, skill/workflow generation, rule packs or a community marketplace, write-capable UI, web-chat integrations or browser extensions, automatic session scanning, cloud sync, team features, or paid model APIs. Those come later, in that order, only after the rule loop works.
 
 ## Why not another rule-sync tool?
 
