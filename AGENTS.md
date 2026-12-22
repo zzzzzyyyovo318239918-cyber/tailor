@@ -40,7 +40,6 @@ Tailor turns a user's corrections into **confirmed, auditable, portable personal
 ## Working style
 
 - One issue, one branch/PR-sized change; state the plan before editing if the issue has design choices.
-- **Multi-agent division of labor**: DSH is the lead/integrator, Codex is the independent verifier and owns the Codex surface, and Gemini is the direction/adversarial reviewer (default read-only); see [docs/AGENT_ROLES.md](docs/AGENT_ROLES.md) for responsibilities, handoff format and task routing. A task has one owner; concurrent work uses separate branches/worktrees.
 - Write tests for the behavior you add, including failure paths (bad input, duplicate rule, unresolved conflict, unpaired markers, missing target dirs).
 - Update `docs/PLAN.md` when a decision changes the contract; update `docs/ISSUES.md` when an acceptance is met. Record manual/DSH acceptance evidence in `docs/ACCEPTANCE.md`.
 - Prefer small, reviewable modules: storage/parser, validation, target adapters, CLI commands, report. Avoid a single giant `cli.ts`.

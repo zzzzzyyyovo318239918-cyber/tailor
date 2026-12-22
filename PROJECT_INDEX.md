@@ -10,6 +10,5 @@ Tailor 将用户确认的纠正整理成可追溯、可迁移的个人规则。�
 ## 按需阅读
 
 - 开发与交接见 [当前任务](docs/context/NOW.md) 和 [工作队列](docs/ISSUES.md)。
-- 多 Agent 分工见 [角色与交接](docs/AGENT_ROLES.md)。
 - 产品契约见 [计划](docs/PLAN.md)，只读面板见 §12.1–12.5，智能调度见 §12.6。
 - 运行与验收见 [中文使用说明](README.zh-CN.md)、[历史验收记录](docs/ACCEPTANCE.md) 和 [本月阶段记录](docs/context/history/2026-12.md)。
