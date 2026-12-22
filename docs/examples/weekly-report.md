@@ -33,7 +33,7 @@
 
 ### Top Recurring Rules
 
-- **r-0001** x1 (active) [global] `communication`: Answer with the conclusion first, then list the steps.
+- **r-0001** x1 (active) [global] `communication`: Prefer short paragraphs and bullet lists in replies.
 - **r-0099** x1 (missing): (rule file not found)
 
 ### Prune Summary

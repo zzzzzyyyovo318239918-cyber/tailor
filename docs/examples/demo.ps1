@@ -18,7 +18,7 @@ New-Item -ItemType Directory -Force -Path $projectDir | Out-Null
 
 Write-Host "Using isolated demo directory: $tmp"
 node $cli init
-node $cli add "Answer with the conclusion first, then list the steps." --category communication --source-quote "Lead with the conclusion."
+node $cli add "Prefer short paragraphs and bullet lists in replies." --category communication --source-quote "Short paragraphs please."
 node $cli candidate "Prefer small, reviewable diffs." --category workflow --quote "Keep diffs small." --agent dsh
 node $cli candidates
 node $cli confirm c-0001

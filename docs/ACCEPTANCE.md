@@ -1,6 +1,7 @@
 # Tailor — 验收记录
 
 > 每次人工验收 / DSH 实测后追加一条；写清日期、环境、命令、结果、未验证项。
+> 隐私：本文件中的个人规则文本、来源原话与个人绝对路径均已脱敏为示例/占位符；原始验收记录仅保留在本地规则库。
 > 当前阶段：v0.1.0 已发布（2026-12-20/21，T-01–T-14 与 T-06/T-07 人工验收完成）；v0.2.0 已发布（2026-12-21，成长闭环 T-17–T-21）；v0.3 只读本地 Web 面板（`tailor ui`，T-22–T-24）、DSH 原生侧栏面板（`dsh-plugin/`，T-25）与 Codex 原生面板（`codex-plugin/` + `tailor mcp`，T-26）已实现并自验收，待发布审批；T-15/T-16 属 V2 生态线，暂停待用户范围决策。
 
 ## 环境基线（2026-12-19 实测）
@@ -37,11 +38,11 @@
 
 ### 2026-12-19 — 新规则路径（add → sync → DSH 重新加载）
 
-- `node dist/cli.js add "回答先给结论，再给步骤" --category workflow` → `Added r-0001 [global] workflow: ...`。
+- `node dist/cli.js add "<示例规则 A：先给结论，再列步骤>" --category workflow` → `Added r-0001 [global] workflow: ...`。
 - `node dist/cli.js sync --target dsh --dry-run` → 预览含新规则的受管区块，不写文件。
 - `node dist/cli.js sync --target dsh` → `Synced %USERPROFILE%\.dsh\AGENTS.md (1 rule(s), 1 legacy pack(s))`；因为是首次修改已存在的目标文件，生成备份 `%USERPROFILE%\.dsh\AGENTS.md.tailor.bak`。
 - `node dist/cli.js sync --target dsh --check` → passed；`node dist/cli.js list` → `r-0001 [global] workflow active`。
-- DSH 加载验证：同步后，当前 DSH 会话重新注入 `~/.dsh/AGENTS.md`，受管区块中出现 `### workflow` 下的 `- (r-0001) 回答先给结论，再给步骤`；新规则路径可用。
+- DSH 加载验证：同步后，当前 DSH 会话重新注入 `~/.dsh/AGENTS.md`，受管区块中出现 `### workflow` 下的 `- (r-0001) <示例规则 A：先给结论，再列步骤>`；新规则路径可用（规则文本已脱敏）。
 - 结论：`add → sync → DSH 读取` 链路通过；受管区块外的内容保持不变，备份文件可回退。
 
 ### 2026-12-19 — 新会话生效验证（W1）
@@ -64,7 +65,7 @@
 ### 2026-12-20 — T-06 人工验收：「复盘」
 
 - 用户发送 `复盘` 后，助手执行 `tailor.cmd --version`（`0.0.0`）与 `tailor.cmd list --json`（当时仅有 `r-0001`）。
-- 助手从当前会话提取 3 条候选（均附原话）：`boundary`“涉及系统/环境级改动时，先说明目的、影响范围并取得批准；未经批准不改变环境。”、`workflow`“每次对话根据任务复杂度自动选择最合适的推理等级，并在适合时使用 Agent Teams 协作。”、`communication`“向你提问时，优先用带选项的小窗口（ask_user_question）呈现。”
+- 助手从当前会话提取 3 条候选（均附原话，以下规则文本与原话已脱敏为示例）：`boundary`“<示例规则 B：涉及环境级改动时先说明并取得批准>”、`workflow`“<示例规则 C：按任务复杂度选择推理等级与协作方式>”、`communication`“<示例规则 D：提问时优先使用带选项的小窗口>”
 - 通过 `ask_user_question` 逐条询问；用户对 3 条均选择「确认写入」；助手才执行 `tailor add … --source-agent dsh --source-quote …`，生成 `r-0002`、`r-0003`、`r-0004`。
 - `tailor sync --target dsh` → `Synced %USERPROFILE%\.dsh\AGENTS.md (4 rule(s), 1 legacy pack(s))`；`tailor sync --target dsh --check` → passed；DSH 会话随后重新注入该文件，受管区块出现 3 条新规则。
 - 未验证项：本轮没有冲突、没有事实/记忆请求，因此冲突裁决降级与事实拒绝未实测；「记下来」人工脚本待执行。
@@ -73,7 +74,7 @@
 
 - 自动检查：`npm run build` 通过；`npm test` 20/20 通过（新增 `test/conflict.test.mjs` 5 项：add 冲突未裁决报错、add `--keep-both`、add `--supersede` 停用旧规则并同步排除、candidate `confirm` 的 `--keep-both` / `--supersede` / 混合裁决、跨 scope 与无效目标拒绝）。
 - 人工演练环境：DSH 会话内使用 `tailor.cmd`；临时 `TAILOR_HOME=<temp>\t07-manual-01\tailor`、`DSH_HOME=<temp>\t07-manual-01\dsh`，未触碰真实规则库与真实 `~/.dsh/AGENTS.md`。
-- 场景一（keep-both）：`init` → `add "回答先给结论，再给步骤" --category workflow` 得 `r-0001` → `candidate "回答先给步骤，再给结论" --category workflow --quote "以后先给步骤再给结论" --agent dsh --conflicts-with r-0001` 得 `c-0001` → `confirm c-0001` 无裁决退出 1，报 `Candidate c-0001 has unresolved conflicts (r-0001). Choose --supersede <ids> or --keep-both.` → `confirm c-0001 --keep-both` 得 `r-0002`，`Kept both r-0001 and r-0002.`，`conflict.decided` 事件含 `decision=keep-both`、`candidate_id=c-0001` → `sync --target dsh` 写入 2 条 active 规则，`--check` passed。
+- 场景一（keep-both）：`init` → `add "<示例规则 A：先给结论，再列步骤>" --category workflow` 得 `r-0001` → `candidate "<示例冲突规则：先列步骤再给结论>" --category workflow --quote "<示例原话 A>" --agent dsh --conflicts-with r-0001` 得 `c-0001` → `confirm c-0001` 无裁决退出 1，报 `Candidate c-0001 has unresolved conflicts (r-0001). Choose --supersede <ids> or --keep-both.` → `confirm c-0001 --keep-both` 得 `r-0002`，`Kept both r-0001 and r-0002.`，`conflict.decided` 事件含 `decision=keep-both`、`candidate_id=c-0001` → `sync --target dsh` 写入 2 条 active 规则，`--check` passed。
 - 场景二（supersede）：新建 `c-0002`（`--conflicts-with r-0001`）→ `confirm c-0002 --supersede r-0001` 得 `r-0003`，输出 `Superseded r-0001 with r-0003 (old rule disabled, superseded_by=r-0003).`；`list --all --json` 中 `r-0001` 为 `disabled` 且 `superseded_by=r-0003`，`events.jsonl` 有 `rule.superseded` 与 `conflict.decided(decision=supersede)`；`sync` 后目标只含 `r-0002`/`r-0003`，旧规则被移除，生成 `.tailor.bak`，`--check` passed。
 - 技能文件 `skills/tailor/SKILL.md` 已更新：冲突三选一（`--supersede` / `--keep-both` / 保留旧规则）、`--conflicts-with` 用法、跨 scope 视为优先级不传冲突 id；已通过 `tailor install-skill --force` 刷新安装副本。
 - 未验证项：技能内 `ask_user_question` 的交互式冲突提问尚未在真实用户会话中触发；语义冲突仍由当前 agent 对照 `tailor list --json` 判断。
@@ -139,17 +140,17 @@
 
 ### 2026-12-20 — T-06 人工验收：「记下来」（真实 DSH 会话，示例原话演练）
 
-- 用户确认用示例原话演练，原话：`记下来：回复里引用文件时用完整路径和行号`；先执行 `tailor.cmd --version`（`0.0.0`）与 `tailor.cmd list --json`，确认与既有 `r-0001`–`r-0005` 无重复、无冲突。
-- 助手用 `ask_user_question` 展示候选（文本「回复中引用文件时，使用完整路径并注明行号。」、分类 `output`、作用域 `global`、来源原话）并给出「确认写入 / 存为候选稍后定 / 不保存 / 修改文本」；用户选择「确认写入」后才执行写入。
-- `tailor.cmd add "回复中引用文件时，使用完整路径并注明行号。" --category output --scope global --source-agent dsh --source-quote "记下来：回复里引用文件时用完整路径和行号"` → `Added r-0006 [global] output`。
-- `tailor.cmd sync --target dsh` → `Synced %USERPROFILE%\.dsh\AGENTS.md (5 rule(s), 1 legacy pack(s))`，生成备份 `%USERPROFILE%\.dsh\AGENTS.md.tailor.bak`；`tailor.cmd sync --target dsh --check` → passed；`tailor.cmd show r-0006 --json` 记录来源原话；DSH 随后重新注入该文件，受管区块 `### output` 出现 `- (r-0006) 回复中引用文件时，使用完整路径并注明行号。`。
+- 用户确认用示例原话演练，原话：`<示例原话 E：记下来……>`（已脱敏）；先执行 `tailor.cmd --version`（`0.0.0`）与 `tailor.cmd list --json`，确认与既有示例规则无重复、无冲突。
+- 助手用 `ask_user_question` 展示候选（文本「<示例规则 E：引用文件时注明完整路径与行号>」、分类 `output`、作用域 `global`、来源原话）并给出「确认写入 / 存为候选稍后定 / 不保存 / 修改文本」；用户选择「确认写入」后才执行写入。
+- `tailor.cmd add "<示例规则 E：引用文件时注明完整路径与行号>" --category output --scope global --source-agent dsh --source-quote "<示例原话 E：记下来……>"` → `Added r-0006 [global] output`。
+- `tailor.cmd sync --target dsh` → `Synced %USERPROFILE%\.dsh\AGENTS.md (5 rule(s), 1 legacy pack(s))`，生成备份 `%USERPROFILE%\.dsh\AGENTS.md.tailor.bak`；`tailor.cmd sync --target dsh --check` → passed；`tailor.cmd show r-0006 --json` 记录来源原话；DSH 随后重新注入该文件，受管区块 `### output` 出现 `- (r-0006) <示例规则 E：引用文件时注明完整路径与行号>`。
 - 结论：未确认不写入、确认后 `add → sync → DSH 加载` 真实链路通过。
 
 ### 2026-12-20 — T-07 交互式冲突提问验收（临时环境，supersede）
 
-- 在真实 DSH 会话中用 `ask_user_question` 向用户展示旧规则 `r-0001`「回答先给结论，再给步骤」与冲突候选「回答先给步骤，再给结论」，选项为「新规则取代旧规则（--supersede）」「两条都保留（--keep-both）」「保留旧规则（不写入）」「跳过」；用户选择「新规则取代旧规则（--supersede）」。
+- 在真实 DSH 会话中用 `ask_user_question` 向用户展示旧规则 `r-0001`「<示例规则 A：先给结论，再列步骤>」与冲突候选「<示例冲突规则：先列步骤再给结论>」，选项为「新规则取代旧规则（--supersede）」「两条都保留（--keep-both）」「保留旧规则（不写入）」「跳过」；用户选择「新规则取代旧规则（--supersede）」。
 - 演练环境：`TAILOR_HOME=%TEMP%\tailor-t07-accept-20261220-211105\tailor-home`、`DSH_HOME=%TEMP%\tailor-t07-accept-20261220-211105\dsh-home`，未触碰真实规则库与真实 `%USERPROFILE%\.dsh\AGENTS.md`。
-- 命令链：`tailor.cmd init` → `add "回答先给结论，再给步骤" --category workflow --source-agent dsh --source-quote "以后回答都先给结论，再给步骤"`（`r-0001`）→ `candidate "回答先给步骤，再给结论" --category workflow --quote "以后先给步骤再给结论" --agent dsh --conflicts-with r-0001`（`c-0001`）→ `confirm c-0001 --supersede r-0001`。
+- 命令链：`tailor.cmd init` → `add "<示例规则 A：先给结论，再列步骤>" --category workflow --source-agent dsh --source-quote "<示例原话 A>"`（`r-0001`）→ `candidate "<示例冲突规则：先列步骤再给结论>" --category workflow --quote "<示例原话 B>" --agent dsh --conflicts-with r-0001`（`c-0001`）→ `confirm c-0001 --supersede r-0001`。
 - 结果：`Confirmed c-0001 as r-0002 [global] workflow`；`Superseded r-0001 with r-0002 (old rule disabled, superseded_by=r-0002)`；`list --all --json` 中 `r-0001` 为 `disabled`、`superseded_by=r-0002`，`r-0002` 为 `active`；`events.jsonl` 含 `rule.superseded` 与 `conflict.decided`（`decision=supersede`、`conflict_id=r-0001`、`new_rule_id=r-0002`、`candidate_id=c-0001`）。
 - `tailor.cmd sync --target dsh` 只写入 `r-0002`（1 rule），`tailor.cmd sync --target dsh --check` → passed。
 - 未改变项：真实 `~/.tailor` 与真实 `~/.dsh/AGENTS.md` 在本次演练中未写入。
@@ -159,7 +160,7 @@
 - 版本从 `0.0.0` 升至 `0.1.0`：`package.json`、`package-lock.json`（两处）、`src/index.ts`、`src/types.ts`。
 - `npm run build`、`npm run typecheck` 通过；直接运行全部 10 个测试文件共 41/41 通过；`docs/examples/demo.ps1` 退出码 0；`node dist/cli.js --version` 与 `tailor.cmd --version` 输出 `0.1.0`。
 - 提交与标签：`node scripts/checkpoint.mjs "release: v0.1.0"`（本地 commit + `backup/...` tag + bundle）；创建 annotated tag `v0.1.0`；使用 `git -c http.proxy=http://127.0.0.1:10808 push --follow-tags origin main` 推送（未修改 git 全局代理配置）。
-- 隐私清理：公开发布前已将 `docs/ACCEPTANCE.md` 中的个人绝对路径（`C:\Users\zzy`、`D:\DSH PROGRAM`）替换为 `%USERPROFILE%` / `<repo>` / `<temp>` / `<workspace>`。
+- 隐私清理：公开发布前已把 `docs/ACCEPTANCE.md` 中的个人绝对路径替换为 `%USERPROFILE%` / `<repo>` / `<temp>` / `<workspace>`；本版再次把个人规则文本、来源原话与残留路径脱敏为示例/占位符。
 - GitHub Release 页面（2026-12-21 创建）：<https://github.com/zzzzzyyyovo318239918-cyber/tailor/releases/tag/v0.1.0>，非 draft、非 prerelease、已设为 Latest；使用本机已存的 GitHub 凭据经 API 创建（本机无 `gh` CLI，未修改 git 全局代理配置）。推送触发的 CI run 9（`50629713043`，head `2dd700a`）状态 `completed`、`conclusion=success`。
 
 ### 2026-12-21 — v0.2 成长闭环（T-17–T-21）：自动验证 + 真实会话人工验收
@@ -170,7 +171,7 @@
   - `tailor.cmd list --json` → 6 条 active 规则（`r-0001`–`r-0006`；`r-0005` 为 project）。
   - `tailor.cmd correction "这次回复又没有先给结论" --agent dsh --source session` → `Recorded correction (rule: none, agent: dsh, source: session).`（exit 0）——新纠正事件。
   - `tailor.cmd correction "你又没先给结论，直接列步骤了" --rule r-0001 --agent dsh --source session` → `Recorded correction (rule: r-0001, agent: dsh, source: session).`（exit 0）——命中 active 规则 `r-0001` 的复发事件。
-  - `tailor.cmd report --days 7`（exit 0）Growth 区输出：`Corrections recorded in window: 2`；`Recurrences (correction matched an active rule id): 1`；`Recurrence rate: 1/2 = 50.0%`；`Previous window: no baseline`；`### Top Recurring Rules` 含 `**r-0001** x1 (active) [global] \`workflow\`: 回答先给结论，再给步骤`；`### Prune Summary` 四桶计数均为 0；并含口径声明（不扫会话日志、不代表遵守率）。
+  - `tailor.cmd report --days 7`（exit 0）Growth 区输出：`Corrections recorded in window: 2`；`Recurrences (correction matched an active rule id): 1`；`Recurrence rate: 1/2 = 50.0%`；`Previous window: no baseline`；`### Top Recurring Rules` 含 `**r-0001** x1 (active) [global] \`workflow\`: <示例规则 A：先给结论，再列步骤>`；`### Prune Summary` 四桶计数均为 0；并含口径声明（不扫会话日志、不代表遵守率）。
   - `tailor.cmd prune`（exit 0）输出 `Read-only suggestions...` 与阈值（`recurrence >= 2`、`stale candidates > 30 day(s)`、`near-duplicate Jaccard >= 0.75`、`active rules > 50`、`dsh block warning >= 52429 bytes`）；四桶均 `_No suggestions._`（1 次复发低于 ≥2 阈值）；`tailor.cmd prune --json` 结构化输出 `high_recurrence` / `pending_candidates` / `near_duplicates` / `budget` 的 `items` 均为空数组。
   - 只读与边界：`tailor.cmd doctor` exit 0，Store 仍为 6 条规则（6 active、0 disabled）、0 候选、1 legacy、21 条事件（含本次 2 条 correction）；report 的 Sync Targets 最近写入仍为 2026-12-20（验收未触发 sync）；纠正原话只写入本地 `events.jsonl`，未进入同步目标文件。
 - 未验证项/限制：复发率只基于显式记录的事件，漏记不进分母、重复记录虚增分母，不扫日志、不是遵守率；`--rule` 必须指向 active 规则；真实 Codex / Claude Code 会话仍待对应 CLI 与真实使用；非 Windows 未人工验收。
@@ -179,8 +180,8 @@
 ### 2026-12-21 — v0.3 只读本地 Web 面板（`tailor ui`）：自动验证 + 真实进程验收
 
 - 自动检查：`npm.cmd run build`、`npm.cmd run typecheck` 通过；`node --test test/ui.test.mjs` 5/5 通过；全量 `node --test test/*.test.mjs` 14 个测试文件 60/60 通过（新增 `test/ui.test.mjs` 5 项，旧 55 项不回归；新增 `src/ui.ts`、`src/ui-page.ts`，`src/cli.ts` 增加 `ui` 命令）；`docs/examples/demo.ps1` 退出码 0（临时目录 `%TEMP%\tailor-demo-fe63debd`）；`git diff --check` 通过。
-- 真实进程验收（临时 store，真实 `~/.tailor`、`~/.dsh` 等未触碰）：临时根 `%TEMP%\tailor-ui-accept-426804a764bf497cb880b2bcbdacc05c`（`tailor-home` / `user-home`）。种子数据：`init` → `add r-0001`（workflow）→ `add r-0002`（communication）→ `disable r-0002` → `candidate c-0001`（quote `make it concise`，agent `dsh`，category `output`）→ `correction "conclusion first please" --rule r-0001 --json` → `import legacy.md` → `sync --target dsh`（`events.jsonl` 共 8 条事件）。
-  - `node dist/cli.js ui --port 0`（在 `D:\DSH PROGRAM\GitHub\tailor`）→ stdout：`Tailor UI is running at http://127.0.0.1:14072`、`Data home: C:\Users\zzy\AppData\Local\Temp\tailor-ui-accept-426804a764bf497cb880b2bcbdacc05c\tailor-home`、`Read-only panel; press Ctrl+C to stop.`；stderr 为空。
+- 真实进程验收（临时 store，真实 `~/.tailor`、`~/.dsh` 等未触碰）：临时根 `%TEMP%\tailor-ui-accept-426804a764bf497cb880b2bcbdacc05c`（`tailor-home` / `user-home`）。种子数据：`init` → `add r-0001`（workflow）→ `add r-0002`（communication）→ `disable r-0002` → `candidate c-0001`（quote `make it concise`，agent `dsh`，category `output`）→ `correction "brief answers please" --rule r-0001 --json` → `import legacy.md` → `sync --target dsh`（`events.jsonl` 共 8 条事件）。
+  - `node dist/cli.js ui --port 0`（在 `<repo>`）→ stdout：`Tailor UI is running at http://127.0.0.1:14072`、`Data home: %TEMP%\tailor-ui-accept-426804a764bf497cb880b2bcbdacc05c\tailor-home`、`Read-only panel; press Ctrl+C to stop.`；stderr 为空。
   - `GET /` → 200 `text/html; charset=utf-8`，44612 字节，含标题“只读仪表盘”，页面无外部脚本标签；提取内联客户端脚本 31814 字节，`node --check` 通过。
   - `GET /api/state` → 200，`version=0.2.0`、`home` 为临时 home、`counts`：`active_rules=1`、`disabled_rules=1`、`candidates=1`、`legacy=1`、`events=8`；`rules=2`、`candidates=1`、`legacy=1`、`report.growth`：`corrections_total=1`、`recurrences=1`、`recurrence_rate=1`、`sync_targets=1`、`doctor.ok=true`、`findings=0`、`profile.totals.active_global_rules=1`。
   - 二次启动复核边界：`GET /nope` → 404；`POST /api/state` → 405 `Allow: GET`；`Host: evil.example` → 400；正常 `GET /api/state` → 200；home 文件哈希前后 6/6 一致（diff=0）；`ui.err.log` 为空。
@@ -223,7 +224,7 @@
 
 - 范围：新增 `src/mcp.ts`（`tailor mcp` stdio MCP server，工具 `tailor.open` / `tailor.refresh`，HTML 资源 `ui://tailor/dashboard/<fingerprint>`，MCP Apps bridge）、`src/cli.ts` 的 `mcp` 命令、`src/ui-page.ts` 的 `window.__tailorLoadState` 钩子；新增 `codex-plugin/`（本地市场 `tailor-local`、插件 `tailor`、`.mcp.json` 启动 `cmd.exe /d /s /c tailor.cmd mcp`、图标、README）与 `test/mcp.test.mjs`。只读边界不变：MCP 只有只读工具与一个 HTML 资源，无写工具、无网络回连、无外部资源/CDN、无新增依赖、无前端构建。
 - 自动化：`npm.cmd run build`、`npm.cmd run typecheck` 通过；`node --test test/mcp.test.mjs` 7/7 通过（initialize、tools/list、tools/call + resources/read、只读与错误路径、内嵌状态页面、stdio 传输、CLI 入口）；全量 `node --test test/*.test.mjs` 72/72 通过；`docs/examples/demo.ps1` 退出码 0。
-- 安装（经 Codex 插件管理器，不手改 profile/config）：`codex.exe plugin marketplace add "D:\DSH PROGRAM\GitHub\tailor\codex-plugin" --json` → `marketplaceName: tailor-local`；`codex.exe plugin add tailor@tailor-local --json` → `pluginId: tailor@tailor-local`、`version: 0.2.0`、`installedPath: %USERPROFILE%\.codex\plugins\cache\tailor-local\tailor\0.2.0`、`authPolicy: ON_INSTALL`；`codex mcp list --json` 显示 `tailor` enabled（stdio、`cmd.exe`、`/d /s /c tailor.cmd mcp`）。Codex 桌面版 `26.1215.5372.0`（`OpenAI.Codex_26.1215.5372.0_x64__2p2nqsd0c76g0`）。
+- 安装（经 Codex 插件管理器，不手改 profile/config）：`codex.exe plugin marketplace add "<repo>\codex-plugin" --json` → `marketplaceName: tailor-local`；`codex.exe plugin add tailor@tailor-local --json` → `pluginId: tailor@tailor-local`、`version: 0.2.0`、`installedPath: %USERPROFILE%\.codex\plugins\cache\tailor-local\tailor\0.2.0`、`authPolicy: ON_INSTALL`；`codex mcp list --json` 显示 `tailor` enabled（stdio、`cmd.exe`、`/d /s /c tailor.cmd mcp`）。Codex 桌面版 `26.1215.5372.0`（`OpenAI.Codex_26.1215.5372.0_x64__2p2nqsd0c76g0`）。
 - 握手排查：首次在 Codex 侧栏 更多 → Open Tailor 出现 `Open Tailor 响应超时`（The app didn't finish initializing within 5 seconds）。经 `.debug-mcp.log`（临时调试，已删除）确认 `tailor mcp` 正常处理 `initialize` / `tools/list` / `resources/read` / `tools/call`；补上 `ui/initialize` 请求中的 `protocolVersion: "2025-06-18"`、确认 `ui/notifications/initialized` 发送后握手成功。另发现 Codex 按 resource URI 缓存 MCP App HTML，导致移除旧 HTML 后仍显示旧页面；改为 `ui://tailor/dashboard/<sha256(VERSION + UI_PAGE + bridgeScript)[:12]>` 后重建即自动失效旧缓存。
 - 实机验收（Codex 桌面版窗口，`Codex` 模式）：侧栏 更多 → **Open Tailor** 打开 `Tailor` 标签页，只读仪表盘显示 `v0.2.0`、生效规则 7、已停用 0、待定候选 0、窗口内纠正 3、复发率 33.3%（1 次复发 / 3 次纠正）、事件总数 24（含 0 条损坏行）、doctor 正常（错误 0 / 警告 1）；数据与 `tailor list` / `report` / `doctor` 一致。点击 `规则` 标签显示 7/7 条规则与搜索/scope/category/state 筛选；点击 `刷新数据` 后数据生成时间由 `2026-12-21 23:33:47` 更新为 `23:34:14`。页面通过 MCP Apps bridge 调 `tailor.refresh` 取数，无直接网络请求。
 - 底部适配（2026-12-21 23:49 复核）：Codex 宿主会在全局入口面板底部叠加其聊天输入条；面板在 iframe 内嵌时自动加 `embedded` 类，`.embedded .app` 增加底部安全间距（默认 120px，移动端 112px，可叠加 `--host-safe-bottom` 与 `safe-area-inset-bottom`），页脚不再被输入条遮挡。重新构建后 Codex 按新 `UI_PAGE` 指纹加载新 URI；回到页面底部（End）确认页脚“只读面板 · 不会修改规则……”完整显示在输入条上方。`node --test test/mcp.test.mjs` 7/7、全量 72/72 通过。宿主聊天输入条本身属于 Codex 窗口 UI，跨源 iframe 无法隐藏，只能避让。
