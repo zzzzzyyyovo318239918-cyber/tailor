@@ -127,7 +127,7 @@ tailor ui --port 0   # 自动选空闲端口并打印 URL
 
    只想临时试一次、不安装：`claude --plugin-dir "<repo>\claude-plugin\plugins\tailor"`。
 3. 新开会话（或运行 `/reload-plugins`）后，输入框上方一行会显示 **`7: 打开 Tailor 面板`** —— 空输入框按 `7`（或点击按钮；Desktop、VS Code 聊天面板与全屏终端均可点击），也可以像以前一样在命令列表里输入 `/tailor`。打开后按键 `1`–`5` 切换标签（总览 / 规则 / 成长 / 健康 / 说明书），**刷新数据** 重新读取状态，**Esc** 把焦点还给输入框。Claude Code 的 mods 不能注册 DSH 那样的侧栏条目或 Codex 那样的设置入口，所以用提示符上方这一行作为可见入口（宿主问卷占用该行时会隐藏，`/tailor` 始终可用）。
-4. 需要带 mods 的 Claude Code：终端 v2.1.287+、Claude Desktop 的 Code 标签页 v2.1.286+、VS Code 扩展聊天面板 v2.1.299+（不拉取 feature flags 的会话例如 Bedrock 需 v2.1.304+）。hooks 在任何模型提供方（Claude 订阅、API key、Bedrock、Vertex、Foundry）下都会运行，但只有上述界面会绘制面板；`claude -p`、Agent SDK 以及 Desktop 的 WSL/SSH 会话不会显示。面板只读、自身不发网络请求、使用宿主自带的 Pane 元素，不新增依赖、无前端构建。
+4. 需要带 mods 的 Claude Code：终端 v2.1.287+、Claude Desktop 的 Code 标签页 v2.1.286+、VS Code 扩展聊天面板 v2.1.299+（不拉取 feature flags 的会话例如 Bedrock 需 v2.1.304+）。hooks 在任何模型提供方（Claude 订阅、API key、Bedrock、Vertex、Foundry）下都会运行，但只有上述界面会绘制面板；`claude -p`、Agent SDK 以及 Desktop 的 WSL/SSH 会话不会显示。面板只读、自身不发网络请求、使用宿主自带的 Pane 元素，不新增依赖、无前端构建。Claude Desktop 与 VS Code 聊天面板中面板为**图形化仪表盘**（内联 SVG：关键指标卡、复发率环图、分类/活动图、Top 复发规则排名、健康卡、注入预算进度条、来源构成，每块带 `alt` 摘要），终端保持文字行布局。
 
 ### v0.3 不做
 
@@ -140,7 +140,7 @@ tailor ui --port 0   # 自动选空闲端口并打印 URL
 ### 已知限制 / 未实测项
 
 - 真实 Codex CLI 会话（规则同步目标）未测：`tailor sync --target codex` 仅有文件级夹具；Codex 桌面版的只读 MCP 面板已实机验证（T-26）。
-- 真实 Claude Code 交互会话中的面板视觉渲染尚未实测：`claude-plugin/` 已通过 Claude Code 自身 mods 测试工具链（CLI `2.1.355`）的离线测试与静态校验，但开发机没有 Claude 订阅，未在登录会话里实际打开；`tailor sync --target claude-code` 仍只有文件级夹具覆盖。
+- Claude Code 面板视觉：文字版面板（`7: 打开 Tailor 面板` 入口 + 五标签）已在真实 Claude Desktop Code 标签页（自带 Claude Code `2.1.354`，用户截图，2026-12-22）验收通过；图形化版本（Desktop / VS Code 中的内联 SVG）已通过 `claude plugin validate` 与 `claude plugin test` 13/13，并同步到已安装插件缓存，重载后的真机外观待用户截图确认；`tailor sync --target claude-code` 仍只有文件级夹具覆盖。
 - 非 Windows 平台未做人工验收（CI 覆盖 Node 20/22/24）。
 - Growth 指标依赖纠正记录的完整度：漏记的纠正不进分母，重复记录会虚增分母；复发率为零或没有变化也可能只是记录不全，不等于完全遵守。
 - 只读 Web 面板目前由自动化测试和真实进程 HTTP 检查核验；无头环境未做人工浏览器点击走查。面板无鉴权，必须保持只监听 `127.0.0.1`。

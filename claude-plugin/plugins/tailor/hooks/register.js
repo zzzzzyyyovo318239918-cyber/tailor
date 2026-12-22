@@ -5,6 +5,8 @@
 // with Pane elements. Nothing here writes rules, candidates, events, or sync
 // targets, and the hooks module makes no network requests of its own.
 
+import { overviewGraphics, rulesGraphics, growthGraphics, healthGraphics, manualGraphics } from './graphics.js'
+
 const PANE = 'tailor-pane'
 
 const TABS = [
@@ -166,9 +168,13 @@ async function loadState(runProcess) {
 // Pane rendering (pure: only the element kit and redraw/refresh actions)
 // ---------------------------------------------------------------------------
 
-function renderPane(kit, actions) {
+function renderPane(kit, actions, e) {
   const Text = kit.Text
   const Button = kit.Button
+  // Desktop / VS Code / mobile kits ship the `Svg` element and draw real
+  // graphics; the terminal kit keeps the line-based layout below.
+  const graphic = typeof kit.Svg === 'function' && !!e && e.surface !== 'terminal'
+  const bodyColumns = e && e.props && e.props.bodyColumns ? Number(e.props.bodyColumns) : 66
 
   const T = function (key, value, extra) {
     return Text(Object.assign({ key: key, children: [String(value)] }, extra || null))
@@ -182,11 +188,19 @@ function renderPane(kit, actions) {
       }),
     )
   }
+  const svgNode = function (b) {
+    const pxW = Math.max(300, Math.min(640, Math.round(bodyColumns * 8)))
+    const pxH = Math.round((pxW * b.height) / 620)
+    return kit.Svg({ key: b.key, source: b.source, alt: b.alt, width: pxW, height: pxH })
+  }
+  const graphicsColumn = function (key, blocks) {
+    return B(key, { gap: 1 }, blocks.map(svgNode))
+  }
 
   function card(key, title, note, children) {
     const inner = [T(key + '-title', '▎' + title, { bold: true })]
     if (note) inner.push(T(key + '-note', note, { dimColor: true }))
-    return B(key, null, inner.concat(children))
+    return B(key, graphic ? { backgroundColor: '#161e26', padding: 1 } : null, inner.concat(children))
   }
 
   function statRow(key, label, value, sub, tone) {
@@ -223,6 +237,21 @@ function renderPane(kit, actions) {
     const d = state.doctor
     const p = state.prune
     const out = []
+
+    if (graphic) {
+      out.push(graphicsColumn('overview-graphics', overviewGraphics(state)))
+      out.push(
+        B('overview-actions', { flexDirection: 'row', columnGap: 2 }, [
+          Button({ key: 'go-growth', label: '查看成长与周报 →', onPress: function () { return goTab('growth') } }),
+          Button({ key: 'go-health', label: '查看健康检查 →', onPress: function () { return goTab('health') } }),
+        ]),
+      )
+      const candKids = []
+      if (state.candidates.length === 0) candKids.push(T('cand-empty', '没有待定候选。', { dimColor: true }))
+      else state.candidates.forEach(function (c, i) { candKids.push(candidateNode('cand-' + i, c)) })
+      out.push(card('card-candidates', '待定候选', state.candidates.length + ' 条待确认', candKids))
+      return B('overview-body', { gap: 1 }, out)
+    }
 
     let rateTone = 'ok'
     if (g.recurrence_rate !== null && g.recurrence_rate !== undefined) {
@@ -315,6 +344,7 @@ function renderPane(kit, actions) {
       })
 
     const out = []
+    if (graphic && filtered.length > 0) out.push(graphicsColumn('rules-graphics', rulesGraphics(state, filtered)))
     out.push(
       B('rule-toolbar', null, [
         kit.Input({
@@ -404,7 +434,7 @@ function renderPane(kit, actions) {
         parts.push(T(k + '-meta', sourceText(r.source), { dimColor: true }))
         if (r.tags && r.tags.length > 0) parts.push(T(k + '-tags', '标签 ' + r.tags.join(', '), { dimColor: true }))
         if (r.superseded_by) parts.push(T(k + '-sup', '被 ' + r.superseded_by + ' 取代', { dimColor: true }))
-        out.push(B(k, null, parts))
+        out.push(B(k, graphic ? { backgroundColor: '#161e26', padding: 1 } : null, parts))
       })
     }
     return B('rules-body', null, out)
@@ -418,26 +448,30 @@ function renderPane(kit, actions) {
     const p = state.prune
     const out = []
 
-    out.push(statRow('g-corrections', '窗口内纠正', String(g.corrections_total), '最近 ' + r.days + ' 天'))
-    out.push(statRow('g-recurrences', '复发', String(g.recurrences), '命中 active 规则的纠正'))
-    out.push(statRow('g-rate', '复发率', fmtPct(g.recurrence_rate), '复发的纠正 / 全部纠正'))
-    out.push(
-      statRow(
-        'g-prev-rate',
-        '上一窗口复发率',
-        fmtPct(g.previous_window.recurrence_rate),
-        g.previous_window.corrections_total === 0 ? '无基线' : g.previous_window.corrections_total + ' 次纠正',
-      ),
-    )
-    out.push(statRow('g-top-count', 'Top 复发规则', String(g.top_recurring.length), '最多展示 10 条'))
-    out.push(
-      statRow(
-        'g-prune-count',
-        '四桶建议',
-        String(g.prune.high_recurrence + g.prune.pending_candidates + g.prune.near_duplicates + g.prune.budget),
-        '高复发 ' + g.prune.high_recurrence + ' · 候选 ' + g.prune.pending_candidates + ' · 重复 ' + g.prune.near_duplicates + ' · 预算 ' + g.prune.budget,
-      ),
-    )
+    if (graphic) {
+      out.push(graphicsColumn('growth-graphics', growthGraphics(state)))
+    } else {
+      out.push(statRow('g-corrections', '窗口内纠正', String(g.corrections_total), '最近 ' + r.days + ' 天'))
+      out.push(statRow('g-recurrences', '复发', String(g.recurrences), '命中 active 规则的纠正'))
+      out.push(statRow('g-rate', '复发率', fmtPct(g.recurrence_rate), '复发的纠正 / 全部纠正'))
+      out.push(
+        statRow(
+          'g-prev-rate',
+          '上一窗口复发率',
+          fmtPct(g.previous_window.recurrence_rate),
+          g.previous_window.corrections_total === 0 ? '无基线' : g.previous_window.corrections_total + ' 次纠正',
+        ),
+      )
+      out.push(statRow('g-top-count', 'Top 复发规则', String(g.top_recurring.length), '最多展示 10 条'))
+      out.push(
+        statRow(
+          'g-prune-count',
+          '四桶建议',
+          String(g.prune.high_recurrence + g.prune.pending_candidates + g.prune.near_duplicates + g.prune.budget),
+          '高复发 ' + g.prune.high_recurrence + ' · 候选 ' + g.prune.pending_candidates + ' · 重复 ' + g.prune.near_duplicates + ' · 预算 ' + g.prune.budget,
+        ),
+      )
+    }
 
     out.push(
       card('g-note', '口径说明', null, [
@@ -446,23 +480,25 @@ function renderPane(kit, actions) {
       ]),
     )
 
-    const topKids = []
-    if (g.top_recurring.length === 0) {
-      topKids.push(T('g-top-empty', '当前窗口还没有复发记录。', { dimColor: true }))
-    } else {
-      g.top_recurring.forEach(function (item, i) {
-        const k = 'g-top-' + i
-        topKids.push(T(k + '-head', item.rule_id + ' · ' + stateLabel(item.state) + ' · × ' + item.count + (item.category ? ' · ' + catName(item.category) : '') + (item.scope ? ' · ' + scopeText(item.scope, item.project_path) : ''), { bold: true }))
-        topKids.push(T(k + '-text', item.text))
-      })
-    }
-    out.push(card('g-top', '复发最多的规则（Top Recurring Rules）', '规则之后被停用仍会显示并标注状态', topKids))
+    if (!graphic) {
+      const topKids = []
+      if (g.top_recurring.length === 0) {
+        topKids.push(T('g-top-empty', '当前窗口还没有复发记录。', { dimColor: true }))
+      } else {
+        g.top_recurring.forEach(function (item, i) {
+          const k = 'g-top-' + i
+          topKids.push(T(k + '-head', item.rule_id + ' · ' + stateLabel(item.state) + ' · × ' + item.count + (item.category ? ' · ' + catName(item.category) : '') + (item.scope ? ' · ' + scopeText(item.scope, item.project_path) : ''), { bold: true }))
+          topKids.push(T(k + '-text', item.text))
+        })
+      }
+      out.push(card('g-top', '复发最多的规则（Top Recurring Rules）', '规则之后被停用仍会显示并标注状态', topKids))
 
-    const actKids = []
-    ACTIVITY.forEach(function (def) {
-      actKids.push(T('g-act-' + def[0], def[1] + '  ' + String(r.activity[def[0]] || 0)))
-    })
-    out.push(card('g-activity', '窗口内活动', '最近 ' + r.days + ' 天', actKids))
+      const actKids = []
+      ACTIVITY.forEach(function (def) {
+        actKids.push(T('g-act-' + def[0], def[1] + '  ' + String(r.activity[def[0]] || 0)))
+      })
+      out.push(card('g-activity', '窗口内活动', '最近 ' + r.days + ' 天', actKids))
+    }
 
     const highKids = []
     if (p.high_recurrence.items.length === 0) {
@@ -502,19 +538,23 @@ function renderPane(kit, actions) {
     const p = state.prune
     const out = []
 
-    out.push(statRow('h-doctor', 'doctor 状态', d.ok ? '正常' : '有问题', d.ok ? '未发现 error 级问题' : '存在 error 级问题', d.ok ? 'ok' : 'danger'))
-    out.push(statRow('h-errors', '错误', String(d.counts.errors), 'doctor findings', d.counts.errors > 0 ? 'danger' : null))
-    out.push(statRow('h-warnings', '警告', String(d.counts.warnings), 'doctor findings', d.counts.warnings > 0 ? 'warn' : null))
-    out.push(statRow('h-rules', '规则 / 候选', d.counts.active_rules + ' / ' + d.counts.candidates, d.counts.rules + ' 条规则（含停用）· ' + d.counts.legacy + ' legacy'))
-    out.push(statRow('h-events', '事件', String(d.counts.events), 'events.jsonl 可解析行数'))
-    out.push(
-      statRow(
-        'h-prune',
-        '四桶建议',
-        String(p.high_recurrence.items.length + p.pending_candidates.items.length + p.near_duplicates.items.length + p.budget.items.length),
-        '只读，不自动修改',
-      ),
-    )
+    if (graphic) {
+      out.push(graphicsColumn('health-graphics', healthGraphics(state)))
+    } else {
+      out.push(statRow('h-doctor', 'doctor 状态', d.ok ? '正常' : '有问题', d.ok ? '未发现 error 级问题' : '存在 error 级问题', d.ok ? 'ok' : 'danger'))
+      out.push(statRow('h-errors', '错误', String(d.counts.errors), 'doctor findings', d.counts.errors > 0 ? 'danger' : null))
+      out.push(statRow('h-warnings', '警告', String(d.counts.warnings), 'doctor findings', d.counts.warnings > 0 ? 'warn' : null))
+      out.push(statRow('h-rules', '规则 / 候选', d.counts.active_rules + ' / ' + d.counts.candidates, d.counts.rules + ' 条规则（含停用）· ' + d.counts.legacy + ' legacy'))
+      out.push(statRow('h-events', '事件', String(d.counts.events), 'events.jsonl 可解析行数'))
+      out.push(
+        statRow(
+          'h-prune',
+          '四桶建议',
+          String(p.high_recurrence.items.length + p.pending_candidates.items.length + p.near_duplicates.items.length + p.budget.items.length),
+          '只读，不自动修改',
+        ),
+      )
+    }
 
     const docKids = []
     if (d.findings.length === 0) {
@@ -605,12 +645,16 @@ function renderPane(kit, actions) {
     const pr = state.profile
     const out = []
 
-    out.push(statRow('m-global', '生效全局规则', String(pr.totals.active_global_rules), '仅 global + active'))
-    out.push(statRow('m-corrections', '来自纠正', String(pr.totals.corrections), 'correction 来源'))
-    out.push(statRow('m-manual', '来自手工', String(pr.totals.manual), 'manual 来源'))
-    out.push(statRow('m-quotes', '带原话', String(pr.totals.with_quote), '可追溯原话'))
-    out.push(statRow('m-project', '项目规则', String(state.counts.active_rules - pr.totals.active_global_rules), '不在此说明书，仅全局规则'))
-    out.push(statRow('m-candidates', '候选', String(state.counts.candidates), '未确认，不进入说明书'))
+    if (graphic) {
+      out.push(graphicsColumn('manual-graphics', manualGraphics(state)))
+    } else {
+      out.push(statRow('m-global', '生效全局规则', String(pr.totals.active_global_rules), '仅 global + active'))
+      out.push(statRow('m-corrections', '来自纠正', String(pr.totals.corrections), 'correction 来源'))
+      out.push(statRow('m-manual', '来自手工', String(pr.totals.manual), 'manual 来源'))
+      out.push(statRow('m-quotes', '带原话', String(pr.totals.with_quote), '可追溯原话'))
+      out.push(statRow('m-project', '项目规则', String(state.counts.active_rules - pr.totals.active_global_rules), '不在此说明书，仅全局规则'))
+      out.push(statRow('m-candidates', '候选', String(state.counts.candidates), '未确认，不进入说明书'))
+    }
 
     out.push(card('m-note', 'Personal AI Manual（Tailor Profile）', '只读', [T('m-note-scope', pr.scope_note, { dimColor: true })]))
 
@@ -662,16 +706,22 @@ function renderPane(kit, actions) {
         'tabs',
         { flexDirection: 'row', columnGap: 1 },
         TABS.map(function (tab) {
-          return Button({
+          const btn = {
             key: 'tab-' + tab.id,
             label: (activeTab === tab.id ? '● ' : '') + tab.label,
             hotkey: tab.hotkey,
-            plain: true,
-            dimColor: activeTab !== tab.id,
             onPress: function () {
               return goTab(tab.id)
             },
-          })
+          }
+          if (graphic) {
+            btn.label = tab.label
+            btn.variant = activeTab === tab.id ? 'primary' : 'secondary'
+          } else {
+            btn.plain = true
+            btn.dimColor = activeTab !== tab.id
+          }
+          return Button(btn)
         }),
       ),
     )
@@ -769,6 +819,6 @@ export function register(on) {
       })
       return redraw()
     }
-    return renderPane(kit, { redraw: redraw, refresh: refresh })
+    return renderPane(kit, { redraw: redraw, refresh: refresh }, e)
   })
 }

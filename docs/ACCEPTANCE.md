@@ -245,3 +245,18 @@
 - 实现：`claude-plugin/plugins/tailor/hooks/register.js` 新增 `ui.render{component:'AbovePrompt'}` hook——`e.props.hasSurvey` 时直接 `next(e)` 让出 band；否则渲染入口 `Button`（`key:'open-tailor'`，`onPress` 先运行 `tailor ui --json` 再 `$.ui.open`），把 `await next(e)`（其它 mod 的行）放进不带尺寸/定位/溢出属性的 `Box` 的 children 以兼容 v2.1.323 之前共享 band 的旧宿主；`$.ui.open` 改为内联在 `command.run` 与 `onPress`，不再抽 helper（宿主 mods loader 静态拒绝把 `$` 传给本文件未声明的 helper：`$ is passed to "openPane", which is not a function declared at the top of this file`）。`claude-plugin/plugins/tailor/tests/tailor.test.ts` 新增 `bandProps` helper 与 2 个测试：band 入口按钮在 terminal/desktop 下渲染（label/hotkey `7`/plain/提示文本），`ui.press({key:'open-tailor'})` 触发 `['tailor','ui','--json']` 并打开 `{id:'tailor-pane',focus:true,closeOnEscape:true}` 且随后 Pane 正常渲染；宿主问卷（`hasSurvey:true`）时无入口且保留其它 mod 的行。
 - 自动化（宿主）：`claude plugin validate .` 通过（hooks 报告 `session.start`、`command.run{command=tailor}`、`ui.render{component=AbovePrompt}`、`ui.render{component=Pane}`）；`claude plugin test` 11/11 通过（0 fail）。Tailor 侧 `npm.cmd run build`、`npm test` 82/82 通过。
 - 未验证：真实登录的 Claude Code 交互会话中 band 入口的视觉渲染与点击/热键（本机无 Claude 订阅，停在离线宿主测试与静态校验）；band 被宿主问卷占用或被用户折叠时不显示入口，`/tailor` 仍可用。未改版本号、未推送。
+
+### 2026-12-22 — T-29 真机验收：Claude Desktop Code 标签页（用户截图）
+
+- 环境：用户 Claude Desktop 自带 Claude Code `2.1.354`，Windows；用户同意后按插件管理流程把本地市场 `<repo>\claude-plugin`（`tailor-local`）与插件 `tailor@tailor-local` 0.2.0 以 user 作用域安装到用户真实 `~/.claude`（`claude plugin marketplace add` + `claude plugin install`；仅备份并追加 `settings.json` 的 `extraKnownMarketplaces` / `enabledPlugins`，原 `env` 未动）。安装前 `~/.claude/settings.json` 备份于 `%TEMP%\tailor-claude-settings-backup-20261222-161158.json`。
+- 现象一（安装前）：用户在 Code 标签页输入 `/tailor`，Claude 回复 “`/tailor` isn't installed in this session …”。原因：此前插件只在临时 `CLAUDE_CONFIG_DIR` 测试，从未装入真实配置。
+- 真机证据（用户截图，2026-12-22 16:13–16:14）：安装并新开会话后，输入框上方出现 **`7: 打开 Tailor 面板`**（旁注 `只读 · 规则 / 成长 / 健康`）；打开后的 Claude 侧面板渲染了实时 `tailor ui --json` 数据：v0.2.0、数据生成 2026-12-22 16:13:18、生效规则 11（全局 10 · 项目 1）、待定候选 0、窗口内纠正 3、复发率 33.3%、事件总数 30；总览、成长快照、健康摘要、同步目标（codex/dsh）与待定候选均有内容；`/tailor` 命令此前报“未安装”的问题不再出现（命令列表/入口由插件提供）。截图见会话附件 `8d509d43…`（文字版）。
+- 结论：文字版 Pane 在真实登录会话中完成视觉与数据验收（不再依赖 Claude 订阅假设，用户用 Desktop 自带 Claude Code）。
+- 遗留：图形化版本（见下条）已同步到 `~/.claude/plugins/cache/tailor-local/tailor/0.2.0/hooks/`（`register.js`、`graphics.js` 哈希与仓库一致），需在 Claude Desktop 执行 `/reload-plugins` 或新开会话后截图确认；缓存为插件管理器副本，不手改源码目录以外的配置。
+
+### 2026-12-22 — T-29 补充：Claude Desktop 图形化 Pane（SVG，离线验证）
+
+- 触发：用户看了文字版 Pane 后问“没有更图形化的吗”。
+- 实现：新增 `claude-plugin/plugins/tailor/hooks/graphics.js`（纯函数内联 SVG 构建器，无 Node API / 无 I/O / 无外部资源）：总览 5 块（关键指标 KPI 卡、成长快照+健康摘要双栏卡、窗口内活动条、规则分类堆叠条、同步目标注入预算进度条），规则 1 块，成长 3 块，健康 3 块，说明书 1 块；每块带 `alt` 摘要。`register.js` 在宿主提供 `Svg` 且 `e.surface !== 'terminal'` 时使用图形布局（卡片底色、`variant` 标签按钮、行内 `Svg` 元素），终端保持原文字布局；图形下方保留口径说明、prune 建议、doctor findings、说明书正文等宿主 `Text`；规则页搜索/状态/分类过滤后图形随之重绘；总览的「查看成长与周报」「查看健康检查」仍可切页。只读边界不变：数据仍来自一次 `tailor ui --json`，无写操作、无网络、无轮询、无新依赖。
+- 自动化（宿主）：Claude Code CLI `2.1.355` 临时配置下 `claude plugin validate claude-plugin/plugins/tailor` 通过；`claude plugin test` 在 `claude-plugin/plugins/tailor` 上运行 **13/13** 通过（新增/更新：terminal 面保持文字断言且无 Svg；desktop 面出现 `Svg` 数量、`alt`、SVG 源码含状态数据（100.0%、生效规则、待定候选、Lead with the conclusion first.、AGENTS.md、医生/四桶/预算/来源等）；desktop 各标签图形与过滤重绘；desktop 标签按钮 `variant`；总览行动按钮切页）。发现宿主 `Svg` 节点会丢弃 `key` prop（`findAll({type:'Svg'})` 的 `alt/source` 可用），测试改为按 `alt` 定位。夹具脱敏未变。
+- 未验证：图形化版本在真实 Claude Desktop 会话中的视觉渲染（已同步安装缓存，待用户 `/reload-plugins`/新会话截图确认）；VS Code 面板、非 Windows 平台未真机验证；终端版仍为文字布局。

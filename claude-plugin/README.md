@@ -6,7 +6,8 @@ This folder is a local Claude Code plugin marketplace that installs the **Tailor
 
 - Adds a **`7: 打开 Tailor 面板`** entry button in the row above the prompt, plus a `/tailor` command, that open a **Tailor** pane (tabs: 总览 / 规则 / 成长 / 健康 / 说明书).
 - Reads the same state projection as `tailor ui`, `tailor ui --json`, the DSH panel, and the Codex panel: `tailor ui --json` is run once when the pane opens and again on **刷新数据**.
-- Draws the pane with the host's own Pane elements (`Box` / `Text` / `Button`), so it follows the Claude Code terminal theme and works in the terminal, the Desktop app's Code tab, and the VS Code extension chat panel.
+- In the Desktop app and VS Code chat panel (hosts that ship the `Svg` element) the pane is a **graphical dashboard**: inline SVG KPI cards, a recurrence donut, stacked category bars, a growth activity chart, a top-recurring-rules ranking, health/doctor summary tiles, injection-budget progress bars and a global-rule source breakdown, with host `Button` tab pills. Every graphic carries an `alt` summary for assistive technology. No external assets, fonts, or libraries are loaded.
+- In the terminal (no `Svg` element) the pane falls back to the same data as host `Box` / `Text` rows, so it follows the terminal theme and keeps every figure, tab, search and filter working on every surface (terminal, Desktop Code tab, VS Code chat panel).
 - Never writes to `~/.tailor`, `AGENTS.md`, or any sync target, and makes no network requests of its own.
 
 ## Prerequisites
@@ -47,6 +48,7 @@ If `claude` is not on `PATH`, use the bundled `claude.exe` (for example under `%
 - **Entry point.** Claude Code's mods API has no sidebar item or settings entrypoint to register, so unlike the DSH sidebar entry and the Codex settings entry, the visible entry is a row above the prompt (`ui.render` with `component: 'AbovePrompt'`, a `Button` with `hotkey: '7'` and `plain: true`). It shows while the prompt is empty, hides while a host survey occupies the band, and disappears if the user collapses the band. `/tailor` in the command list always opens the pane.
 - `/tailor` opens (or focuses) the **Tailor** pane, focused. Keys `1`–`5` switch tabs; **Tab** moves focus between buttons; **Enter** activates the focused button; **Esc** returns focus to the prompt.
 - **刷新数据** re-runs `tailor ui --json` and redraws with the latest snapshot. The footer states that the pane is read-only.
+- **Graphics.** 总览 draws five cards (关键指标 / 成长快照 + 健康摘要 / 窗口内活动 / 规则分类分布 / 同步目标); 规则 draws the rule distribution; 成长 draws the recurrence gauge, activity chart and top-recurring ranking; 健康 draws doctor state, the four prune buckets, and per-target injection-budget bars; 说明书 draws the manual source donut and category bars. The line-based notes below each graphic (口径说明, prune suggestions, doctor findings, manual text) stay as host `Text`.
 - If `tailor` can't be started or returns an error, the pane shows the reason with a **重试** button. On Windows, when a bare `tailor` spawn fails, the mod retries through `cmd.exe /d /s /c tailor.cmd ui --json` (npm installs create `tailor.cmd`).
 - The pane doesn't poll and doesn't auto-refresh; data is read when `/tailor` runs and when **刷新数据** is pressed. The state comes from the same `buildUiState` as `tailor ui` and the other panels.
 
@@ -57,6 +59,7 @@ If `claude` is not on `PATH`, use the bundled `claude.exe` (for example under `%
 - `plugins/tailor/.claude-plugin/icon.png` — 512×512 icon.
 - `plugins/tailor/hooks/hooks.json` — registers the hooks module (`./register.js`).
 - `plugins/tailor/hooks/register.js` — the mods module: registers `/tailor`, draws the entry button above the prompt, runs `tailor ui --json`, renders the Pane.
+- `plugins/tailor/hooks/graphics.js` — pure inline-SVG builders for the Desktop/VS Code graphics (no I/O, no Node APIs). Imported by `register.js`.
 - `plugins/tailor/tests/tailor.test.ts` — offline `claude plugin test` suite (fake process stub, sanitized fixture).
 - `plugins/tailor/tests/fixtures/state.ts` — sanitized Tailor state used by the tests.
 - `plugins/tailor/README.md` — plugin-level README.
@@ -74,8 +77,8 @@ Pop-Location
 
 ## Verification status
 
-- Verified on 2026-12-22 with Claude Code CLI `2.1.355` (installed into a temporary directory, not on `PATH`): `claude plugin validate` passes (hooks now report `ui.render{component=AbovePrompt}` in addition to `session.start`, `command.run{command=tailor}`, `ui.render{component=Pane}`); `claude plugin test` runs 11 tests, all pass. Beyond the original 9 (command registration and `tailor ui --json` invocation, pane open, five tabs, rules search/filters, error + retry, invalid JSON, Windows `cmd.exe` fallback, both-spawn failure message), 2 cover the band entry: the `7: 打开 Tailor 面板` button renders (terminal + desktop) with its hint, pressing it runs `tailor ui --json` and opens the pane, and the band yields to a host survey while keeping a later mod's row (pre-2.1.323 band); Tailor's full test suite passes (82/82).
-- Not verified: visual rendering inside a real interactive, signed-in Claude Code session. The development machine has no Claude subscription, so the pane is covered by the host's own mods test harness and static validation only.
+- Verified on 2026-12-22 with Claude Code CLI `2.1.355` (installed into a temporary directory, not on `PATH`): `claude plugin validate` passes (hooks report `session.start`, `command.run{command=tailor}`, `ui.render{component=AbovePrompt}`, `ui.render{component=Pane}`); `claude plugin test` runs 13 tests, all pass. They cover command registration and `tailor ui --json` invocation, pane open, the band entry button (`7: 打开 Tailor 面板`, terminal + desktop, hotkey/click, survey yield, pre-2.1.323 band compatibility), the same projection on the terminal surface, the graphics dashboard on every tab (Svg count, alt text, SVG source contents, filtered rules chart, growth/health/manual cards, desktop tab variants, overview action buttons), rules search/filters, error + retry, invalid JSON, Windows `cmd.exe` fallback, and both-spawn failure message. Tailor's full test suite passes (82/82).
+- Verified in a real Claude Desktop Code-tab session on 2026-12-22 (bundled Claude Code `2.1.354`, plugin installed into the user's own `~/.claude` through `claude plugin marketplace add` + `claude plugin install`): the session listed `7: 打开 Tailor 面板` above the prompt and `/tailor` no longer reported "not installed"; opening the pane rendered the Tailor dashboard with the live Tailor state (the text-based version). The later graphical revision was synced into the installed plugin cache; its visual check in a reloaded session is still pending user confirmation (see `docs/ACCEPTANCE.md`).
 
 ## Notes
 

@@ -85,6 +85,13 @@ async function openTailor($: any) {
   await $.command.run({ command: 'tailor', args: '' })
 }
 
+// Svg nodes keep their props (source, alt, width, height) but the host drops
+// the element key, so tests locate a graphic by its accessible alt text.
+async function svgByAlt(ui: any, re: RegExp) {
+  const svgs = await ui.findAll({ type: 'Svg' })
+  return svgs.find((s: any) => re.test(String(s.props.alt || '')))
+}
+
 test('session.start registers the tailor command', async ($, on) => {
   const h = harness(on, {})
   await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
@@ -167,22 +174,139 @@ test('overview shows the same projection as the CLI state', async ($, on) => {
   harness(on, {})
   await openTailor($)
 
-  for (const surface of ['terminal', 'desktop'] as const) {
-    const ui = await $.ui.mount(paneProps(surface))
+  // Terminal keeps the line-based layout: every figure is a Text node.
+  const term = await $.ui.mount(paneProps('terminal'))
+  expect(await term.find({ type: 'Text', text: /Make every AI suit you/ })).toBeDefined()
+  expect(await term.find({ type: 'Text', text: /只读面板 · 不会修改规则/ })).toBeDefined()
+  expect(await term.find({ type: 'Text', text: /待定候选/ })).toBeDefined()
+  expect(await term.find({ type: 'Text', text: '生效规则' })).toBeDefined()
+  expect(await term.find({ type: 'Text', text: '已停用' })).toBeDefined()
+  expect(await term.find({ type: 'Text', text: '100.0%' })).toBeDefined()
+  expect(await term.find({ type: 'Text', text: /2 次复发 \/ 2 次纠正/ })).toBeDefined()
+  expect(await term.find({ type: 'Text', text: /● dsh · 全局/ })).toBeDefined()
+  expect(await term.find({ type: 'Text', text: /还没有 sync 记录/ })).toBeUndefined()
+  expect(await term.find({ key: 'tab-overview' })).toBeDefined()
+  expect(await term.find({ key: 'refresh' })).toBeDefined()
+  expect(await term.findAll({ type: 'Svg' })).toHaveLength(0)
+  await term.unmount()
 
-    expect(await ui.find({ type: 'Text', text: /Make every AI suit you/ })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /只读面板 · 不会修改规则/ })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /待定候选/ })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: '生效规则' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: '已停用' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: '100.0%' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /2 次复发 \/ 2 次纠正/ })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /● dsh · 全局/ })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /还没有 sync 记录/ })).toBeUndefined()
-    expect(await ui.find({ key: 'tab-overview' })).toBeDefined()
-    expect(await ui.find({ key: 'refresh' })).toBeDefined()
-    await ui.unmount()
-  }
+  // Desktop draws the same state as Svg graphics cards plus host controls.
+  const ui = await $.ui.mount(paneProps('desktop'))
+  expect(await ui.find({ type: 'Text', text: /Make every AI suit you/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /只读面板 · 不会修改规则/ })).toBeDefined()
+  expect(await ui.find({ key: 'tab-overview' })).toBeDefined()
+  expect(await ui.find({ key: 'refresh' })).toBeDefined()
+  expect(await ui.find({ key: 'go-growth' })).toBeDefined()
+  expect(await ui.find({ key: 'go-health' })).toBeDefined()
+
+  const svgs = await ui.findAll({ type: 'Svg' })
+  expect(svgs.length).toBeGreaterThanOrEqual(5)
+  expect(await svgByAlt(ui, /^关键指标/)).toBeDefined()
+  expect(await svgByAlt(ui, /^成长快照/)).toBeDefined()
+  expect(await svgByAlt(ui, /^窗口内活动/)).toBeDefined()
+  expect(await svgByAlt(ui, /^规则分类分布/)).toBeDefined()
+  expect(await svgByAlt(ui, /^同步目标 1 个/)).toBeDefined()
+  const kpi = await svgByAlt(ui, /^关键指标/)
+  expect(kpi.props.source).toMatch(/^<svg /)
+  expect(kpi.props.source).toContain('100.0%')
+  expect(kpi.props.source).toContain('生效规则')
+  expect(kpi.props.source).toContain('待定候选')
+  expect(kpi.props.width).toBeGreaterThan(300)
+  expect(kpi.props.height).toBeGreaterThan(60)
+  expect(kpi.props.alt).toMatch(/关键指标/)
+  const pulse = await svgByAlt(ui, /^成长快照/)
+  expect(pulse.props.alt).toContain('健康摘要')
+  expect(pulse.props.source).toContain('100.0%')
+  expect(pulse.props.source).toContain('复发率')
+  expect(pulse.props.source).toContain('成长快照')
+  expect(pulse.props.source).toContain('Lead with the conclusion first.')
+  const sync = await svgByAlt(ui, /^同步目标 1 个/)
+  expect(sync.props.source).toContain('AGENTS.md')
+  expect(sync.props.source).toContain('全局')
+  expect(sync.props.alt).toContain('窗口内写入 1 次')
+
+  // The overview action buttons switch tabs like the tab bar does.
+  await ui.press({ key: 'go-growth' })
+  expect(await svgByAlt(ui, /^成长与复发/)).toBeDefined()
+  await ui.press({ key: 'tab-overview' })
+  expect(await svgByAlt(ui, /^关键指标/)).toBeDefined()
+  await ui.unmount()
+})
+
+test('desktop pane draws the graphics dashboard on every tab', async ($, on) => {
+  harness(on, {})
+  await openTailor($)
+
+  const ui = await $.ui.mount(paneProps('desktop'))
+
+  await ui.press({ key: 'tab-rules' })
+  expect(await ui.find({ type: 'Text', text: '显示 2 / 2 条规则' })).toBeDefined()
+  const rules = await svgByAlt(ui, /^规则分布/)
+  expect(rules).toBeDefined()
+  expect(rules.props.source).toContain('显示 2 / 2 条规则')
+  expect(rules.props.source).toContain('生效 1')
+  expect(rules.props.source).toContain('已停用 1')
+  expect(rules.props.source).toContain('沟通')
+  expect(rules.props.source).toContain('流程')
+  await ui.input({ key: 'rule-search', text: 'option' })
+  const filtered = await svgByAlt(ui, /^规则分布/)
+  expect(filtered).toBeDefined()
+  expect(filtered.props.source).toContain('显示 1 / 2 条规则')
+  expect(filtered.props.source).toContain('沟通')
+  expect(filtered.props.source).toContain('生效 0')
+  expect(await ui.find({ type: 'Text', text: 'r-0002' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'r-0001' })).toBeUndefined()
+  await ui.press({ key: 'rule-reset' })
+
+  await ui.press({ key: 'tab-growth' })
+  const gauge = await svgByAlt(ui, /^成长与复发/)
+  expect(gauge).toBeDefined()
+  expect(await svgByAlt(ui, /^窗口内活动/)).toBeDefined()
+  const top = await svgByAlt(ui, /^复发最多的规则/)
+  expect(top).toBeDefined()
+  expect(gauge.props.alt).toMatch(/成长与复发/)
+  expect(gauge.props.source).toContain('100.0%')
+  expect(top.props.source).toContain('r-0001')
+  expect(top.props.source).toContain('Lead with the conclusion first.')
+  // Line-based extras stay visible below the graphics.
+  expect(await ui.find({ type: 'Text', text: /高复发规则（只读建议）/ })).toBeDefined()
+  // No stale line-based stat rows duplicate the graphics.
+  expect(await ui.find({ key: 'g-recurrences' })).toBeUndefined()
+
+  await ui.press({ key: 'tab-health' })
+  const doctor = await svgByAlt(ui, /^Doctor 状态/)
+  expect(doctor).toBeDefined()
+  expect(await svgByAlt(ui, /^四桶建议/)).toBeDefined()
+  expect(await svgByAlt(ui, /^同步目标注入预算/)).toBeDefined()
+  expect(doctor.props.alt).toMatch(/Doctor 状态：正常/)
+  expect(await ui.find({ key: 'h-doctor' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: 'dsh · 全局 · 正常' })).toBeDefined()
+
+  await ui.press({ key: 'tab-manual' })
+  const manual = await svgByAlt(ui, /^个人 AI 规则库/)
+  expect(manual).toBeDefined()
+  expect(manual.props.source).toContain('手工')
+  expect(manual.props.source).toContain('流程')
+  expect(await ui.find({ key: 'm-global' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /Personal AI Manual/ })).toBeDefined()
+
+  await ui.press({ key: 'tab-overview' })
+  expect(await svgByAlt(ui, /^关键指标/)).toBeDefined()
+  await ui.unmount()
+})
+
+test('desktop tab bar uses host button variants when Svg is available', async ($, on) => {
+  harness(on, {})
+  await openTailor($)
+  const ui = await $.ui.mount(paneProps('desktop'))
+
+  const active = await ui.find({ key: 'tab-overview' })
+  expect(active.props.variant).toBe('primary')
+  expect(active.props.label).toBe('总览')
+  const idle = await ui.find({ key: 'tab-rules' })
+  expect(idle.props.variant).toBe('secondary')
+  expect(idle.props.label).toBe('规则')
+  await ui.unmount()
 })
 
 test('rules tab lists rules and filters by search, status, and category', async ($, on) => {
