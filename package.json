@@ -9,6 +9,13 @@
   "files": [
     "dist",
     "skills",
+    "dsh-plugin",
+    "codex-plugin",
+    "claude-plugin/.claude-plugin",
+    "claude-plugin/plugins/tailor/.claude-plugin",
+    "claude-plugin/plugins/tailor/hooks",
+    "claude-plugin/plugins/tailor/README.md",
+    "claude-plugin/README.md",
     "README.md",
     "README.zh-CN.md",
     "LICENSE"

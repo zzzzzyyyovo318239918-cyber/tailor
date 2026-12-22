@@ -33,6 +33,23 @@ This is not "the AI learns you." It is a local, inspectable rule layer that make
 
 ## Quick start
 
+### Match native panels automatically (development build)
+
+One Tailor package includes all three read-only panels. With the current build on PATH, run `tailor init` once, then **`tailor install-ui`**. From a checkout, first run `npm install`, `npm run build` and `npm link`. Keep the installation directory in place because the hosts reference its plugins.
+
+| Host | Where to open the panel after approval |
+|---|---|
+| DSH | Launch Desktop once and quit fully before installing. Reopen it and select **Tailor** in the sidebar. For the Web profile pass `--dsh-profile web`. |
+| Claude Code | Start a new session and press **7** or enter `/tailor`. Rich surfaces show charts and terminals use text. |
+| Codex desktop | Plugins → Manage → Tailor → Open settings. Restart if needed. The current MCP launcher requires Windows and `tailor.cmd`. |
+| Antigravity | Reserved. Use the local URL printed by `tailor ui --port 0`. |
+
+- `tailor install-ui --dry-run` checks executables and bundled assets only. An interactive terminal asks per host, with Enter to skip. Standalone `--json` and redirected input default to preview.
+- For automation, `tailor install-ui --apply dsh,claude-code,codex --json` authorizes just the named hosts. Tailor uses official managers to register local plugins, checks registration and skips existing installs. A failed target returns exit code 1 without blocking the rest. No automatic upgrades, removal or source replacement. Open the actual panel to verify rendering.
+- Set `TAILOR_DSH_BIN`, `TAILOR_CLAUDE_BIN` or `TAILOR_CODEX_BIN` to an absolute CLI path if detection fails. The fallback is `tailor ui --port 0`. Rule sync and `install-skill` remain independent.
+
+### Run the CLI from source
+
 ```powershell
 npm install
 npm run build
@@ -144,7 +161,7 @@ Automatic session-log scanning, inferred corrections, compliance/violation stati
 ### Known untested items / limitations
 
 - Real Codex CLI sessions for `tailor sync --target codex` (file-level fixtures pass); the Codex desktop read-only MCP panel is verified by automated tests and a live desktop walkthrough (T-26).
-- Claude Code pane visuals: the text-based pane (band entry **`7: 打开 Tailor 面板`** + five tabs) is verified in a real Claude Desktop Code-tab session (bundled Claude Code `2.1.354`, user screenshot, 2026-12-22); the graphical revision (inline SVG in Desktop / VS Code) is covered by `claude plugin validate` and 13/13 `claude plugin test` and synced to the installed plugin cache, but its appearance in a reloaded real session is waiting for the user's screenshot. `tailor sync --target claude-code` remains covered by file-level fixtures.
+- Claude Desktop on Windows (Claude Code `2.1.354`, Tailor plugin `0.2.1`) was verified with live data, charts and visible footers on all five tabs. VS Code visuals remain unverified. Tests for `tailor sync --target claude-code` use file fixtures. To upgrade, run `claude plugin update tailor@tailor-local` and start a new Code session. An existing session can keep using the previous plugin after `/reload-plugins`.
 - Non-Windows platforms (path case/symlink checks verified on Windows; CI covers Node 20/22/24).
 - Growth metrics depend on how completely corrections are recorded: missed corrections never enter the denominator, duplicate recordings inflate it, and a zero or unchanged recurrence rate can reflect under-recording rather than perfect compliance.
 - The read-only web panel is verified by automated tests and real-process HTTP checks; no manual browser walkthrough was performed in the headless environment. It has no authentication and must stay bound to `127.0.0.1`.

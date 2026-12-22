@@ -191,7 +191,11 @@ function renderPane(kit, actions, e) {
   const svgNode = function (b) {
     const pxW = Math.max(300, Math.min(640, Math.round(bodyColumns * 8)))
     const pxH = Math.round((pxW * b.height) / 620)
-    return kit.Svg({ key: b.key, source: b.source, alt: b.alt, width: pxW, height: pxH })
+    const chart = kit.Svg({ key: b.key, source: b.source, alt: b.alt, width: pxW, height: pxH })
+    if (e.surface !== 'desktop') return chart
+    // Keep a stable slot in the native scroll tree even when the graphic
+    // leaves the viewport. Desktop 2.1.354 uses a ~20px body row.
+    return B(b.key + '-slot', { minHeight: Math.ceil(pxH / 20), flexShrink: 0 }, [chart])
   }
   const graphicsColumn = function (key, blocks) {
     return B(key, { gap: 1 }, blocks.map(svgNode))
@@ -231,6 +235,26 @@ function renderPane(kit, actions, e) {
 
   // ---- 总览 ---------------------------------------------------------------
 
+  function ruleShortcuts() {
+    function shortcut(status, label, count) {
+      return Button({
+        key: 'go-' + status,
+        label: label + ' ' + count + ' →',
+        onPress: function () {
+          ruleQuery = ''
+          ruleScope = 'all'
+          ruleCat = 'all'
+          ruleStatus = status
+          return goTab('rules')
+        },
+      })
+    }
+    return B('rule-shortcuts', { flexDirection: 'row', columnGap: 1 }, [
+      shortcut('active', '查看生效', state.counts.active_rules),
+      shortcut('disabled', '查看停用', state.counts.disabled_rules),
+    ])
+  }
+
   function overviewBody() {
     const r = state.report
     const g = r.growth
@@ -239,13 +263,16 @@ function renderPane(kit, actions, e) {
     const out = []
 
     if (graphic) {
-      out.push(graphicsColumn('overview-graphics', overviewGraphics(state)))
+      const blocks = overviewGraphics(state)
+      out.push(graphicsColumn('overview-graphics', blocks.slice(0, 2)))
+      out.push(ruleShortcuts())
       out.push(
         B('overview-actions', { flexDirection: 'row', columnGap: 2 }, [
           Button({ key: 'go-growth', label: '查看成长与周报 →', onPress: function () { return goTab('growth') } }),
           Button({ key: 'go-health', label: '查看健康检查 →', onPress: function () { return goTab('health') } }),
         ]),
       )
+      out.push(graphicsColumn('overview-details', blocks.slice(2)))
       const candKids = []
       if (state.candidates.length === 0) candKids.push(T('cand-empty', '没有待定候选。', { dimColor: true }))
       else state.candidates.forEach(function (c, i) { candKids.push(candidateNode('cand-' + i, c)) })
@@ -266,6 +293,7 @@ function renderPane(kit, actions, e) {
     out.push(statRow('stat-rate', '复发率', fmtPct(g.recurrence_rate), g.recurrences + ' 次复发 / ' + g.corrections_total + ' 次纠正', rateTone))
     out.push(statRow('stat-events', '事件总数', String(r.totals.events_total), '含 ' + r.totals.invalid_events + ' 条损坏行'))
 
+    out.push(ruleShortcuts())
     const growthKids = []
     growthKids.push(T('growth-kv1', '纠正 / 复发：' + g.corrections_total + ' / ' + g.recurrences + '（' + fmtPct(g.recurrence_rate) + '）'))
     growthKids.push(
@@ -330,7 +358,7 @@ function renderPane(kit, actions, e) {
         if (ruleCat !== 'all' && r.category !== ruleCat) return false
         if (ruleStatus !== 'all' && r.state !== ruleStatus) return false
         if (q) {
-          const haystack = [r.id, r.text, r.category, r.project_path || '', r.source && r.source.quote ? r.source.quote : ''].join(' ').toLowerCase()
+          const haystack = [r.id, r.text, r.category, catName(r.category), r.project_path || '', r.source && r.source.quote ? r.source.quote : ''].join(' ').toLowerCase()
           if (haystack.indexOf(q) < 0) return false
         }
         return true
@@ -344,13 +372,12 @@ function renderPane(kit, actions, e) {
       })
 
     const out = []
-    if (graphic && filtered.length > 0) out.push(graphicsColumn('rules-graphics', rulesGraphics(state, filtered)))
     out.push(
       B('rule-toolbar', null, [
         kit.Input({
           key: 'rule-search',
           label: '搜索',
-          placeholder: '规则文本 / ID / 原话（回车应用）',
+          placeholder: '规则 / ID / 分类 / 原话（回车应用）',
           value: ruleQuery,
           submitLabel: '查找',
           onSubmit: function (value) {
@@ -416,8 +443,9 @@ function renderPane(kit, actions, e) {
       ]),
     )
 
+    if (graphic && filtered.length > 0) out.push(graphicsColumn('rules-graphics', rulesGraphics(state, filtered)))
     if (filtered.length === 0) {
-      out.push(T('rule-empty', '没有匹配的规则。', { dimColor: true }))
+      out.push(T('rule-empty', state.rules.length ? '没有匹配的规则。可清除筛选后重试。' : '规则库为空，确认规则后会显示在这里。', { dimColor: true }))
     } else {
       filtered.forEach(function (r, i) {
         const k = 'rule-' + i
@@ -689,7 +717,7 @@ function renderPane(kit, actions, e) {
   children.push(
     B('header', { flexDirection: 'row', columnGap: 2 }, [
       T('brand', 'Tailor', { bold: true }),
-      T('brand-sub', 'Make every AI suit you · 个人 AI 规则层 · 只读仪表盘', { dimColor: true }),
+      T('brand-sub', 'Make every AI suit you · 只读', { dimColor: true }),
     ]),
   )
 
@@ -818,6 +846,13 @@ export function register(on) {
         return $.process.run(argv)
       })
       return redraw()
+    }
+    // A plugin reload drops this module's state while the pane stays open:
+    // load once instead of sitting on "正在读取…" until /tailor is run again.
+    if (!state && !loading && !error) {
+      Promise.resolve().then(function () {
+        return refresh()
+      })
     }
     return renderPane(kit, { redraw: redraw, refresh: refresh }, e)
   })

@@ -6,50 +6,28 @@ export const UI_PAGE = `<!doctype html>
 <title>Tailor — 只读仪表盘</title>
 <style>
   :root {
-    --bg: #f3f5f8;
-    --panel: #ffffff;
-    --panel-2: #f8fafc;
-    --ink: #18222e;
-    --muted: #5d6b7a;
-    --line: #e3e9f0;
-    --accent: #0f6b5a;
-    --accent-soft: #e2f3ee;
-    --ok: #1a7f4b;
-    --ok-soft: #e3f5ea;
-    --warn: #8a5a00;
-    --warn-soft: #fdf1da;
-    --danger: #a33a3a;
-    --danger-soft: #fcebea;
-    --muted-soft: #eef1f5;
-    --shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 10px 28px rgba(16, 24, 40, 0.05);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0e141a;
-      --panel: #161e26;
-      --panel-2: #1b242e;
-      --ink: #e7eef5;
-      --muted: #9dafc0;
-      --line: #283541;
-      --accent: #63d3b9;
-      --accent-soft: #163a33;
-      --ok: #83dfac;
-      --ok-soft: #173a26;
-      --warn: #f0c26d;
-      --warn-soft: #3a2f1a;
-      --danger: #f09b9b;
-      --danger-soft: #3d2222;
-      --muted-soft: #202b36;
-      --shadow: none;
-    }
+    color-scheme: light dark;
+    --bg: light-dark(#f3f5f8, #0e141a);
+    --panel: light-dark(#ffffff, #161e26);
+    --panel-2: light-dark(#f8fafc, #1b242e);
+    --ink: light-dark(#18222e, #e7eef5);
+    --muted: light-dark(#5d6b7a, #9dafc0);
+    --line: light-dark(#e3e9f0, #283541);
+    --accent: light-dark(#0f6b5a, #63d3b9);
+    --accent-soft: light-dark(#e2f3ee, #163a33);
+    --ok: light-dark(#1a7f4b, #83dfac);
+    --ok-soft: light-dark(#e3f5ea, #173a26);
+    --warn: light-dark(#8a5a00, #f0c26d);
+    --warn-soft: light-dark(#fdf1da, #3a2f1a);
+    --danger: light-dark(#a33a3a, #f09b9b);
+    --danger-soft: light-dark(#fcebea, #3d2222);
+    --muted-soft: light-dark(#eef1f5, #202b36);
+    --shadow: 0 2px 4px rgba(16, 24, 40, 0.035);
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
   body {
-    background:
-      radial-gradient(1100px 500px at 85% -10%, var(--accent-soft), transparent 60%),
-      radial-gradient(900px 420px at -10% 0%, var(--panel-2), transparent 55%),
-      var(--bg);
+    background: var(--bg);
     color: var(--ink);
     font: 15px/1.55 -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
     min-height: 100vh;
@@ -61,7 +39,7 @@ export const UI_PAGE = `<!doctype html>
   .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .logo {
     width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
-    background: linear-gradient(135deg, var(--accent), #2a8f7b); color: #fff; font-weight: 800; font-size: 20px;
+    background: #106957; color: #fff; font-weight: 800; font-size: 20px;
     box-shadow: var(--shadow); letter-spacing: 0.5px;
   }
   .brand-name { font-size: 20px; font-weight: 750; letter-spacing: 0.2px; }
@@ -73,7 +51,7 @@ export const UI_PAGE = `<!doctype html>
   }
   .btn {
     border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 9px;
-    padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; transition: background 0.15s, border-color 0.15s;
+    padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer;
   }
   .btn:hover { border-color: var(--accent); background: var(--accent-soft); }
   .btn:focus-visible, .tab:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -89,7 +67,7 @@ export const UI_PAGE = `<!doctype html>
   .view { min-height: 62vh; }
   .grid { display: grid; gap: 12px; }
   .stats-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-bottom: 14px; }
-  .cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cols-2 { margin-bottom: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .stat {
     background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 13px; box-shadow: var(--shadow);
@@ -140,7 +118,6 @@ export const UI_PAGE = `<!doctype html>
   }
   .rule-list { display: flex; flex-direction: column; gap: 8px; }
   .rule-card { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 11px 13px; box-shadow: var(--shadow); }
-  .rule-card.is-disabled { opacity: 0.72; }
   .rule-top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 5px; }
   .rule-id { font-weight: 650; color: var(--muted); margin-right: 2px; }
   .rule-text { margin: 0 0 6px; font-size: 14.5px; line-height: 1.55; overflow-wrap: anywhere; }
@@ -178,6 +155,7 @@ export const UI_PAGE = `<!doctype html>
   .section-head h2 { font-size: 16px; margin: 0; }
   .footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; color: var(--muted); font-size: 11.5px; margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--line); }
   .footer .mono { overflow-wrap: anywhere; }
+  #snapshot { margin-bottom: 12px; border-radius: 9px; background: var(--warn-soft); color: var(--warn); padding: 8px 12px; font-size: 13px; }
   .error-box { border: 1px solid var(--danger); background: var(--danger-soft); color: var(--danger); border-radius: 11px; padding: 12px 14px; font-size: 13.5px; overflow-wrap: anywhere; }
   .loading { color: var(--muted); font-size: 13.5px; padding: 18px 2px; }
   .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; vertical-align: -1px; margin-right: 6px; animation: spin 0.8s linear infinite; }
@@ -194,6 +172,66 @@ export const UI_PAGE = `<!doctype html>
     .dup-grid { grid-template-columns: 1fr; }
     .activity-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
+  .app { container-type: inline-size; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .summary { display: grid; grid-template-columns: 1.12fr 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+  .metrics { display: grid; grid-template-columns: 1fr 1fr; align-items: center; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); min-width: 0; }
+  .metrics .stat { border: none; background: transparent; box-shadow: none; padding: 12px; }
+  .metrics .stat + .stat { border-left: 1px solid var(--line); border-radius: 0; }
+  .jump { display: grid; text-align: left; cursor: pointer; border: 0; background: transparent; font: inherit; color: inherit; border-radius: 12px; padding: 14px; height: 100%; align-content: center; }
+  .jump:first-child { background: var(--accent-soft); color: var(--accent); }
+  .jump:first-child .stat-label { color: inherit; font-weight: 650; }
+  .jump:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+  .jump:focus-visible, .btn-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .metrics .stat-value { font-size: 26px; margin: 3px 0; }
+  .metrics .stat-sub, .metrics .stat-label { font-size: 12px; }
+  .pulse { grid-template-columns: auto 1fr; gap: 14px; padding: 12px 16px; }
+  .rate-ring { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; color: var(--accent); background: conic-gradient(currentColor var(--rate), var(--line) 0); }
+  .rate-ring strong { display: grid; place-items: center; width: 62px; height: 62px; background: var(--panel); border-radius: 50%; font-size: 14px; }
+  .rate-ring.warn { color: var(--warn); }
+  .rate-ring.danger { color: var(--danger); }
+  .comparison { display: grid; grid-template-columns: auto minmax(20px, 1fr) auto; align-items: center; gap: 10px; font-size: 13px; margin: 8px 0; }
+  .comparison .bar { min-width: 0; height: 8px; margin: 0; }
+  .comparison + .comparison { color: var(--muted); }
+  .comparison + .comparison .bar > span { background: var(--muted); }
+  .cols-2 > .card { margin-bottom: 0; }
+  .cols-2 .btn-link { margin-top: 10px; min-height: 32px; font-weight: 600; }
+  .cols-2 .kv { margin: 8px 0; grid-template-columns: minmax(80px, 26%) 1fr; row-gap: 9px; }
+  .activity-cell .bar { min-width: 0; height: 4px; margin-top: 8px; }
+  .rule-card.is-disabled { background: var(--panel-2); }
+  .rule-top .pill { white-space: normal; max-width: 100%; }
+  .btn, .tab, .toolbar select, .toolbar input { min-height: 36px; }
+  .tab.active { box-shadow: inset 0 -2px var(--accent); }
+  @container (max-width: 940px) {
+    .summary { grid-template-columns: 1fr 1fr; }
+    .shortcuts { grid-column: 1 / -1; }
+    .stats-grid, .activity-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @container (max-width: 700px) {
+    .cols-2, .dup-grid { grid-template-columns: 1fr; }
+    .tab { padding: 6px 8px; flex: 1; }
+    .tabs { gap: 2px; }
+    .stats-grid, .activity-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @container (max-width: 550px) {
+    .summary { grid-template-columns: 1fr; gap: 8px; }
+    .jump, .metrics .stat { padding: 10px 14px; }
+    .pulse { gap: 18px; }
+    .toolbar input[type="search"] { flex-basis: 100%; }
+    .toolbar select, .toolbar .btn { flex: 1 1 40%; min-width: 0; max-width: none; }
+    .topbar-meta { gap: 5px; }
+    .chip { font-size: 11px; padding: 3px 5px; }
+    .tab { padding-inline: 2px; font-size: 13px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .view > :first-child { animation: tailor-enter 180ms ease-out; }
+    .tab, .btn, .jump { transition: background-color 140ms, box-shadow 140ms, color 140ms; }
+    .bar > span { transform-origin: left; animation: tailor-fill 250ms ease-out; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spinner { animation: none; }
+  }
+  @keyframes tailor-enter { from { opacity: .65; transform: translateY(3px); } }
+  @keyframes tailor-fill { from { transform: scaleX(0); } }
 </style>
 </head>
 <body>
@@ -203,7 +241,7 @@ export const UI_PAGE = `<!doctype html>
       <div class="logo" aria-hidden="true">T</div>
       <div>
         <div class="brand-name">Tailor</div>
-        <div class="brand-sub">Make every AI suit you · 个人 AI 规则层 · 只读仪表盘</div>
+        <div class="brand-sub">个人 AI 规则 · 只读</div>
       </div>
     </div>
     <div class="topbar-meta">
@@ -212,8 +250,9 @@ export const UI_PAGE = `<!doctype html>
       <button id="refresh" class="btn" type="button">刷新数据</button>
     </div>
   </header>
-  <nav id="tabs" class="tabs" aria-label="视图"></nav>
-  <main id="view" class="view" aria-live="polite"></main>
+  <div id="snapshot" role="status" hidden></div>
+  <nav id="tabs" class="tabs" role="tablist" aria-label="视图"></nav>
+  <main id="view" class="view" role="tabpanel"></main>
   <footer class="footer">
     <span>只读面板 · 不会修改规则、候选、事件或同步目标；所有变更须通过 CLI 或 DSH skill 显式确认后执行。</span>
     <span id="meta-home" class="mono"></span>
@@ -362,6 +401,7 @@ export const UI_PAGE = `<!doctype html>
   function goTab(next) {
     tab = next;
     render();
+    document.querySelector('.tab.active').focus({ preventScroll: true });
     if (window.scrollTo) window.scrollTo(0, 0);
   }
 
@@ -379,7 +419,22 @@ export const UI_PAGE = `<!doctype html>
         var active = tab === def[0];
         var b = el('button', 'tab' + (active ? ' active' : ''), def[1]);
         b.type = 'button';
+        b.id = 'tab-' + def[0];
+        b.tabIndex = active ? 0 : -1;
+        b.setAttribute('role', 'tab');
+        b.setAttribute('aria-controls', 'view');
         b.setAttribute('aria-selected', active ? 'true' : 'false');
+        b.addEventListener('keydown', function (event) {
+          var index = tabsDef.indexOf(def);
+          var last = tabsDef.length - 1;
+          if (event.key === 'ArrowRight') index = index === last ? 0 : index + 1;
+          else if (event.key === 'ArrowLeft') index = index === 0 ? last : index - 1;
+          else if (event.key === 'Home') index = 0;
+          else if (event.key === 'End') index = last;
+          else return;
+          event.preventDefault();
+          goTab(tabsDef[index][0]);
+        });
         b.addEventListener('click', function () { goTab(def[0]); });
         nav.appendChild(b);
       })(tabsDef[i]);
@@ -404,27 +459,49 @@ export const UI_PAGE = `<!doctype html>
     if (g.recurrence_rate !== null && g.recurrence_rate >= 0.5) rateTone = 'warn';
     if (g.recurrence_rate !== null && g.recurrence_rate >= 0.75) rateTone = 'danger';
 
-    add(view, statGrid([
-      ['生效规则', state.counts.active_rules, '全局 ' + r.scopes.global_active + ' · 项目 ' + r.scopes.project_active],
-      ['已停用', state.counts.disabled_rules, '保留可追溯，不参与同步'],
-      ['待定候选', state.counts.candidates, '确认前不会同步'],
-      ['窗口内纠正', g.corrections_total, '最近 ' + r.days + ' 天'],
-      ['复发率', fmtPct(g.recurrence_rate), g.recurrences + ' 次复发 / ' + g.corrections_total + ' 次纠正', rateTone],
-      ['事件总数', r.totals.events_total, '含 ' + r.totals.invalid_events + ' 条损坏行']
-    ]));
+    function shortcut(status, label, value, sub) {
+      var control = el('button', 'jump');
+      control.type = 'button';
+      control.addEventListener('click', function () {
+        filters = { q: '', scope: 'all', category: 'all', state: status };
+        goTab('rules');
+      });
+      return add(control, el('span', 'stat-label', label + ' ↗'),
+        el('strong', 'stat-value', value), el('span', 'stat-sub', sub));
+    }
+    var ring = el('div', 'rate-ring ' + rateTone);
+    ring.style.setProperty('--rate', (g.recurrence_rate || 0) * 100 + '%');
+    ring.appendChild(el('strong', '', fmtPct(g.recurrence_rate)));
+    var summary = el('div', 'summary');
+    add(summary,
+      add(el('div', 'metrics shortcuts'),
+        shortcut('active', '生效规则', state.counts.active_rules, '全局 ' + r.scopes.global_active + ' · 项目 ' + r.scopes.project_active),
+        shortcut('disabled', '已停用', state.counts.disabled_rules, '不参与同步')),
+      add(el('div', 'metrics pulse'), ring,
+        add(el('div'), el('strong', '', '近 ' + r.days + ' 天复发率'),
+          el('div', 'stat-sub', g.corrections_total ? g.corrections_total + ' 次纠正 · ' + g.recurrences + ' 次复发' : '尚无纠正记录'),
+          el('div', 'stat-sub', g.previous_window.corrections_total ? '上期 ' + fmtPct(g.previous_window.recurrence_rate) : '上期无基线'))),
+      add(el('div', 'metrics totals'),
+        stat('待定候选', state.counts.candidates, '确认前不同步', state.counts.candidates ? 'warn' : ''),
+        stat('事件总数', r.totals.events_total, '损坏行 ' + r.totals.invalid_events, r.totals.invalid_events ? 'danger' : '')));
+    view.appendChild(summary);
 
     var cols = el('div', 'grid cols-2');
 
     var growthCard = sectionCard('成长快照', '最近 ' + r.days + ' 天');
     var growthBody = el('div');
-    var growthKv = el('dl', 'kv');
-    add(growthKv,
-      el('dt', '', '纠正 / 复发'), el('dd', '', g.corrections_total + ' / ' + g.recurrences + '（' + fmtPct(g.recurrence_rate) + '）'),
-      el('dt', '', '上一等长窗口'), el('dd', '', g.previous_window.corrections_total === 0 ? '无基线（no baseline）' : g.previous_window.corrections_total + ' / ' + g.previous_window.recurrences + '（' + fmtPct(g.previous_window.recurrence_rate) + '）'),
-      el('dt', '', '窗口范围'), el('dd', '', fmtTime(r.window_start) + ' → ' + fmtTime(r.window_end)),
-      el('dt', '', '规则库'), el('dd', '', r.totals.rules_total + ' 条规则（' + r.totals.rules_active + ' 生效 / ' + r.totals.rules_disabled + ' 停用）')
-    );
-    growthBody.appendChild(growthKv);
+    growthBody.appendChild(el('div', 'card-note', fmtTime(r.window_start) + ' → ' + fmtTime(r.window_end)));
+    function comparison(label, period) {
+      var bar = el('div', 'bar');
+      var fill = el('span');
+      fill.style.width = (period.recurrence_rate || 0) * 100 + '%';
+      bar.appendChild(fill);
+      var detail = period.corrections_total
+        ? period.recurrences + ' / ' + period.corrections_total + ' · ' + fmtPct(period.recurrence_rate)
+        : '无记录';
+      return add(el('div', 'comparison'), el('span', '', label), bar, el('strong', '', detail));
+    }
+    add(growthBody, el('h3', 'subhead', '复发次数 / 纠正次数'), comparison('本期', g), comparison('上期', g.previous_window));
     if (g.top_recurring.length > 0) {
       growthBody.appendChild(el('h3', 'subhead', '复发最多的规则'));
       var topWrap = el('div', 'top-recurring');
@@ -445,16 +522,16 @@ export const UI_PAGE = `<!doctype html>
     growthBody.appendChild(growthFoot);
     growthCard.appendChild(growthBody);
 
-    var healthCard = sectionCard('健康摘要', 'doctor + prune');
+    var healthCard = sectionCard('健康摘要', '检查与建议');
     var healthBody = el('div');
     var okRow = el('div', 'subrow');
     add(okRow,
-      pill(d.ok ? 'doctor 正常' : 'doctor 有问题', d.ok ? 'ok' : 'danger'),
+      pill(d.ok ? '检查通过' : '需要检查', d.ok ? 'ok' : 'danger'),
       pill('错误 ' + d.counts.errors, d.counts.errors > 0 ? 'danger' : 'muted'),
       pill('警告 ' + d.counts.warnings, d.counts.warnings > 0 ? 'warn' : 'muted')
     );
     healthBody.appendChild(okRow);
-    healthBody.appendChild(el('h3', 'subhead', '只读瘦身建议'));
+    healthBody.appendChild(el('h3', 'subhead', '规则维护建议'));
     var pruneKv = el('dl', 'kv');
     add(pruneKv,
       el('dt', '', '高复发规则'), el('dd', '', p.high_recurrence.items.length + ' 条（窗口内复发 ≥ ' + p.thresholds.recurrence_min + ' 次）'),
@@ -541,7 +618,7 @@ export const UI_PAGE = `<!doctype html>
     var search = el('input');
     search.type = 'search';
     search.value = filters.q;
-    search.placeholder = '搜索规则文本 / ID / 原话…';
+    search.placeholder = '搜索规则 / ID / 分类 / 原话…';
     search.setAttribute('aria-label', '搜索规则');
     search.addEventListener('input', function () { filters.q = search.value; renderRuleList(); });
 
@@ -564,11 +641,19 @@ export const UI_PAGE = `<!doctype html>
     stateSel.value = filters.state;
     stateSel.addEventListener('change', function () { filters.state = stateSel.value; renderRuleList(); });
 
-    add(toolbar, search, scopeSel, catSel, stateSel);
+    var reset = button('清除筛选', function () {
+      filters = { q: '', scope: 'all', category: 'all', state: 'all' };
+      search.value = '';
+      scopeSel.value = catSel.value = stateSel.value = 'all';
+      renderRuleList();
+      search.focus();
+    });
+    add(toolbar, search, scopeSel, catSel, stateSel, reset);
     view.appendChild(toolbar);
 
     var count = el('div', 'list-count');
     count.id = 'rules-count';
+    count.setAttribute('role', 'status');
     view.appendChild(count);
 
     var list = el('div', 'rule-list');
@@ -594,7 +679,7 @@ export const UI_PAGE = `<!doctype html>
       if (filters.category !== 'all' && r.category !== filters.category) return false;
       if (filters.state !== 'all' && r.state !== filters.state) return false;
       if (q) {
-        var haystack = [r.id, r.text, r.category, r.project_path || '', r.source && r.source.quote ? r.source.quote : ''].join(' ').toLowerCase();
+        var haystack = [r.id, r.text, r.category, catName(r.category), r.project_path || '', r.source && r.source.quote ? r.source.quote : ''].join(' ').toLowerCase();
         if (haystack.indexOf(q) < 0) return false;
       }
       return true;
@@ -607,7 +692,7 @@ export const UI_PAGE = `<!doctype html>
     });
     count.textContent = '显示 ' + filtered.length + ' / ' + state.rules.length + ' 条规则';
     if (filtered.length === 0) {
-      list.appendChild(empty('没有匹配的规则。'));
+      list.appendChild(empty(state.rules.length ? '没有匹配的规则。可清除筛选后重试。' : '规则库为空，确认规则后会显示在这里。'));
       return;
     }
     for (var i = 0; i < filtered.length; i += 1) list.appendChild(ruleCard(filtered[i]));
@@ -675,10 +760,15 @@ export const UI_PAGE = `<!doctype html>
 
     var actCard = sectionCard('窗口内活动', '最近 ' + r.days + ' 天');
     var actGrid = el('div', 'activity-grid');
+    var peak = Math.max(1, ...ACTIVITY.map(function (def) { return r.activity[def[0]] || 0; }));
     for (var a = 0; a < ACTIVITY.length; a += 1) {
       var key = ACTIVITY[a][0];
       var cell = el('div', 'activity-cell');
       add(cell, el('div', 'num', String(r.activity[key] || 0)), el('div', 'lab', ACTIVITY[a][1]));
+      var bar = el('div', 'bar');
+      var fill = el('span');
+      fill.style.width = (r.activity[key] || 0) / peak * 100 + '%';
+      cell.appendChild(add(bar, fill));
       actGrid.appendChild(cell);
     }
     actCard.appendChild(actGrid);
@@ -925,6 +1015,7 @@ export const UI_PAGE = `<!doctype html>
     renderTabs();
     var view = document.getElementById('view');
     clear(view);
+    view.setAttribute('aria-labelledby', 'tab-' + tab);
     if (tab === 'rules') renderRules(view);
     else if (tab === 'growth') renderGrowth(view);
     else if (tab === 'health') renderHealth(view);
@@ -945,6 +1036,7 @@ export const UI_PAGE = `<!doctype html>
     var view = document.getElementById('view');
     clear(view);
     var box = el('div', 'error-box');
+    box.setAttribute('role', 'alert');
     add(box, el('strong', '', '读取失败：'), el('span', '', error && error.message ? error.message : String(error)));
     view.appendChild(box);
     var again = button('重试', function () { load(); });
@@ -962,7 +1054,9 @@ export const UI_PAGE = `<!doctype html>
 
   function load() {
     var refresh = document.getElementById('refresh');
-    if (refresh) refresh.disabled = true;
+    if (refresh.disabled) return;
+    refresh.disabled = true;
+    refresh.textContent = '刷新中…';
     if (!state) showLoading();
     var request = typeof window.__tailorLoadState === 'function'
       ? Promise.resolve(window.__tailorLoadState())
@@ -974,16 +1068,21 @@ export const UI_PAGE = `<!doctype html>
             throw parseError(text, response.status);
           });
         }
+        var notice = document.getElementById('snapshot');
+        notice.hidden = !response.snapshot;
+        notice.textContent = response.snapshot ? '未能刷新，当前显示上次快照。请点击「刷新数据」重试。' : '';
         return response.json();
       })
       .then(function (data) {
         state = data;
-        if (refresh) refresh.disabled = false;
         render();
       })
       .catch(function (error) {
-        if (refresh) refresh.disabled = false;
         showError(error);
+      })
+      .finally(function () {
+        refresh.disabled = false;
+        refresh.textContent = '刷新数据';
       });
   }
 

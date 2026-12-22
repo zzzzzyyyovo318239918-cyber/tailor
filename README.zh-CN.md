@@ -29,6 +29,23 @@
 
 ## 快速开始
 
+### 自动匹配原生面板（开发版）
+
+一份 Tailor 安装包已包含三套只读 UI。安装当前开发包并确保 `tailor` 在 PATH 后，首次运行 `tailor init`，再运行 **`tailor install-ui`**。从源码使用时先执行 `npm install`、`npm run build` 和 `npm link`。保留安装目录，宿主会引用其中的插件。
+
+| 检测到的宿主 | 确认后从哪里打开 |
+|---|---|
+| DSH | 首次启动桌面版后完全退出再安装，重新打开后点侧栏 **Tailor**。使用 Web 配置时加 `--dsh-profile web` |
+| Claude Code | 新开会话，点输入框上方的 **7** 或输入 `/tailor`。富界面显示图表，终端自动显示文字 |
+| Codex 桌面版 | 插件 → 管理 → Tailor → 打开设置，必要时重启。当前 MCP 启动器依赖 Windows 的 `tailor.cmd` |
+| Antigravity | 已预留，暂用 `tailor ui --port 0` 打印的本地网页地址 |
+
+- `tailor install-ui --dry-run` 只检查可执行文件和随包资源。交互终端按宿主询问，按回车跳过。单独使用 `--json` 或重定向输入时只预览。
+- 自动化可用 `tailor install-ui --apply dsh,claude-code,codex --json` 明确授权列表中的宿主。它会通过官方管理器登记本地插件，复查结果，跳过已有项。任一指定宿主不可用时退出码为 1，其他宿主继续。不会升级、卸载或覆盖不同来源。安装登记成功后还需从宿主实际打开验证。
+- 找不到命令时，可用 `TAILOR_DSH_BIN`、`TAILOR_CLAUDE_BIN`、`TAILOR_CODEX_BIN` 指定各自 CLI 的绝对路径。失败时可先用 `tailor ui --port 0`。规则同步和 `install-skill` 仍独立运行。
+
+### 从源码运行 CLI
+
 ```powershell
 npm install
 npm run build
@@ -140,7 +157,7 @@ tailor ui --port 0   # 自动选空闲端口并打印 URL
 ### 已知限制 / 未实测项
 
 - 真实 Codex CLI 会话（规则同步目标）未测：`tailor sync --target codex` 仅有文件级夹具；Codex 桌面版的只读 MCP 面板已实机验证（T-26）。
-- Claude Code 面板视觉：文字版面板（`7: 打开 Tailor 面板` 入口 + 五标签）已在真实 Claude Desktop Code 标签页（自带 Claude Code `2.1.354`，用户截图，2026-12-22）验收通过；图形化版本（Desktop / VS Code 中的内联 SVG）已通过 `claude plugin validate` 与 `claude plugin test` 13/13，并同步到已安装插件缓存，重载后的真机外观待用户截图确认；`tailor sync --target claude-code` 仍只有文件级夹具覆盖。
+- Claude 插件 `0.2.1`（CLI 仍为 `0.2.0`）。Windows Claude Desktop 新会话已验证五页图形与页脚，滚轮可越过「输出」到达「边界」和「项目」。实体触控板未单独验证。更新现有安装时运行 `claude plugin update tailor@tailor-local`，然后新开 Code 会话。旧会话执行 `/reload-plugins` 后仍可能使用旧版。VS Code 外观未实测，`tailor sync --target claude-code` 仍只有文件级夹具覆盖。
 - 非 Windows 平台未做人工验收（CI 覆盖 Node 20/22/24）。
 - Growth 指标依赖纠正记录的完整度：漏记的纠正不进分母，重复记录会虚增分母；复发率为零或没有变化也可能只是记录不全，不等于完全遵守。
 - 只读 Web 面板目前由自动化测试和真实进程 HTTP 检查核验；无头环境未做人工浏览器点击走查。面板无鉴权，必须保持只监听 `127.0.0.1`。

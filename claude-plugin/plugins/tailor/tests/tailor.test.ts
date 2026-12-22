@@ -4,8 +4,7 @@ import fixture from './fixtures/state'
 const PANE = 'tailor-pane'
 const STATE_JSON = JSON.stringify(fixture)
 
-// What Claude Code passes to a ui.render hook for the Tailor pane.
-function paneProps(surface: 'terminal' | 'desktop' = 'terminal') {
+function paneProps(surface: 'terminal' | 'desktop' = 'terminal', bodyRows = 24) {
   return {
     plugin: 'tailor',
     component: 'Pane',
@@ -17,7 +16,7 @@ function paneProps(surface: 'terminal' | 'desktop' = 'terminal') {
       isFocused: true,
       bodyColumns: 66,
       placement: 'inline',
-      scroll: { offset: 0, bodyRows: 24 },
+      scroll: { offset: 0, bodyRows },
       view: {},
     },
   } as const
@@ -295,6 +294,33 @@ test('desktop pane draws the graphics dashboard on every tab', async ($, on) => 
   await ui.unmount()
 })
 
+test('small Desktop panes retain the entire manual and its footer in native scroll order', async ($, on) => {
+  const data = JSON.parse(STATE_JSON)
+  const entries = Array.from({ length: 30 }, (_, i) => ({
+    ...data.profile.categories.workflow[0], id: 'workflow-' + i, text: 'Entry ' + i,
+  }))
+  data.profile.categories.workflow = entries
+  data.profile.totals.active_global_rules = entries.length
+  harness(on, { stdout: JSON.stringify(data) })
+  await openTailor($)
+  for (const [rows, offset] of [[16, 0], [24, 12], [47, 13], [47, 25]]) {
+    const pane = paneProps('desktop', rows)
+    const ui = await $.ui.mount({ ...pane, props: { ...pane.props, scroll: { offset, bodyRows: rows } } })
+    await ui.press({ key: 'tab-manual' })
+    const slot = await ui.find({ key: 'gfx-manual-slot' })
+    const graphic = await ui.find({ type: 'Svg' })
+    expect(slot?.props.flexShrink).toBe(0)
+    expect(slot?.props.minHeight).toBe(Math.ceil(Number(graphic?.props.height) / 20))
+    expect(await ui.find({ type: 'Text', text: 'Entry 0' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Entry 29' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /输出 · output/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /边界 · boundary/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /项目 · project/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /只读面板 · 不会修改规则/ })).toBeDefined()
+    await ui.unmount()
+  }
+})
+
 test('desktop tab bar uses host button variants when Svg is available', async ($, on) => {
   harness(on, {})
   await openTailor($)
@@ -306,6 +332,38 @@ test('desktop tab bar uses host button variants when Svg is available', async ($
   const idle = await ui.find({ key: 'tab-rules' })
   expect(idle.props.variant).toBe('secondary')
   expect(idle.props.label).toBe('规则')
+  await ui.unmount()
+})
+
+test('overview and growth arcs use the reported fraction, shortcuts replace stale filters', async ($, on) => {
+  const data = JSON.parse(STATE_JSON)
+  data.doctor.ok = false
+  data.doctor.counts.errors = 1
+  data.report.growth.corrections_total = 8
+  data.report.growth.recurrence_rate = 0.25
+  harness(on, { stdout: JSON.stringify(data) })
+  await openTailor($)
+  const ui = await $.ui.mount(paneProps('desktop'))
+  for (const [tab, alt] of [['overview', /^成长快照/], ['growth', /^成长与复发/]] as const) {
+    await ui.press({ key: 'tab-' + tab })
+    const chart = await svgByAlt(ui, alt)
+    const arc = chart.props.source.match(/stroke-dasharray="([0-9.]+) ([0-9.]+)"/)
+    expect(Math.round(100 * Number(arc[1]) / Number(arc[2]))).toBe(25)
+  }
+  await ui.press({ key: 'tab-health' })
+  const health = await svgByAlt(ui, /^Doctor 状态/)
+  expect(health.props.source).toContain('需要检查')
+  expect(health.props.source.includes('l 5 6 l 10 -12')).toBe(false)
+  await ui.press({ key: 'tab-overview' })
+  await ui.press({ key: 'go-disabled' })
+  expect(await ui.find({ type: 'Text', text: 'r-0002' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'r-0001' })).toBeUndefined()
+  await ui.input({ key: 'rule-search', text: '沟通' })
+  expect(await ui.find({ type: 'Text', text: '显示 1 / 2 条规则' })).toBeDefined()
+  await ui.press({ key: 'tab-overview' })
+  await ui.press({ key: 'go-active' })
+  expect(await ui.find({ type: 'Text', text: 'r-0001' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'r-0002' })).toBeUndefined()
   await ui.unmount()
 })
 

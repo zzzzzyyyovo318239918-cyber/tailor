@@ -102,7 +102,6 @@ window.__ModuleLoader__.load({
         border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 12.5px; max-width: 180px; }
       .tailor-dsh-root .rule-list { display: flex; flex-direction: column; gap: 8px; }
       .tailor-dsh-root .rule-card { background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; padding: 10px 12px; }
-      .tailor-dsh-root .rule-card.is-disabled { opacity: 0.72; }
       .tailor-dsh-root .rule-top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 5px; }
       .tailor-dsh-root .rule-id { font-weight: 650; color: var(--dsw-alias-label-secondary); margin-right: 2px; }
       .tailor-dsh-root .rule-text { margin: 0 0 6px; font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
@@ -158,6 +157,66 @@ window.__ModuleLoader__.load({
         .tailor-dsh-root .dup-grid { grid-template-columns: 1fr; }
         .tailor-dsh-root .activity-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
+      .tailor-dsh-root .app { container-type: inline-size; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+      .tailor-dsh-root .summary { display: grid; grid-template-columns: 1.12fr 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+      .tailor-dsh-root .metrics { display: grid; grid-template-columns: 1fr 1fr; align-items: center; border: 1px solid var(--dsw-alias-border-l1); border-radius: 14px; background: var(--dsw-alias-bg-layer-1); min-width: 0; }
+      .tailor-dsh-root .metrics .stat { border: none; background: transparent; box-shadow: none; padding: 12px; }
+      .tailor-dsh-root .metrics .stat + .stat { border-left: 1px solid var(--dsw-alias-border-l1); border-radius: 0; }
+      .tailor-dsh-root .jump { display: grid; text-align: left; cursor: pointer; border: 0; background: transparent; font: inherit; color: inherit; border-radius: 12px; padding: 14px; height: 100%; align-content: center; }
+      .tailor-dsh-root .jump:first-child { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, var(--dsw-alias-bg-layer-1)); color: var(--dsw-alias-brand-primary); }
+      .tailor-dsh-root .jump:first-child .stat-label { color: inherit; font-weight: 650; }
+      .tailor-dsh-root .jump:hover { box-shadow: inset 0 0 0 1px var(--dsw-alias-brand-primary); }
+      .tailor-dsh-root .jump:focus-visible, .tailor-dsh-root .btn-link:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
+      .tailor-dsh-root .metrics .stat-value { font-size: 26px; margin: 3px 0; }
+      .tailor-dsh-root .metrics .stat-sub, .tailor-dsh-root .metrics .stat-label { font-size: 12px; }
+      .tailor-dsh-root .pulse { grid-template-columns: auto 1fr; gap: 14px; padding: 12px 16px; }
+      .tailor-dsh-root .rate-ring { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; color: var(--dsw-alias-brand-primary); background: conic-gradient(currentColor var(--rate), var(--dsw-alias-border-l1) 0); }
+      .tailor-dsh-root .rate-ring strong { display: grid; place-items: center; width: 62px; height: 62px; background: var(--dsw-alias-bg-layer-1); border-radius: 50%; font-size: 14px; }
+      .tailor-dsh-root .rate-ring.warn { color: var(--dsw-alias-state-warn-primary); }
+      .tailor-dsh-root .rate-ring.danger { color: var(--dsw-alias-state-error-primary); }
+      .tailor-dsh-root .comparison { display: grid; grid-template-columns: auto minmax(20px, 1fr) auto; align-items: center; gap: 10px; font-size: 13px; margin: 8px 0; }
+      .tailor-dsh-root .comparison .bar { min-width: 0; height: 8px; margin: 0; }
+      .tailor-dsh-root .comparison + .comparison { color: var(--dsw-alias-label-secondary); }
+      .tailor-dsh-root .comparison + .comparison .bar > span { background: var(--dsw-alias-label-secondary); }
+      .tailor-dsh-root .cols-2 > .card { margin-bottom: 0; }
+      .tailor-dsh-root .cols-2 .btn-link { margin-top: 10px; min-height: 32px; font-weight: 600; }
+      .tailor-dsh-root .cols-2 .kv { margin: 8px 0; grid-template-columns: minmax(80px, 26%) 1fr; row-gap: 9px; }
+      .tailor-dsh-root .activity-cell .bar { min-width: 0; height: 4px; margin-top: 8px; }
+      .tailor-dsh-root .rule-card.is-disabled { background: var(--dsw-alias-bg-layer-2); }
+      .tailor-dsh-root .rule-top .pill { white-space: normal; max-width: 100%; }
+      .tailor-dsh-root .btn, .tailor-dsh-root .tab, .tailor-dsh-root .toolbar select, .tailor-dsh-root .toolbar input { min-height: 36px; }
+      .tailor-dsh-root .tab.active { box-shadow: inset 0 -2px var(--dsw-alias-brand-primary); }
+      @container (max-width: 940px) {
+        .tailor-dsh-root .summary { grid-template-columns: 1fr 1fr; }
+        .tailor-dsh-root .shortcuts { grid-column: 1 / -1; }
+        .tailor-dsh-root .stats-grid, .tailor-dsh-root .activity-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      }
+      @container (max-width: 700px) {
+        .tailor-dsh-root .cols-2, .tailor-dsh-root .dup-grid { grid-template-columns: 1fr; }
+        .tailor-dsh-root .tab { padding: 6px 8px; flex: 1; }
+        .tailor-dsh-root .tabs { gap: 2px; }
+        .tailor-dsh-root .stats-grid, .tailor-dsh-root .activity-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      @container (max-width: 550px) {
+        .tailor-dsh-root .summary { grid-template-columns: 1fr; gap: 8px; }
+        .tailor-dsh-root .jump, .tailor-dsh-root .metrics .stat { padding: 10px 14px; }
+        .tailor-dsh-root .pulse { gap: 18px; }
+        .tailor-dsh-root .toolbar input[type="search"] { flex-basis: 100%; }
+        .tailor-dsh-root .toolbar select, .tailor-dsh-root .toolbar .btn { flex: 1 1 40%; min-width: 0; max-width: none; }
+        .tailor-dsh-root .topbar-meta { gap: 5px; }
+        .tailor-dsh-root .chip { font-size: 11px; padding: 3px 5px; }
+        .tailor-dsh-root .tab { padding-inline: 2px; font-size: 13px; }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .tailor-dsh-root .view > :first-child { animation: tailor-dsh-enter 180ms ease-out; }
+        .tailor-dsh-root .tab, .tailor-dsh-root .btn, .tailor-dsh-root .jump { transition: background-color 140ms, box-shadow 140ms, color 140ms; }
+        .tailor-dsh-root .bar > span { transform-origin: left; animation: tailor-dsh-fill 250ms ease-out; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .tailor-dsh-root .spinner { animation: none; }
+      }
+      @keyframes tailor-dsh-enter { from { opacity: .65; transform: translateY(3px); } }
+      @keyframes tailor-dsh-fill { from { transform: scaleX(0); } }
     `;
 
     function fmtTime(iso) {
@@ -274,14 +333,39 @@ window.__ModuleLoader__.load({
       if (g.recurrence_rate !== null && g.recurrence_rate >= 0.5) rateTone = 'warn';
       if (g.recurrence_rate !== null && g.recurrence_rate >= 0.75) rateTone = 'danger';
 
+      function shortcut(status, label, value, sub) {
+        return h('button', { type: 'button', className: 'jump', onClick: () => props.showRules(status) },
+          h('span', { className: 'stat-label' }, label + ' ↗'),
+          h('strong', { className: 'stat-value' }, value),
+          h('span', { className: 'stat-sub' }, sub));
+      }
+      const summary = h('div', { className: 'summary' },
+        h('div', { className: 'metrics shortcuts' },
+          shortcut('active', '生效规则', data.counts.active_rules, '全局 ' + r.scopes.global_active + ' · 项目 ' + r.scopes.project_active),
+          shortcut('disabled', '已停用', data.counts.disabled_rules, '不参与同步')),
+        h('div', { className: 'metrics pulse' },
+          h('div', { className: 'rate-ring ' + rateTone, style: { '--rate': (g.recurrence_rate || 0) * 100 + '%' } },
+            h('strong', null, fmtPct(g.recurrence_rate))),
+          h('div', null,
+            h('strong', null, '近 ' + r.days + ' 天复发率'),
+            h('div', { className: 'stat-sub' }, g.corrections_total ? g.corrections_total + ' 次纠正 · ' + g.recurrences + ' 次复发' : '尚无纠正记录'),
+            h('div', { className: 'stat-sub' }, g.previous_window.corrections_total ? '上期 ' + fmtPct(g.previous_window.recurrence_rate) : '上期无基线'))),
+        h('div', { className: 'metrics totals' },
+          stat('待定候选', data.counts.candidates, '确认前不同步', data.counts.candidates ? 'warn' : ''),
+          stat('事件总数', r.totals.events_total, '损坏行 ' + r.totals.invalid_events, r.totals.invalid_events ? 'danger' : '')));
+
+      function comparison(label, period) {
+        const detail = period.corrections_total
+          ? period.recurrences + ' / ' + period.corrections_total + ' · ' + fmtPct(period.recurrence_rate)
+          : '无记录';
+        return h('div', { key: label, className: 'comparison' }, h('span', null, label),
+          h('div', { className: 'bar' }, h('span', { style: { width: (period.recurrence_rate || 0) * 100 + '%' } })),
+          h('strong', null, detail));
+      }
       const growthCard = card('成长快照', '最近 ' + r.days + ' 天', [
-        h('dl', { key: 'kv', className: 'kv' },
-          h('dt', null, '纠正 / 复发'), h('dd', null, g.corrections_total + ' / ' + g.recurrences + '（' + fmtPct(g.recurrence_rate) + '）'),
-          h('dt', null, '上一等长窗口'), h('dd', null, g.previous_window.corrections_total === 0
-            ? '无基线（no baseline）'
-            : g.previous_window.corrections_total + ' / ' + g.previous_window.recurrences + '（' + fmtPct(g.previous_window.recurrence_rate) + '）'),
-          h('dt', null, '窗口范围'), h('dd', null, fmtTime(r.window_start) + ' → ' + fmtTime(r.window_end)),
-          h('dt', null, '规则库'), h('dd', null, r.totals.rules_total + ' 条规则（' + r.totals.rules_active + ' 生效 / ' + r.totals.rules_disabled + ' 停用）')),
+        h('div', { key: 'window', className: 'card-note' }, fmtTime(r.window_start) + ' → ' + fmtTime(r.window_end)),
+        h('h3', { key: 'label', className: 'subhead' }, '复发次数 / 纠正次数'),
+        comparison('本期', g), comparison('上期', g.previous_window),
         g.top_recurring.length > 0
           ? h('div', { key: 'top' },
               h('h3', { className: 'subhead' }, '复发最多的规则'),
@@ -296,12 +380,12 @@ window.__ModuleLoader__.load({
         h('div', { key: 'foot', className: 'subrow' }, linkButton('查看成长与周报 →', () => goTab('growth'))),
       ]);
 
-      const healthCard = card('健康摘要', 'doctor + prune', [
+      const healthCard = card('健康摘要', '检查与建议', [
         h('div', { key: 'ok', className: 'subrow' },
-          pill(d.ok ? 'doctor 正常' : 'doctor 有问题', d.ok ? 'ok' : 'danger'),
+          pill(d.ok ? '检查通过' : '需要检查', d.ok ? 'ok' : 'danger'),
           pill('错误 ' + d.counts.errors, d.counts.errors > 0 ? 'danger' : 'muted'),
           pill('警告 ' + d.counts.warnings, d.counts.warnings > 0 ? 'warn' : 'muted')),
-        h('h3', { key: 'h', className: 'subhead' }, '只读瘦身建议'),
+        h('h3', { key: 'h', className: 'subhead' }, '规则维护建议'),
         h('dl', { key: 'kv', className: 'kv' },
           h('dt', null, '高复发规则'), h('dd', null, p.high_recurrence.items.length + ' 条（窗口内复发 ≥ ' + p.thresholds.recurrence_min + ' 次）'),
           h('dt', null, '候选积压'), h('dd', null, p.pending_candidates.items.length + ' 条（超过 ' + p.thresholds.candidate_days + ' 天未处理）'),
@@ -329,14 +413,7 @@ window.__ModuleLoader__.load({
           : data.candidates.map((c, i) => candidateCard(c, c.id + ':' + i)));
 
       return h(React.Fragment, null,
-        statGrid([
-          ['生效规则', data.counts.active_rules, '全局 ' + r.scopes.global_active + ' · 项目 ' + r.scopes.project_active],
-          ['已停用', data.counts.disabled_rules, '保留可追溯，不参与同步'],
-          ['待定候选', data.counts.candidates, '确认前不会同步'],
-          ['窗口内纠正', g.corrections_total, '最近 ' + r.days + ' 天'],
-          ['复发率', fmtPct(g.recurrence_rate), g.recurrences + ' 次复发 / ' + g.corrections_total + ' 次纠正', rateTone],
-          ['事件总数', r.totals.events_total, '含 ' + r.totals.invalid_events + ' 条损坏行'],
-        ]),
+        summary,
         h('div', { className: 'grid cols-2' }, growthCard, healthCard),
         syncCard,
         pendingCard);
@@ -344,6 +421,7 @@ window.__ModuleLoader__.load({
 
     function RulesView(props) {
       const data = props.data;
+      const search = React.useRef(null);
       const filters = props.filters;
       const onFilters = props.onFilters;
       const q = filters.q.trim().toLowerCase();
@@ -353,7 +431,7 @@ window.__ModuleLoader__.load({
           if (filters.category !== 'all' && r.category !== filters.category) return false;
           if (filters.state !== 'all' && r.state !== filters.state) return false;
           if (q) {
-            const haystack = [r.id, r.text, r.category, r.project_path || '', r.source && r.source.quote ? r.source.quote : ''].join(' ').toLowerCase();
+            const haystack = [r.id, r.text, r.category, catName(r.category), r.project_path || '', r.source && r.source.quote ? r.source.quote : ''].join(' ').toLowerCase();
             if (haystack.indexOf(q) < 0) return false;
           }
           return true;
@@ -368,9 +446,9 @@ window.__ModuleLoader__.load({
       return h(React.Fragment, null,
         h('div', { className: 'card toolbar' },
           h('input', {
-            type: 'search',
+            type: 'search', ref: search,
             value: filters.q,
-            placeholder: '搜索规则文本 / ID / 原话…',
+            placeholder: '搜索规则 / ID / 分类 / 原话…',
             'aria-label': '搜索规则',
             onChange: (e) => onFilters({ q: e.target.value }),
           }),
@@ -380,10 +458,14 @@ window.__ModuleLoader__.load({
             option('全部分类', 'all'),
             CATS.map((cat) => h('option', { key: cat, value: cat }, catName(cat) + ' ' + cat))),
           h('select', { value: filters.state, 'aria-label': '按状态筛选', onChange: (e) => onFilters({ state: e.target.value }) },
-            option('全部状态', 'all'), option('生效', 'active'), option('已停用', 'disabled'))),
-        h('div', { className: 'list-count' }, '显示 ' + filtered.length + ' / ' + data.rules.length + ' 条规则'),
+            option('全部状态', 'all'), option('生效', 'active'), option('已停用', 'disabled')),
+          h('button', { className: 'btn', type: 'button', onClick: () => {
+            onFilters({ q: '', scope: 'all', category: 'all', state: 'all' });
+            search.current.focus();
+          } }, '清除筛选')),
+        h('div', { className: 'list-count', role: 'status' }, '显示 ' + filtered.length + ' / ' + data.rules.length + ' 条规则'),
         filtered.length === 0
-          ? empty('没有匹配的规则。')
+          ? empty(data.rules.length ? '没有匹配的规则。可清除筛选后重试。' : '规则库为空，确认规则后会显示在这里。')
           : h('div', { className: 'rule-list' }, filtered.map((r, i) => ruleCard(r, r.id + ':' + i))));
     }
 
@@ -405,11 +487,13 @@ window.__ModuleLoader__.load({
                 item.scope ? pill(scopeText(item.scope, item.project_path), 'scope') : null),
               h('div', { className: 'text' }, item.text))));
 
+      const peak = Math.max(1, ...ACTIVITY.map(([key]) => r.activity[key] || 0));
       const actCard = card('窗口内活动', '最近 ' + r.days + ' 天',
         h('div', { className: 'activity-grid' },
           ACTIVITY.map((def, i) => h('div', { className: 'activity-cell', key: i },
             h('div', { className: 'num' }, String(r.activity[def[0]] || 0)),
-            h('div', { className: 'lab' }, def[1])))));
+            h('div', { className: 'lab' }, def[1]),
+            h('div', { className: 'bar' }, h('span', { style: { width: (r.activity[def[0]] || 0) / peak * 100 + '%' } }))))));
 
       const highCard = card('高复发规则（只读建议）', '窗口内复发 ≥ ' + p.thresholds.recurrence_min + ' 次',
         p.high_recurrence.items.length === 0
@@ -600,6 +684,7 @@ window.__ModuleLoader__.load({
       const [error, setError] = React.useState(null);
       const [tab, setTab] = React.useState('overview');
       const [filters, setFilters] = React.useState({ q: '', scope: 'all', category: 'all', state: 'all' });
+      const root = React.useRef(null);
       const loadSeq = React.useRef(0);
 
       const load = React.useCallback(() => {
@@ -637,12 +722,15 @@ window.__ModuleLoader__.load({
 
       const goTab = React.useCallback((next) => {
         setTab(next);
+        root.current.scrollTop = 0;
+        const tabs = root.current.querySelectorAll('[role="tab"]');
+        tabs[TABS.findIndex(([id]) => id === next)].focus({ preventScroll: true });
       }, []);
 
       let body;
       if (error) {
         body = h('div', null,
-          h('div', { className: 'error-box' },
+          h('div', { className: 'error-box', role: 'alert' },
             h('strong', null, '读取失败：'),
             h('span', null, error)),
           h('div', { style: { marginTop: '10px' } },
@@ -664,10 +752,13 @@ window.__ModuleLoader__.load({
       } else if (tab === 'profile') {
         body = h(ProfileView, { data });
       } else {
-        body = h(OverviewView, { data, goTab });
+        body = h(OverviewView, { data, goTab, showRules: (state) => {
+          setFilters({ q: '', scope: 'all', category: 'all', state });
+          goTab('rules');
+        } });
       }
 
-      return h('div', { className: 'tailor-dsh-root' },
+      return h('div', { className: 'tailor-dsh-root', ref: root },
         h('style', null, CSS),
         h('div', { className: 'app' },
           h('header', { className: 'topbar' },
@@ -675,21 +766,35 @@ window.__ModuleLoader__.load({
               h('div', { className: 'logo', 'aria-hidden': true }, 'T'),
               h('div', null,
                 h('div', { className: 'brand-name' }, 'Tailor'),
-                h('div', { className: 'brand-sub' }, 'Make every AI suit you · 个人 AI 规则层 · 只读仪表盘'))),
+                h('div', { className: 'brand-sub' }, '个人 AI 规则 · 只读'))),
             h('div', { className: 'topbar-meta' },
               data ? h('span', { className: 'chip' }, 'v' + data.version) : null,
               data ? h('span', { className: 'chip' }, '数据生成 ' + fmtTime(data.generated_at)) : null,
-              h('button', { className: 'btn', type: 'button', onClick: load, disabled: loading }, '刷新数据'))),
+              h('button', { className: 'btn', type: 'button', onClick: load, disabled: loading }, loading ? '刷新中…' : '刷新数据'))),
           h('nav', { className: 'tabs', 'aria-label': '视图', role: 'tablist' },
-            TABS.map((def) => h('button', {
+            TABS.map((def, index) => h('button', {
               key: def[0],
               type: 'button',
               role: 'tab',
               'aria-selected': tab === def[0] ? 'true' : 'false',
               className: 'tab' + (tab === def[0] ? ' active' : ''),
-              onClick: () => setTab(def[0]),
+              id: 'tailor-tab-' + def[0],
+              tabIndex: tab === def[0] ? 0 : -1,
+              'aria-controls': 'tailor-view',
+              onClick: () => goTab(def[0]),
+              onKeyDown: (event) => {
+                const last = TABS.length - 1;
+                let next;
+                if (event.key === 'ArrowRight') next = index === last ? 0 : index + 1;
+                else if (event.key === 'ArrowLeft') next = index === 0 ? last : index - 1;
+                else if (event.key === 'Home') next = 0;
+                else if (event.key === 'End') next = last;
+                else return;
+                event.preventDefault();
+                goTab(TABS[next][0]);
+              },
             }, def[1]))),
-          h('main', { className: 'view', 'aria-live': 'polite' }, body),
+          h('main', { key: tab, id: 'tailor-view', className: 'view', role: 'tabpanel', 'aria-labelledby': 'tailor-tab-' + tab }, body),
           h('footer', { className: 'footer' },
             h('span', null, '只读面板 · 不会修改规则、候选、事件或同步目标；所有变更须通过 CLI 或 DSH skill 显式确认后执行。'),
             data ? h('span', { className: 'mono' }, data.home) : null)));

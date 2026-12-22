@@ -252,11 +252,31 @@
 - 现象一（安装前）：用户在 Code 标签页输入 `/tailor`，Claude 回复 “`/tailor` isn't installed in this session …”。原因：此前插件只在临时 `CLAUDE_CONFIG_DIR` 测试，从未装入真实配置。
 - 真机证据（用户截图，2026-12-22 16:13–16:14）：安装并新开会话后，输入框上方出现 **`7: 打开 Tailor 面板`**（旁注 `只读 · 规则 / 成长 / 健康`）；打开后的 Claude 侧面板渲染了实时 `tailor ui --json` 数据：v0.2.0、数据生成 2026-12-22 16:13:18、生效规则 11（全局 10 · 项目 1）、待定候选 0、窗口内纠正 3、复发率 33.3%、事件总数 30；总览、成长快照、健康摘要、同步目标（codex/dsh）与待定候选均有内容；`/tailor` 命令此前报“未安装”的问题不再出现（命令列表/入口由插件提供）。截图见会话附件 `8d509d43…`（文字版）。
 - 结论：文字版 Pane 在真实登录会话中完成视觉与数据验收（不再依赖 Claude 订阅假设，用户用 Desktop 自带 Claude Code）。
-- 遗留：图形化版本（见下条）已同步到 `~/.claude/plugins/cache/tailor-local/tailor/0.2.0/hooks/`（`register.js`、`graphics.js` 哈希与仓库一致），需在 Claude Desktop 执行 `/reload-plugins` 或新开会话后截图确认；缓存为插件管理器副本，不手改源码目录以外的配置。
+- 后续图形化验收见 T-31，旧版缓存的重载结论已被新会话实测取代。
 
 ### 2026-12-22 — T-29 补充：Claude Desktop 图形化 Pane（SVG，离线验证）
 
 - 触发：用户看了文字版 Pane 后问“没有更图形化的吗”。
 - 实现：新增 `claude-plugin/plugins/tailor/hooks/graphics.js`（纯函数内联 SVG 构建器，无 Node API / 无 I/O / 无外部资源）：总览 5 块（关键指标 KPI 卡、成长快照+健康摘要双栏卡、窗口内活动条、规则分类堆叠条、同步目标注入预算进度条），规则 1 块，成长 3 块，健康 3 块，说明书 1 块；每块带 `alt` 摘要。`register.js` 在宿主提供 `Svg` 且 `e.surface !== 'terminal'` 时使用图形布局（卡片底色、`variant` 标签按钮、行内 `Svg` 元素），终端保持原文字布局；图形下方保留口径说明、prune 建议、doctor findings、说明书正文等宿主 `Text`；规则页搜索/状态/分类过滤后图形随之重绘；总览的「查看成长与周报」「查看健康检查」仍可切页。只读边界不变：数据仍来自一次 `tailor ui --json`，无写操作、无网络、无轮询、无新依赖。
 - 自动化（宿主）：Claude Code CLI `2.1.355` 临时配置下 `claude plugin validate claude-plugin/plugins/tailor` 通过；`claude plugin test` 在 `claude-plugin/plugins/tailor` 上运行 **13/13** 通过（新增/更新：terminal 面保持文字断言且无 Svg；desktop 面出现 `Svg` 数量、`alt`、SVG 源码含状态数据（100.0%、生效规则、待定候选、Lead with the conclusion first.、AGENTS.md、医生/四桶/预算/来源等）；desktop 各标签图形与过滤重绘；desktop 标签按钮 `variant`；总览行动按钮切页）。发现宿主 `Svg` 节点会丢弃 `key` prop（`findAll({type:'Svg'})` 的 `alt/source` 可用），测试改为按 `alt` 定位。夹具脱敏未变。
-- 未验证：图形化版本在真实 Claude Desktop 会话中的视觉渲染（已同步安装缓存，待用户 `/reload-plugins`/新会话截图确认）；VS Code 面板、非 Windows 平台未真机验证；终端版仍为文字布局。
+- Windows Desktop 后续已在 T-31 实测。VS Code 面板、非 Windows 平台未真机验证，终端仍为文字布局。
+
+## T-31 Claude Desktop 图形与滚动
+
+- 2026-12-22，Windows Claude Desktop 的 Code 标签页，Claude Code `2.1.354`，desktop dock。旧会话重载仍引用旧缓存。经插件管理器更新至 `0.2.1` 后，新会话执行 `/tailor`，核对新版缓存使用标记与运行模块哈希。面板显示的 `0.2.0` 来自 CLI。
+- 实机截图核验了五个标签的图形及页脚。说明书从顶部连续下滚、回顶再分步下滚，两次均越过「输出」到达「边界」「项目」和只读页脚，继续下滚未回弹。总览和规则用滚轮到底，规则末条可见，Home 回顶。健康用 End 到底并用 Home 回顶。成长在当前高度直接显示页脚。
+- 规则按 ID 搜索后图表与列表从 11 条同步缩至 1 条，清除筛选恢复 11 条。点击刷新后生成时间更新。原始截图含个人数据，仅现场核对。
+- 两份清单通过 `claude plugin validate`，隔离配置下 `claude plugin test` 14/14。新增 30 条同分类规则、不同视口高度与偏移的布局回归。构建通过，仓库测试 82/82。实体触控板、VS Code、其他平台未实测。
+
+## T-32 三端面板交互
+
+- 2026-12-22 本地构建、类型检查、Node 测试 84/84，Claude 插件校验通过、宿主离线测试 15/15。DSH 用模拟宿主钩子验证总览跳转、中文分类检索、清除和键盘切页。Claude 覆盖 25% 复发弧长、错误图标、筛选切换及既有小面板滚动。
+- 使用合成数据和模拟 MCP Apps 父窗口，在 Chrome 的 320、375、620、1100 px 视口核验五页宽度、页脚可达、规则搜索、焦点、刷新失败的快照提示与恢复。窄屏启用减少动效。另检查 Claude 总览 SVG 独立渲染。
+- 本次未安装或重载宿主插件。以上不代表 DSH、Codex 设置页或 Claude Desktop 新版真机验收，T-31 仅证明此前版本的滚动表现。
+
+## T-30 统一安装与宿主匹配
+
+- 2026-12-22，Windows、Node 24。构建、类型检查通过。`test/install-ui.test.mjs` 10/10，Claude 插件校验及离线测试 15/15。全量测试复跑 94/94。一次运行中已有的 profile 测试两次生成跨秒，Markdown 仅时间戳不同，未改断言。
+- 真实 npm 包离线安装到含空格和中文的临时路径，工作目录在包外。使用隔离的 Tailor 和各宿主配置执行 `tailor install-ui --dsh-profile web --apply dsh,claude-code,codex`，三端首次均为 installed，第二次均为 existing。交互终端验证默认跳过与逐端授权。商店版 Codex 在 PATH 外也可发现。Claude 用户已启用而当前项目未启用时单独提示。
+- DSH Web 配置中的插件链接可加载状态，Claude 所用 `tailor ui --json`、Codex MCP `tailor.open` 和 DSH 读到同一条合成规则。Codex 管理器列出已启用的 Tailor MCP。Antigravity 返回 reserved 并提示 `tailor ui --port 0`，未调用其安装命令。
+- 限制：DSH Desktop 要先启动一次并完全退出，空白桌面配置下已验证相应失败提示。未变更真实用户配置，未从三个桌面宿主入口重新验收。Codex 当前依赖 Windows 的 `tailor.cmd`，其他系统不登记该适配。

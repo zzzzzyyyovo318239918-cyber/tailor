@@ -1,4 +1,6 @@
 import test from 'node:test';
+import vm from 'node:vm';
+import { buildUiState } from '../dist/ui.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -121,6 +123,73 @@ test('host plugin registers a prefix route on webServer through ctx.effect', () 
   assert.equal(calls[0].kind, 'prefix');
   assert.equal(calls[0].path, ROUTE_PREFIX);
   assert.equal(typeof calls[0].handler, 'function');
+});
+
+test('DSH overview shortcuts, localized search, reset and keyboard navigation share panel state', async () => {
+  const t = makeEnv();
+  for (const args of [['init'], ['add', 'First', '--category', 'communication'],
+    ['add', 'Second', '--category', 'workflow'], ['disable', 'r-0002']]) {
+    assert.equal(runCli(args, { env: t.env, cwd: t.root }).exitCode, 0);
+  }
+  const data = buildUiState({ home: t.home, env: t.env, cwd: t.root });
+  // Exercise the registered panel with host hooks and element props, without a DOM or React dependency.
+  let panel, effect, cursor, nodes, focus;
+  const slots = [];
+  const React = {
+    useState(initial) {
+      const i = cursor++;
+      if (!(i in slots)) slots[i] = initial;
+      return [slots[i], (v) => { slots[i] = typeof v === 'function' ? v(slots[i]) : v; }];
+    },
+    useEffect(fn) { effect = fn; },
+    useRef: (value) => ({ current: value }),
+    useCallback: (fn) => fn,
+    useMemo: (fn) => fn(),
+    createElement(type, props = {}, ...children) {
+      if (typeof type === 'function') return type(props);
+      const node = { ...props, tag: type, children, focus() { focus = node; } };
+      if (node.ref) {
+        node.ref.current = node;
+        node.querySelectorAll = () => nodes.filter(n => n.role === 'tab');
+      }
+      nodes.push(node);
+      return node;
+    },
+  };
+  const window = { __ModuleLoader__: { load({ factory }) {
+    factory(() => React).apply({ slots: {
+      inject: (_, register) => register(),
+      register: (slot, component) => { if (slot.name === 'main') panel = component; },
+    } });
+  } } };
+  vm.runInNewContext(fs.readFileSync(path.join(PLUGIN_DIR, 'client.js'), 'utf8'), {
+    window, fetch: async () => ({ ok: true, text: async () => JSON.stringify(data) }),
+  });
+  function render() { nodes = []; cursor = 0; panel(); }
+  const ids = () => nodes.filter(n => n.className === 'mono rule-id').map(n => n.children[0]);
+  render();
+  effect();
+  await new Promise(resolve => setImmediate(resolve));
+  render();
+  nodes.filter(n => n.className === 'jump')[1].onClick();
+  render();
+  assert.deepEqual(ids(), ['r-0002']);
+  nodes.find(n => n.tag === 'input').onChange({ target: { value: '沟通' } });
+  render();
+  assert.deepEqual(ids(), []);
+  nodes.find(n => n.children[0] === '清除筛选').onClick();
+  assert.equal(focus.tag, 'input');
+  render();
+  assert.deepEqual(ids(), ['r-0001', 'r-0002']);
+  nodes.find(n => n.tag === 'input').onChange({ target: { value: '流程' } });
+  render();
+  assert.deepEqual(ids(), ['r-0002']);
+  nodes.find(n => n.tabIndex === 0).onKeyDown({ key: 'Home', preventDefault() {} });
+  render();
+  nodes.find(n => n.className === 'jump').onClick();
+  render();
+  assert.deepEqual(ids(), ['r-0001']);
+  assert.equal(focus.id, 'tailor-tab-rules');
 });
 
 test('resolvePluginOptions finds the repo build and honors overrides', () => {

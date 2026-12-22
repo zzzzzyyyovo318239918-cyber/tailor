@@ -1,0 +1,174 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { runCli } from '../dist/cli.js';
+import { matchUi } from '../dist/install-ui.js';
+import { runManager } from '../dist/ui-hosts.js';
+
+const windows = process.platform === 'win32';
+const pkg = fileURLToPath(new URL('../', import.meta.url));
+const dshSource = path.join(pkg, 'dsh-plugin');
+const id = 'tailor@tailor-local';
+function fixture(bins = ['dsh', 'claude', 'codex', 'antigravity', 'tailor']) {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'tailor panel 测试 '));
+  const env = { PATH: cwd, HOME: cwd, USERPROFILE: cwd, LOCALAPPDATA: cwd,
+    DSH_HOME: path.join(cwd, 'dsh-home'), TAILOR_HOME: path.join(cwd, 'tailor-home'),
+    CODEX_HOME: path.join(cwd, 'codex-home'), CLAUDE_CONFIG_DIR: path.join(cwd, 'claude-home') };
+  if (windows) env.SystemRoot = process.env.SystemRoot;
+  for (const name of bins) {
+    const file = path.join(cwd, name + (windows ? '.cmd' : ''));
+    fs.writeFileSync(file, windows ? '@echo off\r\necho called > sentinel\r\n' : '#!/bin/sh\n: > sentinel\n', { mode: 0o755 });
+  }
+  const ctx = { cwd, env };
+  return { ...ctx, run: (...args) => runCli(['install-ui', ...args], ctx) };
+}
+
+test('discovery maps all panels from another cwd without running managers or initializing homes', () => {
+  const f = fixture();
+  const before = fs.readdirSync(f.cwd);
+  const result = f.run('--json');
+  assert.equal(result.exitCode, 0);
+  const [dsh, claude, codex, ag] = JSON.parse(result.stdout);
+  assert.equal(dsh.source, dshSource);
+  assert.match(dsh.panel, /sidebar/);
+  assert.match(claude.panel, /\/tailor/);
+  assert.match(codex.panel, /Open settings/);
+  assert.equal(codex.status, windows ? 'ready' : 'failed');
+  assert.equal(ag.status, 'reserved');
+  assert.ok(ag.cli);
+  assert.equal(ag.fallback, 'tailor ui --port 0');
+  assert.equal(f.run('--dry-run').installUi, undefined);
+  assert.equal(f.run().installUi.matches.length, 4);
+  const redirected = spawnSync(process.execPath, [path.join(pkg, 'dist/cli.js'), 'install-ui'],
+    { cwd: f.cwd, env: f.env, input: 'yes\nyes\nyes\n', encoding: 'utf8' });
+  assert.equal(redirected.status, 0);
+  assert.match(redirected.stdout, /--apply/);
+  assert.deepEqual(fs.readdirSync(f.cwd), before);
+});
+
+test('unknown, ambiguous and duplicate approvals fail before any manager can run', () => {
+  const f = fixture();
+  for (const args of [['--apply', 'dsh,all'], ['--apply', 'claude,claude-code'], ['--apply', ''],
+    ['--apply', 'dsh', '--dry-run'], ['--apply', 'dsh', '--apply', 'claude'], ['--apply', '--json'],
+    ['--dsh-profile', '../other'], ['--apply', 'toString'], ['--yes'], ['codex']]) {
+    assert.equal(f.run(...args).exitCode, 1, args.join(' '));
+  }
+  assert.equal(fs.existsSync(path.join(f.cwd, 'sentinel')), false);
+});
+
+test('Windows npm shims keep spaces and ampersands inside a single argument', { skip: !windows }, () => {
+  const f = fixture([]);
+  const shim = path.join(f.cwd, 'sample & tool.cmd');
+  fs.writeFileSync(shim, '@echo off\r\necho %2\r\n');
+  assert.equal(runManager(shim, ['add', 'local & panel'], f).trim(), '"local & panel"');
+  assert.throws(() => runManager(shim, ['%PATH%'], f), /Unsafe Windows/);
+});
+
+test('missing CLIs, missing Tailor and reserved hosts give actionable fallback without execution', () => {
+  const f = fixture(['claude', 'antigravity']);
+  if (process.platform === 'darwin') f.env.TAILOR_DSH_BIN = 'invalid';
+  const result = f.run('--apply', 'dsh,claude,antigravity', '--json');
+  assert.equal(result.exitCode, 1);
+  const rows = JSON.parse(result.stdout);
+  assert.deepEqual(rows.map(m => m.status), [process.platform === 'darwin' ? 'failed' : 'missing', 'failed', 'reserved']);
+  assert.match(rows[1].message, /PATH/);
+  assert.ok(rows.every(m => m.fallback === 'tailor ui --port 0'));
+  assert.equal(fs.existsSync(path.join(f.cwd, 'sentinel')), false);
+});
+
+test('DSH uses only the selected profile and verifies the bundle plus its local package link', () => {
+  const f = fixture();
+  let calls = 0;
+  const manager = (file, args) => {
+    calls++;
+    assert.deepEqual(args, ['plugin', '--profile', 'web', 'add', dshSource]);
+    const dir = path.join(f.env.DSH_HOME, 'profiles/web');
+    fs.mkdirSync(path.join(dir, 'node_modules'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ dsh: { profile: { bundles: ['dsh-tailor-panel'] } } }));
+    fs.symlinkSync(dshSource, path.join(dir, 'node_modules/dsh-tailor-panel'), 'junction');
+    return '';
+  };
+  const run = () => matchUi(f, ['dsh'], 'web', manager)[0];
+  assert.equal(run().status, 'installed');
+  assert.equal(run().status, 'existing');
+  assert.equal(calls, 1);
+  assert.equal(fs.existsSync(path.join(f.env.DSH_HOME, 'profiles/desktop')), false);
+  assert.equal(matchUi(f, ['dsh'], 'desktop', () => '')[0].status, 'failed');
+});
+
+for (const host of ['claude-code', 'codex']) {
+  const codex = host === 'codex';
+  test(host + ' registers a packaged marketplace once, checks enablement and skips a repeat', { skip: codex && !windows }, () => {
+    const f = fixture();
+    const source = path.join(pkg, codex ? 'codex-plugin' : 'claude-plugin');
+    let market = false;
+    let installed = false;
+    const writes = [];
+    const manager = (file, args) => {
+      if (args[1] === 'marketplace' && args[2] === 'list') {
+        const markets = market ? [{ name: 'tailor-local', [codex ? 'root' : 'path']: source }] : [];
+        return JSON.stringify(codex ? { marketplaces: markets } : markets);
+      }
+      if (args[1] === 'list') {
+        const list = installed ? [{ [codex ? 'pluginId' : 'id']: id, enabled: true }] : [];
+        return JSON.stringify(codex ? { installed: list } : list);
+      }
+      writes.push(args);
+      if (args[1] === 'marketplace') market = true;
+      else installed = true;
+      return '';
+    };
+    const run = () => matchUi(f, [host], 'desktop', manager)[0];
+    assert.equal(run().status, 'installed');
+    assert.equal(run().status, 'existing');
+    assert.deepEqual(writes, [
+      ['plugin', 'marketplace', 'add', source],
+      codex ? ['plugin', 'add', id, '--json'] : ['plugin', 'install', id, '--scope', 'user'],
+    ]);
+  });
+}
+
+test('Claude user registration and project enablement are reported separately', () => {
+  const f = fixture();
+  const [result] = matchUi(f, ['claude-code'], 'desktop', (file, args) => {
+    assert.ok(args.includes('list'));
+    if (args[1] === 'marketplace') return JSON.stringify([{ name: 'tailor-local', path: path.join(pkg, 'claude-plugin') }]);
+    return JSON.stringify([{ id, enabled: true, projectEnabled: false }]);
+  });
+  assert.equal(result.status, 'existing');
+  assert.match(result.message, /not enabled for this project/);
+  assert.ok(result.fallback);
+});
+
+test('another marketplace source, a disabled plugin and invalid manager replies never trigger installation', () => {
+  const f = fixture();
+  const calls = [];
+  for (const [source, plugins] of [[f.cwd, []], [path.join(pkg, 'claude-plugin'), [{ id, enabled: false }]], [null, []]]) {
+    const [result] = matchUi(f, ['claude-code'], 'desktop', (file, args) => {
+      calls.push(args);
+      if (!source) return 'not JSON';
+      return JSON.stringify(args[1] === 'marketplace' ? [{ name: 'tailor-local', path: source }] : plugins);
+    });
+    assert.equal(result.status, 'failed');
+  }
+  assert.ok(calls.every(args => args.includes('list')));
+});
+
+test('one broken manager cannot abort other hosts, and an unconfirmed install is reported as failed', () => {
+  const f = fixture();
+  let attempted = false;
+  const results = matchUi(f, ['dsh', 'claude-code', 'antigravity'], 'desktop', (file, args) => {
+    if (args[1] === '--profile') throw new Error('profile in use');
+    if (args[1] === 'marketplace') return JSON.stringify([{ name: 'tailor-local', path: path.join(pkg, 'claude-plugin') }]);
+    if (args[1] === 'install') attempted = true;
+    return '[]';
+  });
+  assert.ok(attempted);
+  assert.deepEqual(results.map(m => m.status), ['failed', 'failed', 'reserved']);
+  assert.match(results[0].message, /fully quit/);
+  assert.match(results[1].message, /did not confirm/);
+});

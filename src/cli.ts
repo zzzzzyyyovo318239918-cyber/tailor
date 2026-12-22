@@ -45,6 +45,8 @@ import {
   type StoredRule,
 } from './store.js';
 import { installSkill } from './skill.js';
+import { formatMatches, matchUi, parseHosts, type Match } from './install-ui.js';
+import { createInterface } from 'node:readline/promises';
 import { formatSyncOutput, syncTarget, type SyncResult } from './sync.js';
 import { formatDoctorReport, runDoctor } from './doctor.js';
 import { buildReport, formatReportMarkdown, writeReportFile } from './report.js';
@@ -67,6 +69,7 @@ export interface CliResult {
   /** Present only for commands that launch a long-running server (`ui`, `mcp`). */
   ui?: UiLaunchOptions;
   mcp?: McpLaunchOptions;
+  installUi?: { matches: Match[]; profile: 'desktop' | 'web' };
 }
 
 export interface MainIO extends Partial<CliEnvironment> {
@@ -79,6 +82,7 @@ const HELP_TEXT = `tailor ${VERSION} — make every AI suit you
 Usage:
   tailor init [--git]
   tailor install-skill [--force]
+  tailor install-ui [--dry-run | --apply dsh,claude-code,codex] [--dsh-profile desktop|web] [--json]
   tailor import <file> [--scope global|project] [--project <dir>]
   tailor add "<rule>" [--category <cat>] [--scope global|project] [--project <dir>]
              [--source-agent manual|dsh] [--source-quote "<text>"]
@@ -127,6 +131,10 @@ DSH skill to $DSH_AGENTS_HOME/skills/tailor (default ~/.agents/skills/tailor). C
 are resolved only with --supersede <ids> (disable old rules and record superseded_by) or
 --keep-both (record the decision and keep both active). Cross-scope differences are
 priority (project > global), not conflicts.
+
+install-ui detects native panels and asks before installing each one in a terminal.
+--dry-run, --json or redirected input previews only unless --apply names specific hosts.
+Antigravity is reserved. The Web fallback is "tailor ui --port 0".
 
 correction records a correction.observed event (optionally tied to an active rule); it only
 appends to events.jsonl and never edits rule files. The quote can be positional or --quote.
@@ -385,6 +393,7 @@ function cmdInit(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   lines.push(`Candidates: ${path.join(home, 'candidates')}`);
   lines.push(`Legacy packs: ${path.join(home, 'legacy')}`);
   lines.push('Next: tailor import <file> or tailor add "<rule>"; then tailor sync --target dsh.');
+  lines.push('Native panels: tailor install-ui detects hosts and asks before installation.');
   return { exitCode: 0, stdout: `${lines.join('\n')}\n`, stderr: '' };
 }
 
@@ -1090,6 +1099,43 @@ function cmdMcp(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   };
 }
 
+function cmdInstallUi(parsed: ParsedArgs, ctx: CliEnvironment): CliResult {
+  const apply = parsed.values.apply;
+  const profile = parsed.values['dsh-profile'] ?? 'desktop';
+  if (parsed.positionals.length || (apply !== undefined && parsed.booleans['dry-run'])) {
+    throw new CliUsageError('Use install-ui without positionals. --dry-run and --apply are mutually exclusive.');
+  }
+  if (profile !== 'desktop' && profile !== 'web') throw new CliUsageError('Expected --dsh-profile desktop or web.');
+  const ids = apply === undefined ? undefined : parseHosts(apply);
+  const matches = matchUi(ctx, ids, profile);
+  const failed = ids && matches.some(m => m.status !== 'installed' && m.status !== 'existing');
+  const preview = !ids && !parsed.booleans.json;
+  const result: CliResult = {
+    exitCode: failed ? 1 : 0,
+    stdout: parsed.booleans.json ? jsonLine(matches) :
+      (preview ? 'Panel discovery only. No plugins changed.\n' : '') + formatMatches(matches),
+    stderr: '',
+  };
+  if (preview && !parsed.booleans['dry-run']) result.installUi = { matches, profile };
+  return result;
+}
+
+async function promptInstall(plan: NonNullable<CliResult['installUi']>, ctx: CliEnvironment) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    for (const match of plan.matches) {
+      if (match.status !== 'ready') continue;
+      const answer = await rl.question('Install ' + match.panel + ' through its plugin manager? [y/N] ');
+      if (!/^(y|yes)$/i.test(answer.trim())) continue;
+      const [result] = matchUi(ctx, [match.host], plan.profile);
+      console.log(formatMatches([result]).trimEnd());
+      if (result.status !== 'installed' && result.status !== 'existing') process.exitCode = 1;
+    }
+  } finally {
+    rl.close();
+  }
+}
+
 export function runCli(argv: string[], environment: CliEnvironment): CliResult {
   try {
     let args = [...argv];
@@ -1125,6 +1171,10 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         parsed = parseArgs(rest, specFor([], ['git']));
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdInit(parsed, ctx);
+        break;
+      case 'install-ui':
+        parsed = parseArgs(rest, { ...specFor(['apply', 'dsh-profile'], ['dry-run', 'json']), strictValues: true });
+        result = cmdInstallUi(parsed, ctx);
         break;
       case 'install-skill':
         parsed = parseArgs(rest, specFor([], ['force']));
@@ -1264,6 +1314,14 @@ export function main(argv: string[], io: MainIO = {}): number {
   if (result.stderr !== '') {
     const write = io.stderr ?? ((line: string) => console.error(line.replace(/\n$/, '')));
     write(result.stderr);
+  }
+  if (result.installUi && result.installUi.matches.some(m => m.status === 'ready')) {
+    if (process.stdin.isTTY && process.stdout.isTTY && !io.stdout) {
+      void promptInstall(result.installUi, { env: io.env ?? process.env, cwd: io.cwd ?? process.cwd() })
+        .catch(error => { console.error('tailor: ' + error.message); process.exitCode = 1; });
+    } else {
+      (io.stdout ?? console.log)('To install, use --apply with a comma-separated list of approved hosts.');
+    }
   }
   if (result.ui) {
     const writeOut = io.stdout ?? ((line: string) => console.log(line.replace(/\n$/, '')));

@@ -122,8 +122,9 @@ function bridgeScript(stateJson: string, version: string): string {
   function post(message) {
     try { parentHost.postMessage(message, '*'); } catch (ignore) {}
   }
-  function wrapState(state) {
+  function wrapState(state, snapshot) {
     return {
+      snapshot: !!snapshot,
       ok: true,
       status: 200,
       json: function () { return Promise.resolve(state); },
@@ -206,11 +207,11 @@ function bridgeScript(stateJson: string, version: string): string {
     return ensureInit().then(function () {
       return request('tools/call', { name: 'tailor.refresh', arguments: {} });
     }).then(function (result) {
-      if (result && result.isError) throw new Error('tailor.refresh failed');
-      if (result && result.structuredContent) embeddedState = result.structuredContent;
+      if (!result || result.isError || !result.structuredContent) throw new Error('tailor.refresh failed');
+      embeddedState = result.structuredContent;
       return wrapState(embeddedState);
     }).catch(function () {
-      return wrapState(embeddedState);
+      return wrapState(embeddedState, true);
     });
   };
 })();

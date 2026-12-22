@@ -20,11 +20,11 @@ const P = {
   outline: '#1b2733',
   card: '#161e26',
   cardHi: '#1b242e',
-  line: '#25333f',
+  line: '#30404f',
   track: '#22303d',
   ink: '#e7eef5',
   muted: '#9dafc0',
-  faint: '#70859a',
+  faint: '#96aabd',
   accent: '#63d3b9',
   accentSoft: '#163a33',
   blue: '#7aa2f7',
@@ -295,15 +295,25 @@ function kpiBlock(state) {
   tiles.forEach(function (t, i) {
     const x = PAD + i * (tileW + 10)
     const y = PAD
-    body += rrect(x, y, tileW, 92, 12, P.card, P.line)
+    body += rrect(x, y, tileW, 92, 12, i === 0 ? P.accentSoft : P.card, i === 0 ? P.accent : P.line)
     body += circle(x + 18, y + 20, 3.4, t.tone)
-    body += text(x + 28, y + 24, t.label, { size: 11.5, fill: P.muted })
+    body += text(x + 28, y + 24, t.label, { size: 13, weight: 600, fill: i === 0 ? P.accent : P.ink })
     body += text(x + 14, y + 58, t.value, { size: 28, weight: 700, fill: t.fill || P.ink })
-    body += text(x + 14, y + 79, clipLine(t.sub, tileW - 26, 10.5), { size: 10.5, fill: P.faint })
+    body += text(x + 14, y + 79, clipLine(t.sub, tileW - 26, 11.5), { size: 11.5, fill: P.faint })
   })
   const alt =
     '关键指标：生效规则 ' + state.counts.active_rules + ' 条，待定候选 ' + state.counts.candidates + ' 条，最近 ' + r.days + ' 天纠正 ' + g.corrections_total + ' 次，复发率 ' + fmtPct(g.recurrence_rate) + '。'
   return block('gfx-kpi', alt, PAD * 2 + 92, body)
+}
+
+// The denominator is all corrections. A single positive segment would
+// normalize to a full circle even for one recurrence in ten corrections.
+function recurrenceRing(cx, cy, radius, width, rate) {
+  const value = rate == null ? 0 : Math.max(0, Math.min(1, rate))
+  return donut(cx, cy, radius, width, [
+    { value, color: rateTone(rate).color },
+    { value: 1 - value, color: P.track },
+  ], fmtPct(rate), '复发率')
 }
 
 function pulseBlock(state) {
@@ -324,14 +334,14 @@ function pulseBlock(state) {
   body += text(gx + 16, y0 + 26, '成长快照', { size: 14, weight: 600 })
   body += text(gx + gw - 16, y0 + 26, '最近 ' + r.days + ' 天', { size: 11, fill: P.muted, anchor: 'end' })
   const rt = rateTone(g.recurrence_rate)
-  body += donut(gx + 66, y0 + 98, 36, 11, [{ value: g.recurrences || 0, color: rt.color }], fmtPct(g.recurrence_rate), '复发率')
+  body += recurrenceRing(gx + 66, y0 + 98, 36, 11, g.recurrence_rate)
   const rx = gx + 120
   const rw = gx + gw - 16 - rx
   body += text(rx, y0 + 72, '纠正 ' + g.corrections_total + ' · 复发 ' + g.recurrences, { size: 12.5, weight: 600 })
   const prev = g.previous_window || { corrections_total: 0, recurrences: 0, recurrence_rate: null }
   const prevHead = prev.corrections_total === 0 ? '上一窗口：无基线' : '上一窗口：' + fmtPct(prev.recurrence_rate)
   const prevSub = prev.corrections_total === 0 ? '' : prev.corrections_total + ' 次纠正 · ' + prev.recurrences + ' 次复发'
-  body += paragraph(rx, y0 + 90, wrapText(prevHead + (prevSub ? ' · ' + prevSub : ''), rw, 11, 2), { size: 11, fill: P.muted, lineH: 15 })
+  body += paragraph(rx, y0 + 90, [prevHead, clipLine(prevSub, rw, 11)], { size: 11, fill: P.muted, lineH: 15 })
   body += text(rx, y0 + 128, '窗口 ' + shortDate(r.window_start) + ' → ' + shortDate(r.window_end), { size: 10.5, fill: P.faint })
   body += text(rx, y0 + 145, clipLine('规则库 ' + r.totals.rules_total + ' 条 · ' + r.totals.rules_active + ' 生效 / ' + r.totals.rules_disabled + ' 停用', rw, 10.5), { size: 10.5, fill: P.faint })
   body += line(gx + 16, y0 + 164, gx + gw - 16, y0 + 164, P.line, 1)
@@ -348,17 +358,16 @@ function pulseBlock(state) {
   // ---- Health card ----
   body += rrect(hx, y0, hw, cardH, 14, P.card, P.line)
   body += text(hx + 16, y0 + 26, '健康摘要', { size: 14, weight: 600 })
-  body += text(hx + hw - 16, y0 + 26, 'doctor + prune', { size: 11, fill: P.muted, anchor: 'end' })
+  body += text(hx + hw - 16, y0 + 26, '检查与建议', { size: 11, fill: P.muted, anchor: 'end' })
   const docTone = d.ok ? { color: P.ok, soft: P.okSoft } : { color: P.danger, soft: P.dangerSoft }
   body += rrect(hx + 16, y0 + 40, hw - 32, 28, 14, docTone.soft, docTone.color)
-  body += text(hx + hw / 2, y0 + 59, 'doctor ' + (d.ok ? '正常' : '有问题') + ' · ' + d.counts.errors + ' 错误 · ' + d.counts.warnings + ' 警告', { size: 12, weight: 600, fill: docTone.color, anchor: 'middle' })
+  body += text(hx + hw / 2, y0 + 59, (d.ok ? '检查通过' : '需要检查') + ' · ' + d.counts.errors + ' 错误 · ' + d.counts.warnings + ' 警告', { size: 12, weight: 600, fill: docTone.color, anchor: 'middle' })
 
-  const warnKB = Math.round((p.thresholds.dsh_block_warn_bytes || 0) / 1024)
   const buckets = [
     { label: '高复发规则', value: p.high_recurrence.items.length, sub: '窗口内复发 ≥ ' + p.thresholds.recurrence_min + ' 次' },
     { label: '候选积压', value: p.pending_candidates.items.length, sub: '超过 ' + p.thresholds.candidate_days + ' 天未处理' },
     { label: '近似重复', value: p.near_duplicates.items.length, sub: 'Jaccard ≥ ' + p.thresholds.near_duplicate_jaccard },
-    { label: '预算提醒', value: p.budget.items.length, sub: 'active > ' + p.thresholds.max_active_rules + ' 或块 ≥ ' + warnKB + ' KB' },
+    { label: '预算提醒', value: p.budget.items.length, sub: '规则数或注入块大小' },
   ]
   const tileW = (hw - 32 - 10) / 2
   const tileH = 72
@@ -593,12 +602,11 @@ function growthGaugeBlock(state) {
   const g = r.growth
   const prev = g.previous_window || { corrections_total: 0, recurrences: 0, recurrence_rate: null }
   const y0 = PAD
-  const rt = rateTone(g.recurrence_rate)
   let body = ''
   body += rrect(PAD, y0, CW, 148, 14, P.card, P.line)
   body += text(PAD + 16, y0 + 24, '成长与复发', { size: 14, weight: 600 })
   body += text(PAD + CW - 16, y0 + 24, '窗口 ' + shortDate(r.window_start) + ' → ' + shortDate(r.window_end) + ' · 最近 ' + r.days + ' 天', { size: 11, fill: P.muted, anchor: 'end' })
-  body += donut(PAD + 72, y0 + 92, 38, 12, [{ value: g.recurrences || 0, color: rt.color }], fmtPct(g.recurrence_rate), '复发率')
+  body += recurrenceRing(PAD + 72, y0 + 92, 38, 12, g.recurrence_rate)
   const tiles = [
     { label: '窗口内纠正', value: String(g.corrections_total), sub: '最近 ' + r.days + ' 天', tone: P.blue, fill: P.ink },
     { label: '复发', value: String(g.recurrences), sub: '命中 active 规则的纠正', tone: P.warn, fill: P.ink },
@@ -691,8 +699,13 @@ function doctorBlock(state) {
   const ccx = bx + 34
   const ccy = by + 32
   body += circle(ccx, ccy, 18, tone.soft, tone.color, 1.5)
-  body += '<path d="M ' + rnd(ccx - 7) + ' ' + rnd(ccy) + ' l 5 6 l 10 -12" fill="none" stroke="' + tone.color + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'
-  body += text(bx + 66, by + 30, 'doctor ' + (d.ok ? '正常' : '有问题'), { size: 16, weight: 700, fill: tone.color })
+  if (d.ok) {
+    body += '<path d="M ' + rnd(ccx - 7) + ' ' + rnd(ccy) + ' l 5 6 l 10 -12" fill="none" stroke="' + tone.color + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'
+  } else {
+    body += line(ccx, ccy - 8, ccx, ccy + 2, tone.color, 3)
+    body += circle(ccx, ccy + 8, 2, tone.color)
+  }
+  body += text(bx + 66, by + 30, (d.ok ? '检查通过' : '需要检查'), { size: 16, weight: 700, fill: tone.color })
   const countsLine = '错误 ' + d.counts.errors + ' · 警告 ' + d.counts.warnings + ' · 生效 ' + d.counts.active_rules + ' / ' + d.counts.rules + ' 条规则 · 候选 ' + d.counts.candidates + ' · legacy ' + d.counts.legacy + ' · 事件 ' + d.counts.events
   body += text(bx + 66, by + 50, clipLine(countsLine, bw - 66 - 14, 10.5), { size: 10.5, fill: P.muted })
   const alt = 'Doctor 状态：' + (d.ok ? '正常' : '有问题') + '，错误 ' + d.counts.errors + ' 个，警告 ' + d.counts.warnings + ' 个，事件 ' + d.counts.events + ' 条。'

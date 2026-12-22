@@ -1,4 +1,5 @@
 import test from 'node:test';
+import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -217,6 +218,33 @@ test('mcp UI page embeds state safely and keeps the web fallback hook', () => {
   assert.ok(html.includes('--host-safe-bottom'));
   assert.ok(html.includes("classList.add('embedded')"));
   assert.ok(!html.includes('</script><script>') || true);
+});
+
+test('MCP dashboard marks cached data after refresh failure and clears the warning on recovery', async () => {
+  const html = buildMcpUiPage({ version: 'initial' });
+  const bridge = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  let receive;
+  let result = { isError: true };
+  const parent = {
+    postMessage({ id, method }) {
+      if (id == null) return;
+      const reply = method === 'ui/initialize' ? {} : result;
+      queueMicrotask(() => receive({ source: parent, data: { jsonrpc: '2.0', id, result: reply } }));
+    },
+  };
+  const window = { parent, addEventListener: (_, handler) => { receive = handler; } };
+  const document = { documentElement: { classList: { add() {} } } };
+  vm.runInNewContext(bridge, { window, document, setTimeout, clearTimeout });
+  const cached = await window.__tailorLoadState();
+  assert.equal(cached.snapshot, true);
+  assert.equal((await cached.json()).version, 'initial');
+  result = { structuredContent: { version: 'fresh' } };
+  const live = await window.__tailorLoadState();
+  assert.equal(live.snapshot, false);
+  result = {};
+  const fallback = await window.__tailorLoadState();
+  assert.equal(fallback.snapshot, true);
+  assert.equal((await fallback.json()).version, 'fresh');
 });
 
 test('mcp stdio transport handles JSON-RPC frames and parse errors', async () => {

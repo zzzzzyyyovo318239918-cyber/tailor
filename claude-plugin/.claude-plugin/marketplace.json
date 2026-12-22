@@ -5,14 +5,14 @@
   },
   "metadata": {
     "description": "Tailor for Claude Code: a read-only native dashboard for confirmed personal rules, growth, health, and the personal AI manual.",
-    "version": "0.2.0"
+    "version": "0.2.1"
   },
   "plugins": [
     {
       "name": "tailor",
       "source": "./plugins/tailor",
       "description": "Read-only Tailor dashboard rendered natively inside Claude Code via a mods pane.",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "category": "developer-tools"
     }
   ]
