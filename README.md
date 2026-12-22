@@ -59,6 +59,15 @@ What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candi
 
 `tailor card` outputs a copy-pasteable plain-Markdown rule card without source quotes; it is an early preview for V2 web-chat integration, not a web integration itself.
 
+### Local scheduling preview (unreleased)
+
+```sh
+node dist/cli.js schedule "Refactor the parser" --effort medium --child "Check for deadlocks" --child-effort high
+node dist/cli.js schedule "Translate the title" --project . --json
+```
+
+After building, preview a new thread in the current directory or choose an existing one with `--thread <uuid>` instead of `--project`. Local keyword rules explain each recommendation. Both effort options accept `auto` (default), `low`, `medium`, `high` or `xhigh`. Existing threads keep their effort. Only `--child` adds a delegation request to the text. The command displays the full message locally and never sends, saves or starts a task. No `init` required.
+
 ### Growth loop (v0.2)
 
 ```powershell

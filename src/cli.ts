@@ -51,6 +51,7 @@ import { buildReport, formatReportMarkdown, writeReportFile } from './report.js'
 import { buildProfile, formatProfileMarkdown } from './profile.js';
 import { renderRuleCard } from './card.js';
 import { buildPruneReport, formatPruneMarkdown } from './prune.js';
+import { formatSchedule, previewSchedule } from './schedule.js';
 import { startUiServer, type UiLaunchOptions } from './ui.js';
 import { startMcpStdio, type McpLaunchOptions } from './mcp.js';
 
@@ -99,6 +100,8 @@ Usage:
   tailor correction "<quote>" [--rule <rule-id>] [--agent manual|dsh]
                     [--source session|retro] [--project <dir>] [--json]
   tailor prune [--days <n>] [--json]
+  tailor schedule "<task>" [--project <dir> | --thread <uuid>] [--effort <level>]
+                  [--child "<subtask>" [--child-effort <level>]] [--json]
   tailor ui [--port <n>]
   tailor mcp
 
@@ -130,6 +133,8 @@ appends to events.jsonl and never edits rule files. The quote can be positional 
 prune is read-only: it lists suggestions for high recurrence, stale candidates,
 near-duplicate rules, and rule-set budget warnings, and never disables, merges, or deletes
 rules.
+schedule previews a new thread or a text-only queue message. Levels are auto (default),
+low, medium, high and xhigh. Existing thread effort stays unchanged. Nothing is sent.
 ui starts a local read-only web panel bound to 127.0.0.1 (default port 7575). It shows
 rules, growth, prune suggestions, doctor results, and the profile without modifying any
 data. Use --port 0 to pick a free port.
@@ -142,6 +147,7 @@ Tailor store.
 interface Spec {
   values: string[];
   booleans: string[];
+  strictValues?: boolean;
 }
 
 interface ParsedArgs {
@@ -179,11 +185,14 @@ function parseArgs(argv: string[], spec: Spec): ParsedArgs {
         continue;
       }
       if (valueSet.has(name)) {
+        if (spec.strictValues && Object.hasOwn(values, name)) {
+          throw new CliUsageError(`Duplicate option "--${name}".`);
+        }
         let value: string;
         if (inline !== null) {
           value = inline;
         } else {
-          if (index + 1 >= argv.length) {
+          if (index + 1 >= argv.length || (spec.strictValues && argv[index + 1].startsWith('--'))) {
             throw new CliUsageError(`Option "--${name}" requires a value.`);
           }
           index += 1;
@@ -1018,6 +1027,17 @@ function cmdInstallSkill(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   };
 }
 
+function cmdSchedule(args: ParsedArgs, ctx: CliEnvironment): CliResult {
+  if (args.positionals.length !== 1) throw new CliUsageError('schedule expects one quoted task.');
+  const { project, thread, effort, child } = args.values;
+  const plan = previewSchedule({
+    cwd: ctx.cwd, task: args.positionals[0], project, thread, effort, child,
+    childEffort: args.values['child-effort'],
+  });
+  const stdout = args.booleans.json ? JSON.stringify(plan, null, 2) + '\n' : formatSchedule(plan);
+  return { exitCode: 0, stdout, stderr: '' };
+}
+
 function cmdUi(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   if (args.positionals.length > 0) {
     throw new CliUsageError('ui takes no positional arguments.');
@@ -1195,6 +1215,13 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         parsed = parseArgs(rest, specFor(['days'], ['json']));
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdPrune(parsed, ctx);
+        break;
+      case 'schedule':
+        parsed = parseArgs(rest, {
+          ...specFor(['project', 'thread', 'effort', 'child', 'child-effort'], ['json']),
+          strictValues: true,
+        });
+        result = cmdSchedule(parsed, ctx);
         break;
       case 'ui':
         parsed = parseArgs(rest, specFor(['port'], []));

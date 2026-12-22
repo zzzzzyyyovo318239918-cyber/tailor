@@ -55,6 +55,15 @@ powershell -ExecutionPolicy Bypass -File docs\examples\demo.ps1
 
 `tailor card` 输出不含来源引用的纯文本规则卡，可直接粘贴到网页 AI 对话中；这是 V2 网页集成的雏形，不是集成本身。
 
+### 智能调度本地预览（未发布）
+
+```sh
+node dist/cli.js schedule "跨模块重构配置加载" --effort medium --child "排查并发问题" --child-effort high
+node dist/cli.js schedule "修正标题错别字" --project . --json
+```
+
+构建后即可预览，无需 `init`。默认在当前目录规划新会话，也可用 `--thread <uuid>` 代替 `--project` 预览续接。主任务和子任务分别按关键词给出建议和依据，档位可选 `auto`（默认）、`low`、`medium`、`high`、`xhigh`。续接只支持文本，原会话档位保持不变。只有 `--child` 会附加委派请求。命令会在本地显示完整消息，不保存、不发送、不启动任务。
+
 ### 成长闭环（v0.2）
 
 ```powershell
