@@ -719,6 +719,44 @@ export function register(on) {
     return {}
   })
 
+  // Always-visible entry above the prompt, the Claude Code counterpart of the
+  // DSH sidebar entry and the Codex settings entrypoint. In the terminal a
+  // bare digit in the empty prompt presses the button (hotkey); a click works
+  // in the Desktop app, VS Code, and fullscreen terminals. `/tailor` stays as
+  // the command-list route.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    // A survey owns the band while it runs: yield rather than crowd it.
+    if (e.props && e.props.hasSurvey) return next(e)
+    const { Box, Text, Button } = $.ui.resolve(e)
+    // Before v2.1.323 every mod shared one band drawing, so keep whatever
+    // later mods draw: the result of next(e) joins a Box with no sizing props.
+    const rest = await next(e)
+    const children = [
+      Box({
+        key: 'tailor-entry-row',
+        flexDirection: 'row',
+        columnGap: 1,
+        children: [
+          Button({
+            key: 'open-tailor',
+            label: '打开 Tailor 面板',
+            hotkey: '7',
+            plain: true,
+            onPress: async function () {
+              await loadState(function (argv) {
+                return $.process.run(argv)
+              })
+              await $.ui.open({ id: PANE, title: 'Tailor', rows: 24, columns: 66, focus: true, closeOnEscape: true })
+            },
+          }),
+          Text({ key: 'open-tailor-hint', children: ['只读 · 规则 / 成长 / 健康'], dimColor: true }),
+        ],
+      }),
+    ]
+    if (rest !== null && rest !== undefined && rest !== false) children.push(rest)
+    return Box({ key: 'tailor-band', children: children })
+  })
+
   on('ui.render', { component: 'Pane' }, async ($, e, next) => {
     if (e.requestId !== PANE) return next(e)
     const kit = $.ui.resolve(e)

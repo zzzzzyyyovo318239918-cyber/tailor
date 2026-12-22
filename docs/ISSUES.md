@@ -257,12 +257,12 @@
 ## 里程碑 M10 — Claude Code 原生面板入口（v0.3 扩展，2026-12-22）
 
 ### T-29 — Claude Code 原生面板入口（mods，只读）
-- 状态：实现与离线验证完成（2026-12-22，待发布审批；真实登录会话中的视觉验收待补测）。新增 `tailor ui --json`（`src/cli.ts` 的 `cmdUi`：把与 `GET /api/state` 相同的 `UiState` 作为单个 JSON 文档输出后退出，不启动服务、不写文件，不能与 `--port` 组合；`test/ui.test.mjs` 覆盖）；新增 `claude-plugin/`（本地市场 `tailor-local`、插件 `tailor` 0.2.0、`hooks/hooks.json`、`hooks/register.js`、`tests/tailor.test.ts` + 脱敏夹具、`icon.png`、README）。mods 模块在 `session.start` 注册 `/tailor`，`command.run` 运行 `tailor ui --json`（Windows 回退 `cmd.exe /d /s /c tailor.cmd ui --json`）并 `$.ui.open` 打开 Pane，`ui.render` 用宿主 `Box` / `Text` / `Button` 绘制五个标签、规则搜索/过滤、刷新数据与错误重试；只读，不轮询、不写文件、不联网。`claude plugin validate claude-plugin/plugins/tailor` 通过；`claude plugin test`（Claude Code CLI `2.1.355`，临时目录验证）9/9 通过；`npm.cmd run build`、`npm test` 82/82 通过。未验证：真实登录的 Claude Code 交互会话里的 Pane 渲染（本机无 Claude 订阅）；`claude -p` / Agent SDK / Desktop WSL/SSH 会话不绘制。
+- 状态：实现与离线验证完成（2026-12-22，待发布审批；真实登录会话中的视觉验收待补测）。新增 `tailor ui --json`（`src/cli.ts` 的 `cmdUi`：把与 `GET /api/state` 相同的 `UiState` 作为单个 JSON 文档输出后退出，不启动服务、不写文件，不能与 `--port` 组合；`test/ui.test.mjs` 覆盖）；新增 `claude-plugin/`（本地市场 `tailor-local`、插件 `tailor` 0.2.0、`hooks/hooks.json`、`hooks/register.js`、`tests/tailor.test.ts` + 脱敏夹具、`icon.png`、README）。mods 模块在 `session.start` 注册 `/tailor`，在 `ui.render{component:"AbovePrompt"}` 中于输入框上方 band 绘制可见入口按钮 **`7: 打开 Tailor 面板`**（空输入框按 `7` 或点击；宿主问卷占用 band 时隐藏），`command.run` 与入口按钮的 `onPress` 都运行 `tailor ui --json`（Windows 回退 `cmd.exe /d /s /c tailor.cmd ui --json`）并 `$.ui.open` 打开 Pane，`ui.render{component:"Pane"}` 用宿主 `Box` / `Text` / `Button` 绘制五个标签、规则搜索/过滤、刷新数据与错误重试；只读，不轮询、不写文件、不联网。`claude plugin validate claude-plugin/plugins/tailor` 通过；`claude plugin test`（Claude Code CLI `2.1.355`，临时目录验证）11/11 通过；`npm.cmd run build`、`npm test` 82/82 通过。未验证：真实登录的 Claude Code 交互会话里的 Pane 渲染（本机无 Claude 订阅）；`claude -p` / Agent SDK / Desktop WSL/SSH 会话不绘制。
 - 标签：`area:cli, area:ui, area:integration, priority:P1, size:M`
 - 依赖：T-22、T-23
-- 目标：让 Claude Code 用户在会话内用 `/tailor` 打开同一套只读 Tailor 仪表盘，不手动启动本地 Web 服务，不需要重新实现数据与 UI 口径。
+- 目标：让 Claude Code 用户在会话内通过输入框上方的 `7: 打开 Tailor 面板` 入口按钮（或 `/tailor`）打开同一套只读 Tailor 仪表盘，不手动启动本地 Web 服务，不需要重新实现数据与 UI 口径。
 - 范围：`src/cli.ts` 的 `ui --json`、`test/ui.test.mjs`、`claude-plugin/`、README/PLAN/ACCEPTANCE/NOW；不包含写操作、自动刷新轮询、新依赖、前端构建、桌面壳。
-- 验收：`claude plugin validate` 通过；`claude plugin test` 9/9；`npm test` 82/82；真实 Claude Code 会话内 `/tailor` 打开面板并核对数据与 CLI 一致（待有 Claude 订阅的会话补测）。
+- 验收：`claude plugin validate` 通过；`claude plugin test` 11/11；`npm test` 82/82；真实 Claude Code 会话内通过 `7: 打开 Tailor 面板` 或 `/tailor` 打开面板并核对数据与 CLI 一致（待有 Claude 订阅的会话补测）。
 
 ## V2 生态线（P2，成长闭环 v0.2 之后）
 

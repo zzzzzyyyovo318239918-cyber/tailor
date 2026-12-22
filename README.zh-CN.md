@@ -126,7 +126,7 @@ tailor ui --port 0   # 自动选空闲端口并打印 URL
    ```
 
    只想临时试一次、不安装：`claude --plugin-dir "<repo>\claude-plugin\plugins\tailor"`。
-3. 新开会话（或运行 `/reload-plugins`），输入 `/tailor`。按键 `1`–`5` 切换标签（总览 / 规则 / 成长 / 健康 / 说明书），**刷新数据** 重新读取状态，**Esc** 把焦点还给输入框。
+3. 新开会话（或运行 `/reload-plugins`）后，输入框上方一行会显示 **`7: 打开 Tailor 面板`** —— 空输入框按 `7`（或点击按钮；Desktop、VS Code 聊天面板与全屏终端均可点击），也可以像以前一样在命令列表里输入 `/tailor`。打开后按键 `1`–`5` 切换标签（总览 / 规则 / 成长 / 健康 / 说明书），**刷新数据** 重新读取状态，**Esc** 把焦点还给输入框。Claude Code 的 mods 不能注册 DSH 那样的侧栏条目或 Codex 那样的设置入口，所以用提示符上方这一行作为可见入口（宿主问卷占用该行时会隐藏，`/tailor` 始终可用）。
 4. 需要带 mods 的 Claude Code：终端 v2.1.287+、Claude Desktop 的 Code 标签页 v2.1.286+、VS Code 扩展聊天面板 v2.1.299+（不拉取 feature flags 的会话例如 Bedrock 需 v2.1.304+）。hooks 在任何模型提供方（Claude 订阅、API key、Bedrock、Vertex、Foundry）下都会运行，但只有上述界面会绘制面板；`claude -p`、Agent SDK 以及 Desktop 的 WSL/SSH 会话不会显示。面板只读、自身不发网络请求、使用宿主自带的 Pane 元素，不新增依赖、无前端构建。
 
 ### v0.3 不做

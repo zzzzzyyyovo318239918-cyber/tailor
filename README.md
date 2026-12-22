@@ -130,7 +130,7 @@ The same read-only dashboard is also available inside Claude Code as a native pa
    ```
 
    For a one-session trial without installing: `claude --plugin-dir "<repo>\claude-plugin\plugins\tailor"`.
-3. Start a new session (or run `/reload-plugins`) and type `/tailor`. Keys `1`–`5` switch tabs (总览 / 规则 / 成长 / 健康 / 说明书), **刷新数据** reloads the state, and **Esc** returns focus to the prompt.
+3. Start a new session (or run `/reload-plugins`). The row above the prompt shows **`7: 打开 Tailor 面板`** — press `7` in an empty prompt (or click it in the Desktop app, the VS Code chat panel, or a fullscreen terminal); `/tailor` in the command list does the same. Keys `1`–`5` switch tabs (总览 / 规则 / 成长 / 健康 / 说明书), **刷新数据** reloads the state, and **Esc** returns focus to the prompt. Claude Code mods cannot add a sidebar item or a settings entrypoint like the DSH and Codex plugins, so the band above the prompt is the visible entry (it hides while a host survey occupies the band; `/tailor` always works).
 4. Requires Claude Code with mods: terminal v2.1.287+, Claude Desktop's Code tab v2.1.286+, VS Code extension chat v2.1.299+ (v2.1.304+ when the session doesn't fetch feature flags, for example on Bedrock). Hooks run whichever provider serves the model (API key, Bedrock, Vertex, Foundry, or a Claude subscription), but the pane draws only in those surfaces; `claude -p`, the Agent SDK, and Desktop WSL/SSH sessions run no drawable pane. The pane is read-only, makes no network requests of its own, uses the host's Pane elements, and adds no dependencies or frontend build.
 
 ### Not in v0.3

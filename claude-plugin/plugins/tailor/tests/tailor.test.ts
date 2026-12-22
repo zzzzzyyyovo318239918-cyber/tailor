@@ -23,6 +23,29 @@ function paneProps(surface: 'terminal' | 'desktop' = 'terminal') {
   } as const
 }
 
+// What Claude Code passes to a ui.render hook for the band above the prompt.
+function bandProps(
+  surface: 'terminal' | 'desktop' = 'terminal',
+  props: { hasSurvey?: boolean; isCollapsed?: boolean } = {},
+) {
+  return {
+    plugin: 'tailor',
+    component: 'AbovePrompt',
+    surface,
+    viewport: { columns: 100, rows: 30 },
+    props: {
+      hasSurvey: props.hasSurvey ?? false,
+      isCollapsed: props.isCollapsed ?? false,
+      isFocused: false,
+      isWorking: false,
+      maxRows: 12,
+      bodyColumns: 95,
+      scroll: { offset: 0, bodyRows: 12 },
+      view: {},
+    },
+  } as const
+}
+
 // Registers the stubs every scenario needs: the session start event, command
 // registration, the process call that reads the CLI state projection, and the
 // ui calls the mod makes.
@@ -82,6 +105,62 @@ test('command.run reads tailor ui --json and opens the read-only pane', async ($
   expect(h.opened[0].focus).toBe(true)
   expect(h.opened[0].closeOnEscape).toBe(true)
   expect(h.registered[0].name).toBe('tailor')
+})
+
+test('the band above the prompt shows an entry button that opens the pane', async ($, on) => {
+  const h = harness(on, {})
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const callsBefore = h.calls.length
+    const openedBefore = h.opened.length
+    const ui = await $.ui.mount(bandProps(surface))
+    const button = await ui.find({ key: 'open-tailor' })
+    expect(button).toBeDefined()
+    expect(button.props.label).toBe('打开 Tailor 面板')
+    expect(button.props.hotkey).toBe('7')
+    expect(button.props.plain).toBe(true)
+    // A one-row hint names the entry and what it is.
+    expect(await ui.find({ type: 'Text', text: /只读 · 规则 \/ 成长 \/ 健康/ })).toBeDefined()
+
+    // Pressing the entry button (digit hotkey in the terminal, a click in the
+    // Desktop app) reads the state and opens the same pane as `/tailor`.
+    await ui.press({ key: 'open-tailor' })
+    expect(h.calls.length).toBe(callsBefore + 1)
+    expect(h.calls[callsBefore]).toEqual(['tailor', 'ui', '--json'])
+    expect(h.opened.length).toBe(openedBefore + 1)
+    expect(h.opened[openedBefore].id).toBe(PANE)
+    expect(h.opened[openedBefore].focus).toBe(true)
+    expect(h.opened[openedBefore].closeOnEscape).toBe(true)
+    await ui.unmount()
+  }
+
+  // The pane the band button opened renders the projection the CLI returned.
+  const pane = await $.ui.mount(paneProps())
+  expect(await pane.find({ type: 'Text', text: '生效规则' })).toBeDefined()
+  expect(await pane.find({ key: 'tab-overview' })).toBeDefined()
+  await pane.unmount()
+
+  // `/tailor` still works alongside the button.
+  await $.command.run({ command: 'tailor', args: '' })
+  expect(h.calls.length).toBe(3)
+  expect(h.opened.length).toBe(3)
+})
+
+test('the band entry yields to a survey and keeps later mods drawing (pre-2.1.323 band)', async ($, on) => {
+  harness(on, {})
+  // Stand-in for what a later mod in the shared band would have drawn.
+  on('ui.render', { plugin: 'tailor' }, () => ({ type: 'Text', props: {}, children: ['row from a later mod'] }))
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+
+  const survey = await $.ui.mount(bandProps('terminal', { hasSurvey: true }))
+  expect(await survey.find({ key: 'open-tailor' })).toBeUndefined()
+  await survey.unmount()
+
+  const ui = await $.ui.mount(bandProps())
+  expect(await ui.find({ key: 'open-tailor' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'row from a later mod' })).toBeDefined()
+  await ui.unmount()
 })
 
 test('overview shows the same projection as the CLI state', async ($, on) => {

@@ -10,7 +10,7 @@
 
 ## 最近完成：M10 Claude Code 原生面板（2026-12-22，离线验证）
 
-- T-29 已实现并离线验证：`tailor ui --json` + `claude-plugin/`（`/tailor` 打开只读 Pane，五标签、规则搜索/过滤、刷新数据、错误重试）；`claude plugin validate` 通过，`claude plugin test` 9/9，`npm test` 82/82。契约见 [§12.7](../PLAN.md#127-claude-code-原生面板mods2026-12-22t-29)，记录见 [验收](../ACCEPTANCE.md)。
+- T-29 已实现并离线验证：`tailor ui --json` + `claude-plugin/`（输入框上方 band 的 `7: 打开 Tailor 面板` 入口按钮与 `/tailor` 打开只读 Pane，五标签、规则搜索/过滤、刷新数据、错误重试）；`claude plugin validate` 通过，`claude plugin test` 11/11，`npm test` 82/82。契约见 [§12.7](../PLAN.md#127-claude-code-原生面板mods2026-12-22t-29)，记录见 [验收](../ACCEPTANCE.md)。
 - 未验证：真实登录的 Claude Code 交互会话中的 Pane 视觉渲染（本机无 Claude 订阅），待有登录会话时补测。
 
 本地基线与验证范围见 [本月阶段记录](history/2026-12.md)。
