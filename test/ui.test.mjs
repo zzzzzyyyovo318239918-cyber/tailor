@@ -189,6 +189,46 @@ test('buildUiState combines rules, candidates, legacy, report, prune, doctor, an
   assert.ok(Array.isArray(state.doctor.targets));
 });
 
+test('ui --json prints the read-only state projection and never writes the store', () => {
+  const t = makeEnv();
+  const run = (argv) => t.run(argv);
+
+  const uninit = t.run(['ui', '--json']);
+  assert.equal(uninit.exitCode, 1);
+  assert.match(uninit.stderr, /not initialized/);
+
+  seed(t.home, run, t.root);
+  const before = homeSnapshot(t.home);
+  const res = t.run(['ui', '--json']);
+  assert.equal(res.exitCode, 0, res.stderr);
+  assert.equal(res.ui, undefined);
+  assert.equal(res.stderr, '');
+  assert.equal(res.stdout.endsWith('\n'), true);
+  assert.equal(res.stdout.trim().split('\n').length, 1);
+  const state = JSON.parse(res.stdout);
+  assert.equal(state.home, t.home);
+  assert.ok(Array.isArray(state.rules));
+  assert.ok(Array.isArray(state.candidates));
+  assert.ok(Array.isArray(state.legacy));
+  assert.equal(state.counts.active_rules, 1);
+  assert.equal(state.counts.disabled_rules, 1);
+  assert.equal(state.counts.candidates, 1);
+  assert.equal(state.rules[0].id, 'r-0001');
+  assert.equal(typeof state.doctor.ok, 'boolean');
+  assert.equal(state.profile.totals.active_global_rules, 1);
+  assert.equal(state.report.growth.corrections_total, 1);
+  assert.ok(state.prune && state.prune.thresholds);
+  assert.deepEqual(homeSnapshot(t.home), before);
+
+  const withPort = t.run(['ui', '--json', '--port', '0']);
+  assert.equal(withPort.exitCode, 1);
+  assert.match(withPort.stderr, /--json cannot be combined with --port/);
+
+  const help = t.run(['--help']);
+  assert.match(help.stdout, /tailor ui \[--port <n>\] \[--json\]/);
+  assert.match(help.stdout, /--json prints the same read-only state projection/);
+});
+
 test('ui server serves the read-only dashboard with security headers and host checks', async () => {
   const t = makeEnv();
   const run = (argv) => t.run(argv);

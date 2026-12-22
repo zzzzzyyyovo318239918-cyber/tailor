@@ -1,7 +1,7 @@
 # Tailor — 初始计划
 
-> 状态：v0.1.0 已发布（2026-12-21）· v0.2.0 已发布（2026-12-21，成长闭环 T-17–T-21）· v0.3 只读本地 Web 面板、DSH 原生侧栏面板与 Codex 原生面板已实现（2026-12-21，待发布审批）
-> 阶段：v0.1 规则闭环已发布；v0.2 成长闭环按 §11 契约完成 T-17–T-21 并发布为 v0.2.0；v0.3 只读本地 Web 面板（`tailor ui`）按 §12 完成 T-22–T-25，并新增只读 DSH 原生面板（`dsh-plugin/`，§12.4）与只读 Codex 原生面板（`codex-plugin/` + `tailor mcp`，§12.5，T-26），待发布审批（见 `docs/ISSUES.md` 与 `docs/ACCEPTANCE.md`）
+> 状态：v0.1.0 已发布（2026-12-21）· v0.2.0 已发布（2026-12-21，成长闭环 T-17–T-21）· v0.3 只读本地 Web 面板、DSH 原生侧栏面板、Codex 原生面板与 Claude Code 原生面板已实现（2026-12-21 / 2026-12-22，待发布审批）
+> 阶段：v0.1 规则闭环已发布；v0.2 成长闭环按 §11 契约完成 T-17–T-21 并发布为 v0.2.0；v0.3 只读本地 Web 面板（`tailor ui`）按 §12 完成 T-22–T-25，并新增只读 DSH 原生面板（`dsh-plugin/`，§12.4）、只读 Codex 原生面板（`codex-plugin/` + `tailor mcp`，§12.5，T-26）与只读 Claude Code 原生面板（`claude-plugin/` + `tailor ui --json`，§12.7，T-29），待发布审批（见 `docs/ISSUES.md` 与 `docs/ACCEPTANCE.md`）
 > 一句话：**Tailor 把你的纠正变成经你确认、可审计、可迁移的个人规则，让每个 AI agent 都按适合你的方式工作。**
 > 定位：不是“学习你”，而是“适合你”。
 
@@ -30,6 +30,7 @@
 | 成长闭环实现（2026-12-21） | T-17–T-21 已实现并自验收：真实会话 2 次纠正 / 1 次复发（1/2 = 50.0%），prune 只读四桶均空；已发布 v0.2.0（版本号/tag/push/GitHub Release） | 2026-12-21 实现与发布 |
 | UI 范围（2026-12-21） | 启动 v0.3：本地 Web 面板 `tailor ui`，只绑 `127.0.0.1`、默认 7575、零依赖；首版为**只读仪表盘**（总览/规则/成长/健康/个人 AI 说明书）；不做任何写操作（确认候选、启停/编辑/删除规则、触发 sync），不做远程访问/鉴权/规则包界面；写操作面板后续单独评审 | 2026-12-21 用户决定 |
 | Codex 原生入口（2026-12-21，2026-12-22 入口调整） | 通过本地 Codex 插件市场（`codex-plugin/`）+ `tailor mcp`（MCP Apps settings entrypoint）在 Codex 桌面版提供只读 Tailor 面板；入口位于 插件管理 → Tailor → 打开设置（settings 界面无宿主聊天输入条）；不注册 global 入口（全局入口会带 Codex 聊天输入条）；资源 URI 带模板指纹以绕过 Codex 按 URI 缓存；只读、零依赖、不手改 Codex 配置 | 2026-12-21 用户决定与实现；2026-12-22 用户要求去掉聊天输入条 |
+| Claude Code 原生入口（2026-12-22） | 通过本地 Claude Code 插件市场（`claude-plugin/`）在 Claude Code 中提供只读 Tailor 面板：`/tailor` 打开宿主原生 Pane（mods），数据来自 `tailor ui --json`；终端、Desktop Code 标签页与 VS Code 扩展聊天面板可用；只读、零依赖、不手改 Claude 配置；本机无 Claude 订阅，真实登录会话的视觉验收待补测 | 2026-12-22 用户决定与实现 |
 | UI 实现（2026-12-21） | T-22–T-24 已实现并自验收：`tailor ui` 真实进程 200、页面无外部脚本、`/api/state` 与 CLI 一致、home 文件哈希零差异；未改版本号，待发布审批 | 2026-12-21 实现与验收 |
 | UI 入口（2026-12-21） | 新增只读 DSH 原生侧栏面板（`dsh-plugin/`，T-25）：侧栏 Tailor 入口 + `main` 面板复用同一状态投影，经插件同源路由 `GET /tailor-dsh/api/state` 读取；仅 GET、无写接口、无外部资源、零新增依赖；已安装到 desktop profile 并在 DSH 窗口实机验收 | 2026-12-21 用户选择与验证 |
 
@@ -285,7 +286,7 @@ tailor --help | --version
 - `--json` 用于 skill/未来 UI；MVP 至少 `list`、`show`、`report` 提供 `--json`。
 - `add` 是显式写入（手动或已确认的 skill 调用）；`candidate` 只写 `candidates/`；`confirm` 才把候选变成 active。
 - v0.2 增量：`correction`、`prune` 与 `report` 的 Growth 区（见 §11）；仍遵守零依赖、纯本地；`correction` 只追加事件、`prune` 只读，均不修改规则文件、不触发 sync。
-- v0.3 增量：`ui [--port <n>]`（只读本地 Web 面板，见 §12）、`mcp`（只读 MCP stdio server，供 Codex 原生面板使用，见 §12.5），以及 DSH 原生面板插件（`dsh-plugin/`，见 §12.4）；仍零依赖、只读、无模型 API。
+- v0.3 增量：`ui [--port <n>] [--json]`（只读本地 Web 面板与一次性状态 JSON，见 §12/§12.7）、`mcp`（只读 MCP stdio server，供 Codex 原生面板使用，见 §12.5），以及 DSH 原生面板插件（`dsh-plugin/`，见 §12.4）与 Claude Code 原生面板插件（`claude-plugin/`，见 §12.7）；仍零依赖、只读、无模型 API。
 
 ### 5.2 DSH skill（`skills/tailor/SKILL.md`）
 
@@ -475,11 +476,12 @@ tailor prune [--days 30] [--json]
 3. 页面是单个内联 HTML/CSS/JS 字符串（`src/ui-page.ts`），由 CLI 进程直接提供；不引入运行时依赖、不建前端构建、不引 CDN/外部字体/外部脚本。
 4. 仅暴露两个读取路由：`GET /` 与 `GET /api/state`（聚合 `listRules` / `listCandidates` / `listLegacy`、`buildReport`、`buildPruneReport`、`runDoctor`、`buildProfile`）；另提供 `GET /favicon.ico` → 204。其他路由 404；非 GET 405 + `Allow: GET`；`Host` 仅允许 `127.0.0.1:<port>` 或 `localhost:<port>`（否则 400）；响应带 `Cache-Control: no-store`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer` 与严格 CSP；页面动态内容全部用 DOM `textContent` 渲染，不使用 `innerHTML`。
 5. **不做**（v0.3 首版）：任何写操作（确认候选、启停/编辑/取代/删除规则、触发 sync）、登录/鉴权/远程访问、自动刷新轮询、规则包/市场界面、网页/浏览器集成、新的数据文件或事件类型。页面每次加载读取一次快照；操作仍走 CLI 与 skill 确认闸门。
-6. DSH 原生侧栏面板入口与 Codex 原生面板入口已作为同一只读范围的独立入口实现（分别见 §12.4 T-25 与 §12.5 T-26）；后续另行评审：写操作面板、规则包市场页面、Tauri/Electron 桌面壳；届时需重新确认 UI 写边界与确认闸门如何保留。
+6. DSH 原生侧栏面板入口、Codex 原生面板入口与 Claude Code 原生面板入口已作为同一只读范围的独立入口实现（分别见 §12.4 T-25、§12.5 T-26 与 §12.7 T-29）；后续另行评审：写操作面板、规则包市场页面、Tauri/Electron 桌面壳；届时需重新确认 UI 写边界与确认闸门如何保留。
 
 ### 12.2 CLI 与错误处理
 
 - `--port` 只接受 0–65535 的整数；非法值给用法错误（exit 1）；多余位置参数拒绝；未初始化 store 给与其它命令一致的提示。
+- `--json`（2026-12-22，T-29 为 Claude Code 面板加入）：把同一份 `UiState` 作为单个 JSON 文档写到 stdout 后退出 0，不启动服务、不写文件；不能与 `--port` 组合（用法错误 exit 1）；同样要求 store 已初始化。
 - 端口被占用等启动失败：stderr 输出 `tailor: error: ...`，进程退出码 1；Ctrl+C 停止服务。
 - 输出：`Tailor UI is running at http://127.0.0.1:<port>`、`Data home: <home>`、`Read-only panel; press Ctrl+C to stop.`（URL 不带尾斜杠）。
 - 口径提示：页面数据全部来自现有命令的同一套构建函数（`buildReport` / `buildPruneReport` / `runDoctor` / `buildProfile`），不另算指标；Growth 的局限说明（依赖记录完整度、不扫日志、非遵守率）原样展示。
@@ -530,6 +532,18 @@ tailor prune [--days 30] [--json]
 
 去重仅覆盖同一个适配器实例，同标识不同计划报错。真实接入前需确定跨重启去重、超时调查和回执关联方案，独立验证客户端关闭、会话未加载及宿主入口能力。
 
+### 12.7 Claude Code 原生面板（Mods，2026-12-22，T-29）
+
+> 一句话：用 Claude Code 的 mods 机制，把 Tailor 只读仪表盘渲染成宿主自带的 Pane；数据来自新增的 `tailor ui --json` 一次性快照，不另写一套 UI。
+
+1. 新增 `tailor ui --json`（`src/cli.ts` 的 `cmdUi`）：要求 store 已初始化（与 `ui` 一致），把与 `GET /api/state` 相同的 `UiState`（`buildUiState`，`src/ui.ts`）以单个 JSON 文档打印到 stdout 后退出 0；不启动服务、不写任何文件；不能与 `--port` 同时使用（用法错误 exit 1）；帮助文本同步说明。自动化见 `test/ui.test.mjs`。
+2. 新增 `claude-plugin/` 本地 Claude Code 插件市场（市场 `tailor-local`，插件 `tailor` 版本 `0.2.0`，与 package 版本一致）：`.claude-plugin/marketplace.json`；`plugins/tailor/.claude-plugin/plugin.json`、`icon.png`；`hooks/hooks.json`（`modules: ["./register.js"]`）；`hooks/register.js`（mods 模块）；`tests/tailor.test.ts` 与脱敏夹具 `tests/fixtures/state.ts`；`README.md` 及 `claude-plugin/README.md`。安装经 Claude Code 插件管理器（`claude plugin marketplace add "<repo>\claude-plugin"` 后 `claude plugin install tailor@tailor-local`，或 `/plugin` 菜单；单次试用 `claude --plugin-dir "<repo>\claude-plugin\plugins\tailor"`），不手改 `~/.claude/settings.json` 或插件缓存。
+3. mods 模块行为：`session.start` 中通过 `$.command.register` 注册 `/tailor`；`command.run{command:"tailor"}` 先 `$.process.run(['tailor','ui','--json'])` 读取状态（失败时在 Windows 回退 `['cmd.exe','/d','/s','/c','tailor.cmd ui --json']`），再 `$.ui.open({id:'tailor-pane', title:'Tailor', rows:24, columns:66, focus:true, closeOnEscape:true})`；`ui.render{component:"Pane"}` 只接管自己的 `requestId`，其余 `next(e)`。面板用宿主 `$.ui.resolve(e)` 提供的 `Box` / `Text` / `Button` 元素绘制：五个标签（总览 / 规则 / 成长 / 健康 / 说明书，按键 1–5 切换；规则页有搜索框与 scope/category/state 选择器）、**刷新数据** 重新运行 `tailor ui --json` 并 `$.ui.invalidate('ui.render')` 重绘、读取失败显示原因与 **重试**。不轮询、不自动刷新；打开时与手动刷新时读数。
+4. 只读与安全边界：hooks 模块不 import Node API、不直接读写文件或网络、不做遥测；只通过 `$.process.run` 调用本机 `tailor ui --json`（会启动 Tailor CLI 进程），数据全部来自 `buildUiState`（与 `tailor ui`、DSH/Codex 面板同一口径）；没有任何写操作、写接口或 sync 触发；零新增运行时依赖、无前端构建、无外部资源/CDN；不改规则库、候选、事件或同步目标。
+5. 宿主兼容：需要带 mods 的 Claude Code——终端 v2.1.287+、Desktop 的 Code 标签页 v2.1.286+、VS Code 扩展聊天面板 v2.1.299+（不拉取 feature flags 的会话如 Bedrock 需 v2.1.304+）；`claude -p` / Agent SDK 会跑 hooks 但不绘制；Desktop 的 WSL/SSH 会话与多数云会话不显示 Pane；`disableAllHooks` 与组织的 `allowManagedModsOnly` 会停用 mod。hooks 在任何模型提供方下都能运行；面板本身不调模型。要求 `tailor` 在 PATH 上（Windows npm 安装的 `tailor.cmd` 走回退路径）。
+6. **不做**：任何写操作、自动刷新轮询、`tailor ui` 服务自动启动、额外命令/设置入口、遥测、外部网络请求、桌面壳、新的数据/事件类型；与其它只读面板同属只读边界，任何写能力需另行评审。
+7. 验收：`claude plugin validate claude-plugin/plugins/tailor` 通过（Claude Code CLI `2.1.355`，装到临时目录验证，未改全局环境）；`claude plugin test`（在 `claude-plugin/plugins/tailor` 下运行）9/9 通过——注册 `/tailor`、命令触发 `tailor ui --json` 并打开 Pane、五个标签、规则搜索/过滤、读取失败与重试、非法 JSON、Windows `cmd.exe` 回退、两条启动路径都失败时的提示；覆盖 terminal 与 desktop 两种 surface；夹具脱敏。Tailor 自身 `npm.cmd run build`、`npm test` 82/82 通过（含 `ui --json` 测试）。**未验证**：真实登录的 Claude Code 交互会话中的视觉渲染（本机无 Claude 订阅）；已知限制：需 `tailor` 在 PATH 且 `tailor ui --json` 可运行、终端/Desktop/VS Code 版本要求如上、`claude -p` 不绘制。
+
 ## 13. V2+ 路线图（按价值与依赖排序）
 
 1. **V2.0 成长闭环（v0.2，已发布 v0.2.0）**：按 §11 完成 T-17–T-21（复发事件、成长报告、只读瘦身建议、skill 低摩擦捕获）；指标与边界见 §0 2026-12-20 / 2026-12-21 决策。
@@ -537,7 +551,7 @@ tailor prune [--days 30] [--json]
 3. **V2.2 社区市场 v0**：Git-based registry（PR 提交 + 索引 + `tailor pack search/install`），无后端、0 元；之后评估托管网页市场（浏览、评分、更新、审核）。
 4. **V2.3 显式事实卡（长期记忆）**：事实/偏好必须你确认、带来源与时间；可复查、可过期；与规则分库；可选 Obsidian 导出，但不强制。
 5. **V2.4 技能/工作流**：把反复成功的工作流沉淀为可复用 skill/流程；仍走确认与来源；先复用现有 DSH skills 生态。
-6. **V2.5 UI**：v0.3 已做只读本地 Web 面板（`tailor ui`，见 §12）、只读 DSH 原生侧栏面板（`dsh-plugin/`，见 §12.4）与只读 Codex 原生面板（`codex-plugin/` + `tailor mcp`，见 §12.5）；随后写操作面板（确认候选、启停规则、看统计与来源、管理已装规则包）与桌面壳。
+6. **V2.5 UI**：v0.3 已做只读本地 Web 面板（`tailor ui`，见 §12）、只读 DSH 原生侧栏面板（`dsh-plugin/`，见 §12.4）、只读 Codex 原生面板（`codex-plugin/` + `tailor mcp`，见 §12.5）与只读 Claude Code 原生面板（`claude-plugin/` + `tailor ui --json`，见 §12.7）；随后写操作面板（确认候选、启停规则、看统计与来源、管理已装规则包）与桌面壳。
 7. **V2.6 网页 AI 与其他工具**：先做可复制“个人规则卡”（ChatGPT/Claude/豆包/Kimi，T-14 是它在 MVP 的 P2 雏形），再做浏览器扩展；ComfyUI 规则注入；仍坚持本地优先。
 8. **更晚**：跨设备同步、遵守度自动统计（需要会话扫描，另行评估隐私与 0 元；v0.2 只做会话内事件与复发率，见 §11）、团队/多人共享。
 
@@ -550,10 +564,11 @@ tailor prune [--days 30] [--json]
 > 2026-12-21 已确认：启动 v0.3 只读本地 Web 面板（`tailor ui`，见 §12，T-22–T-24）；写操作面板、规则包界面、DSH 插件/桌面壳另行评审。
 > 2026-12-21 已确认：在只读范围内新增 DSH 原生侧栏面板入口（`dsh-plugin/`，见 §12.4，T-25）；桌面壳与写操作面板仍另行评审。
 > 2026-12-21 已确认：新增只读 Codex 原生面板入口（`codex-plugin/` + `tailor mcp`，见 §12.5，T-26）；不改只读边界与零依赖约束。
+> 2026-12-22 已确认：新增只读 Claude Code 原生面板入口（`claude-plugin/` + `tailor ui --json`，见 §12.7，T-29）；不改只读边界与零依赖约束。
 
 - npm 包名 / GitHub 仓库名最终确定（暂用 `tailor`；发布前查重）。
 - MIT 版权署名方式（暂用 “Tailor contributors”）。
-- Codex / Claude Code 真实安装形态与测试时机（当前环境 CLI 不在 PATH；订阅/安装后补测）。
+- Codex / Claude Code 真实安装形态与测试时机：Codex 桌面版面板已实机验收（T-26）；Claude Code CLI 已临时安装用于 `claude plugin validate` / `claude plugin test`（v2.1.355，9/9），真实登录会话中的面板视觉验收因本机无 Claude 订阅待补测。
 - 规则包格式与社区市场审核策略（V2 生态线前定；先完成成长闭环 v0.2；MVP 不实现）。
 - DSH 目标选 `$DSH_HOME/AGENTS.md` 还是同时兼容 `~/.agents/AGENTS.md`（MVP 选前者；验证后可加）。
 - “记下来”是否需要同时支持事实（MVP 只规则；V2 事实卡）。

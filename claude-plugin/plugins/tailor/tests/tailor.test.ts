@@ -1,0 +1,276 @@
+import { expect, test } from 'claude-code/testing'
+import fixture from './fixtures/state'
+
+const PANE = 'tailor-pane'
+const STATE_JSON = JSON.stringify(fixture)
+
+// What Claude Code passes to a ui.render hook for the Tailor pane.
+function paneProps(surface: 'terminal' | 'desktop' = 'terminal') {
+  return {
+    plugin: 'tailor',
+    component: 'Pane',
+    requestId: PANE,
+    surface,
+    viewport: { columns: 100, rows: 30 },
+    props: {
+      title: 'Tailor',
+      isFocused: true,
+      bodyColumns: 66,
+      placement: 'inline',
+      scroll: { offset: 0, bodyRows: 24 },
+      view: {},
+    },
+  } as const
+}
+
+// Registers the stubs every scenario needs: the session start event, command
+// registration, the process call that reads the CLI state projection, and the
+// ui calls the mod makes.
+function harness(on: any, options: { stdout?: string; exitCode?: number; stderr?: string; denyFirst?: boolean }) {
+  const calls: string[][] = []
+  const registered: any[] = []
+  const opened: any[] = []
+  let processes = 0
+
+  on('session.start', () => ({ cwd: '/work' }))
+  on('command.register', (_$: any, e: any) => {
+    registered.push(e)
+    return { value: undefined }
+  })
+  on('ui.open', (_$: any, e: any) => {
+    opened.push(e)
+    return { value: { isPlaced: true } }
+  })
+  on('process.run', (_$: any, e: any) => {
+    processes += 1
+    calls.push(e.argv)
+    if (options.denyFirst && processes === 1) return { deny: 'spawn ENOENT' }
+    return {
+      value: {
+        exitCode: options.exitCode ?? 0,
+        stdout: options.stdout ?? STATE_JSON,
+        stderr: options.stderr ?? '',
+      },
+    }
+  })
+
+  return { calls, registered, opened }
+}
+
+async function openTailor($: any) {
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  await $.command.run({ command: 'tailor', args: '' })
+}
+
+test('session.start registers the tailor command', async ($, on) => {
+  const h = harness(on, {})
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+
+  expect(h.registered.length).toBe(1)
+  expect(h.registered[0].name).toBe('tailor')
+  expect(h.registered[0].description).toMatch(/Tailor/)
+})
+
+test('command.run reads tailor ui --json and opens the read-only pane', async ($, on) => {
+  const h = harness(on, {})
+  await openTailor($)
+
+  expect(h.calls).toEqual([['tailor', 'ui', '--json']])
+  expect(h.opened.length).toBe(1)
+  expect(h.opened[0].id).toBe(PANE)
+  expect(h.opened[0].title).toBe('Tailor')
+  expect(h.opened[0].focus).toBe(true)
+  expect(h.opened[0].closeOnEscape).toBe(true)
+  expect(h.registered[0].name).toBe('tailor')
+})
+
+test('overview shows the same projection as the CLI state', async ($, on) => {
+  harness(on, {})
+  await openTailor($)
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount(paneProps(surface))
+
+    expect(await ui.find({ type: 'Text', text: /Make every AI suit you/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /只读面板 · 不会修改规则/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /待定候选/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '生效规则' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '已停用' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '100.0%' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /2 次复发 \/ 2 次纠正/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /● dsh · 全局/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /还没有 sync 记录/ })).toBeUndefined()
+    expect(await ui.find({ key: 'tab-overview' })).toBeDefined()
+    expect(await ui.find({ key: 'refresh' })).toBeDefined()
+    await ui.unmount()
+  }
+})
+
+test('rules tab lists rules and filters by search, status, and category', async ($, on) => {
+  harness(on, {})
+  await openTailor($)
+
+  const ui = await $.ui.mount(paneProps())
+  await ui.press({ key: 'tab-rules' })
+
+  expect(await ui.find({ type: 'Text', text: '显示 2 / 2 条规则' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'r-0001' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'r-0002' })).toBeDefined()
+
+  // Search narrows to the rule whose text matches.
+  await ui.input({ key: 'rule-search', text: 'option' })
+  expect(await ui.find({ type: 'Text', text: '显示 1 / 2 条规则' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'r-0002' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'r-0001' })).toBeUndefined()
+
+  // Reset restores both rules.
+  await ui.press({ key: 'rule-reset' })
+  expect(await ui.find({ type: 'Text', text: 'r-0001' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'r-0002' })).toBeDefined()
+
+  // Status select: only the disabled one.
+  await ui.select({ key: 'rule-status', value: 'disabled' })
+  expect(await ui.find({ type: 'Text', text: 'r-0001' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: 'r-0002' })).toBeDefined()
+
+  // Status select: only the active one.
+  await ui.select({ key: 'rule-status', value: 'active' })
+  expect(await ui.find({ type: 'Text', text: 'r-0002' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: 'r-0001' })).toBeDefined()
+
+  await ui.select({ key: 'rule-status', value: 'all' })
+  await ui.select({ key: 'rule-cat', value: 'workflow' })
+  expect(await ui.find({ type: 'Text', text: 'r-0002' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: 'r-0001' })).toBeDefined()
+
+  await ui.select({ key: 'rule-cat', value: 'communication' })
+  expect(await ui.find({ type: 'Text', text: 'r-0001' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: 'r-0002' })).toBeDefined()
+
+  await ui.press({ key: 'rule-reset' })
+  expect(await ui.find({ type: 'Text', text: 'r-0001' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'r-0002' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('growth, health, and manual tabs render their sections', async ($, on) => {
+  harness(on, {})
+  await openTailor($)
+
+  const ui = await $.ui.mount(paneProps())
+
+  await ui.press({ key: 'tab-growth' })
+  expect(await ui.find({ type: 'Text', text: /复发最多的规则/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /复发的纠正 \/ 全部纠正/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Lead with the conclusion first.' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /口径说明/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /高复发规则（只读建议）/ })).toBeDefined()
+
+  await ui.press({ key: 'tab-health' })
+  expect(await ui.find({ type: 'Text', text: /Doctor 检查结果/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'dsh · 全局 · 正常' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Legacy 规则包/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Check status\./ })).toBeDefined()
+
+  await ui.press({ key: 'tab-manual' })
+  expect(await ui.find({ type: 'Text', text: /Personal AI Manual/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Lead with the conclusion first.' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /流程 · workflow/ })).toBeDefined()
+
+  await ui.press({ key: 'tab-overview' })
+  expect(await ui.find({ type: 'Text', text: '生效规则' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a failed CLI call shows the error and retry recovers', async ($, on) => {
+  let calls = 0
+  const opened: any[] = []
+  on('session.start', () => ({ cwd: '/work' }))
+  on('command.register', () => ({ value: undefined }))
+  on('ui.open', (_$: any, e: any) => {
+    opened.push(e)
+    return { value: { isPlaced: true } }
+  })
+  on('process.run', (_$: any, e: any) => {
+    calls += 1
+    if (calls === 1) {
+      return { value: { exitCode: 1, stdout: '', stderr: 'tailor: store not initialized. Run `tailor init` first.\nmore detail' } }
+    }
+    return { value: { exitCode: 0, stdout: STATE_JSON, stderr: '' } }
+  })
+
+  await openTailor($)
+  expect(opened.length).toBe(1)
+
+  const ui = await $.ui.mount(paneProps())
+  expect(await ui.find({ type: 'Text', text: '读取失败：' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /store not initialized/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /more detail/ })).toBeUndefined()
+  // Tabs only render once state loaded.
+  expect(await ui.find({ key: 'tab-overview' })).toBeUndefined()
+
+  await ui.press({ key: 'retry' })
+  expect(calls).toBe(2)
+  expect(await ui.find({ type: 'Text', text: '读取失败：' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: '生效规则' })).toBeDefined()
+  expect(await ui.find({ key: 'tab-overview' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('invalid JSON from the CLI is reported instead of throwing', async ($, on) => {
+  const opened: any[] = []
+  on('session.start', () => ({ cwd: '/work' }))
+  on('command.register', () => ({ value: undefined }))
+  on('ui.open', (_$: any, e: any) => {
+    opened.push(e)
+    return { value: { isPlaced: true } }
+  })
+  on('process.run', () => ({ value: { exitCode: 0, stdout: 'not json at all', stderr: '' } }))
+
+  await openTailor($)
+  expect(opened.length).toBe(1)
+  const ui = await $.ui.mount(paneProps())
+  expect(await ui.find({ type: 'Text', text: /不是有效的 JSON/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '生效规则' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('falls back to tailor.cmd via cmd.exe when tailor cannot start', async ($, on) => {
+  const calls: string[][] = []
+  const opened: any[] = []
+  on('session.start', () => ({ cwd: '/work' }))
+  on('command.register', () => ({ value: undefined }))
+  on('ui.open', (_$: any, e: any) => {
+    opened.push(e)
+    return { value: { isPlaced: true } }
+  })
+  on('process.run', (_$: any, e: any) => {
+    calls.push(e.argv)
+    if (e.argv[0] === 'tailor') return { deny: 'spawn ENOENT' }
+    return { value: { exitCode: 0, stdout: STATE_JSON, stderr: '' } }
+  })
+
+  await openTailor($)
+  expect(calls).toEqual([
+    ['tailor', 'ui', '--json'],
+    ['cmd.exe', '/d', '/s', '/c', 'tailor.cmd ui --json'],
+  ])
+  expect(opened.length).toBe(1)
+
+  const ui = await $.ui.mount(paneProps())
+  expect(await ui.find({ type: 'Text', text: '生效规则' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('when both spawn paths fail the pane explains what is missing', async ($, on) => {
+  on('session.start', () => ({ cwd: '/work' }))
+  on('command.register', () => ({ value: undefined }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('process.run', () => ({ deny: 'spawn ENOENT' }))
+
+  await openTailor($)
+  const ui = await $.ui.mount(paneProps())
+  expect(await ui.find({ type: 'Text', text: /无法运行 tailor/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /tailor --version/ })).toBeDefined()
+  await ui.unmount()
+})

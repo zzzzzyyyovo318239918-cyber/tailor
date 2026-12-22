@@ -1,0 +1,19 @@
+{
+  "name": "tailor",
+  "version": "0.2.0",
+  "description": "Read-only Tailor dashboard for Claude Code: confirmed personal rules, growth metrics, health checks, and the personal AI manual.",
+  "author": {
+    "name": "Tailor",
+    "url": "https://github.com/zzzzzyyyovo318239918-cyber/tailor"
+  },
+  "homepage": "https://github.com/zzzzzyyyovo318239918-cyber/tailor",
+  "repository": "https://github.com/zzzzzyyyovo318239918-cyber/tailor",
+  "license": "MIT",
+  "keywords": [
+    "tailor",
+    "personal-rules",
+    "agents.md",
+    "dashboard",
+    "mods"
+  ]
+}

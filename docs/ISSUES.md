@@ -6,6 +6,7 @@
 > 2026-12-21：v0.2 成长闭环契约已定稿（`docs/PLAN.md` §11），T-17–T-21 已完成并自验收（见 M5 与 `docs/ACCEPTANCE.md`）；T-15/T-16 后置；v0.2.0 已发布。
 > 2026-12-21：v0.3 只读本地 Web 面板（`tailor ui`）已实现并自验收（M6 T-22–T-24，见 `docs/ACCEPTANCE.md`）；未改版本号，待发布审批。
 > 2026-12-21：v0.3 只读面板扩展完成 DSH 原生面板（T-25，M7）与 Codex 原生面板（T-26，M8，`tailor mcp` + `codex-plugin/`）；均未改版本号，待发布审批。
+> 2026-12-22：v0.3 只读面板扩展新增 Claude Code 原生面板（T-29，M10，`claude-plugin/` + `tailor ui --json`）；未改版本号，待发布审批；真实登录会话中的视觉验收待有 Claude 订阅/登录会话时补测。
 
 ## 里程碑 M1 — 内核与首胜（W1）
 
@@ -246,12 +247,22 @@
 - 状态：本地实现及自动化验收完成（2026-12-22），见 [调度契约](PLAN.md#126-智能调度的本地预览m9t-27独立于只读面板) 和 [阶段记录](context/history/2026-12.md)。
 - 标签：`area:core, area:cli, priority:P1, size:M`
 - 目标：让用户在发起任务前看清推荐依据、手选档位和投递限制。
-- 范围：零运行时依赖的 `tailor schedule`、可注入客户端的适配层与测试。保留三个只读面板和 Codex settings 入口。
+- 范围：零运行时依赖的 `tailor schedule`、可注入客户端的适配层与测试。保留现有只读面板（Web、DSH、Codex、Claude Code）和 Codex settings 入口。
 - 验收：中英文四档推荐，主任务与可选子任务独立覆盖，新建和续接校验，预览无写入。模拟验证参数、重复操作、失败与未知回执，入队不算执行，不自动重试。
 
 ### T-28 — 面板与真实投递可行性（待范围决策）
 - 依赖：T-27。交互式写入、真实投递及实机验证须分别确认授权。
 - 待办：验证宿主能力、目标可用性、操作标识与回执的可靠关联、跨重启去重和异常恢复。不得以模拟通过代替真实宿主验收。
+
+## 里程碑 M10 — Claude Code 原生面板入口（v0.3 扩展，2026-12-22）
+
+### T-29 — Claude Code 原生面板入口（mods，只读）
+- 状态：实现与离线验证完成（2026-12-22，待发布审批；真实登录会话中的视觉验收待补测）。新增 `tailor ui --json`（`src/cli.ts` 的 `cmdUi`：把与 `GET /api/state` 相同的 `UiState` 作为单个 JSON 文档输出后退出，不启动服务、不写文件，不能与 `--port` 组合；`test/ui.test.mjs` 覆盖）；新增 `claude-plugin/`（本地市场 `tailor-local`、插件 `tailor` 0.2.0、`hooks/hooks.json`、`hooks/register.js`、`tests/tailor.test.ts` + 脱敏夹具、`icon.png`、README）。mods 模块在 `session.start` 注册 `/tailor`，`command.run` 运行 `tailor ui --json`（Windows 回退 `cmd.exe /d /s /c tailor.cmd ui --json`）并 `$.ui.open` 打开 Pane，`ui.render` 用宿主 `Box` / `Text` / `Button` 绘制五个标签、规则搜索/过滤、刷新数据与错误重试；只读，不轮询、不写文件、不联网。`claude plugin validate claude-plugin/plugins/tailor` 通过；`claude plugin test`（Claude Code CLI `2.1.355`，临时目录验证）9/9 通过；`npm.cmd run build`、`npm test` 82/82 通过。未验证：真实登录的 Claude Code 交互会话里的 Pane 渲染（本机无 Claude 订阅）；`claude -p` / Agent SDK / Desktop WSL/SSH 会话不绘制。
+- 标签：`area:cli, area:ui, area:integration, priority:P1, size:M`
+- 依赖：T-22、T-23
+- 目标：让 Claude Code 用户在会话内用 `/tailor` 打开同一套只读 Tailor 仪表盘，不手动启动本地 Web 服务，不需要重新实现数据与 UI 口径。
+- 范围：`src/cli.ts` 的 `ui --json`、`test/ui.test.mjs`、`claude-plugin/`、README/PLAN/ACCEPTANCE/NOW；不包含写操作、自动刷新轮询、新依赖、前端构建、桌面壳。
+- 验收：`claude plugin validate` 通过；`claude plugin test` 9/9；`npm test` 82/82；真实 Claude Code 会话内 `/tailor` 打开面板并核对数据与 CLI 一致（待有 Claude 订阅的会话补测）。
 
 ## V2 生态线（P2，成长闭环 v0.2 之后）
 

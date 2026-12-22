@@ -52,7 +52,7 @@ import { buildProfile, formatProfileMarkdown } from './profile.js';
 import { renderRuleCard } from './card.js';
 import { buildPruneReport, formatPruneMarkdown } from './prune.js';
 import { formatSchedule, previewSchedule } from './schedule.js';
-import { startUiServer, type UiLaunchOptions } from './ui.js';
+import { buildUiState, startUiServer, type UiLaunchOptions } from './ui.js';
 import { startMcpStdio, type McpLaunchOptions } from './mcp.js';
 
 export interface CliEnvironment {
@@ -102,7 +102,7 @@ Usage:
   tailor prune [--days <n>] [--json]
   tailor schedule "<task>" [--project <dir> | --thread <uuid>] [--effort <level>]
                   [--child "<subtask>" [--child-effort <level>]] [--json]
-  tailor ui [--port <n>]
+  tailor ui [--port <n>] [--json]
   tailor mcp
 
 Global options:
@@ -137,7 +137,9 @@ schedule previews a new thread or a text-only queue message. Levels are auto (de
 low, medium, high and xhigh. Existing thread effort stays unchanged. Nothing is sent.
 ui starts a local read-only web panel bound to 127.0.0.1 (default port 7575). It shows
 rules, growth, prune suggestions, doctor results, and the profile without modifying any
-data. Use --port 0 to pick a free port.
+data. Use --port 0 to pick a free port. --json prints the same read-only state projection
+that the panel serves from /api/state as a single JSON document and exits without starting
+a server; it cannot be combined with --port.
 mcp starts a stdio Model Context Protocol (MCP) server for the Codex plugin / MCP Apps
 host. It exposes the read-only tools tailor.open and tailor.refresh and the UI resource
 ui://tailor/dashboard/<fingerprint>. stdout is reserved for JSON-RPC frames; it never writes to the
@@ -1046,6 +1048,13 @@ function cmdUi(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   if (!fs.existsSync(configPath(home))) {
     throw new Error(`Tailor home is not initialized at ${home}. Run "tailor init" first.`);
   }
+  if (args.booleans.json) {
+    if (args.values.port !== undefined) {
+      throw new CliUsageError('--json cannot be combined with --port.');
+    }
+    const state = buildUiState({ home, env: ctx.env, cwd: ctx.cwd });
+    return { exitCode: 0, stdout: JSON.stringify(state) + '\n', stderr: '' };
+  }
   let port = 7575;
   if (args.values.port !== undefined) {
     const raw = args.values.port.trim();
@@ -1224,7 +1233,7 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         result = cmdSchedule(parsed, ctx);
         break;
       case 'ui':
-        parsed = parseArgs(rest, specFor(['port'], []));
+        parsed = parseArgs(rest, specFor(['port'], ['json']));
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdUi(parsed, ctx);
         break;

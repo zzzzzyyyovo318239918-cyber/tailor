@@ -3,9 +3,9 @@
 > **Make every AI suit you.**
 > Tailor turns the corrections you already make into confirmed, auditable, portable rules that any AI agent can follow.
 
-**Status: v0.2.0 released (2026-12-21); v0.3 read-only local web panel, DSH native panel, and Codex native panel implemented (pending release approval).** The local rule store,
+**Status: v0.2.0 released (2026-12-21); v0.3 read-only local web panel, DSH native panel, Codex native panel, and Claude Code native panel implemented (pending release approval).** The local rule store,
 candidate/confirm flow, legacy import, managed-block sync (`dsh`, `codex`, `claude-code` global and project targets),
-conflict resolution, `doctor`, `report`, the DSH skill, the v0.2 growth loop (`correction`, Growth report, `prune`), and the v0.3 read-only panels (`tailor ui`, DSH native panel, Codex native panel) are implemented and tested.
+conflict resolution, `doctor`, `report`, the DSH skill, the v0.2 growth loop (`correction`, Growth report, `prune`), and the v0.3 read-only panels (`tailor ui`, DSH native panel, Codex native panel, Claude Code native panel) are implemented and tested.
 Read the initial plan in [docs/PLAN.md](docs/PLAN.md) (Chinese), the work queue in [docs/ISSUES.md](docs/ISSUES.md),
 and acceptance evidence in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
 中文说明见 [README.zh-CN.md](README.zh-CN.md)。
@@ -55,7 +55,7 @@ powershell -ExecutionPolicy Bypass -File docs\examples\demo.ps1
 
 Sample artifacts: [docs/examples/rule-sample.md](docs/examples/rule-sample.md) and [docs/examples/weekly-report.md](docs/examples/weekly-report.md).
 
-What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, explicit conflict resolution (`--conflicts-with` with `--supersede` / `--keep-both`), `sync` for `dsh`, `codex`, and `claude-code` global and project targets (with `--dry-run` and `--check`), `doctor` (`--target`, `--project`, `--json`), `report` (`--days`, `--out`, `--json`), `profile` (`--out`, `--json`), `card` (`--project`, `--out`), `correction` (`--rule`, `--agent`, `--project`, `--source`, `--json`), `prune` (`--days`, `--json`), `ui` (`--port`), and `mcp` (stdio MCP server for the Codex plugin). After installing the skill, start a new DSH session and say **"记下来：…"** (capture), **"复盘"** (retro), or **"周报"** (weekly review).
+What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, explicit conflict resolution (`--conflicts-with` with `--supersede` / `--keep-both`), `sync` for `dsh`, `codex`, and `claude-code` global and project targets (with `--dry-run` and `--check`), `doctor` (`--target`, `--project`, `--json`), `report` (`--days`, `--out`, `--json`), `profile` (`--out`, `--json`), `card` (`--project`, `--out`), `correction` (`--rule`, `--agent`, `--project`, `--source`, `--json`), `prune` (`--days`, `--json`), `ui` (`--port`, `--json`), and `mcp` (stdio MCP server for the Codex plugin); the read-only native panels live in `dsh-plugin/`, `codex-plugin/`, and `claude-plugin/`. After installing the skill, start a new DSH session and say **"记下来：…"** (capture), **"复盘"** (retro), or **"周报"** (weekly review).
 
 `tailor card` outputs a copy-pasteable plain-Markdown rule card without source quotes; it is an early preview for V2 web-chat integration, not a web integration itself.
 
@@ -89,7 +89,7 @@ tailor ui            # http://127.0.0.1:7575
 tailor ui --port 0   # pick a free port; prints the URL
 ```
 
-- `tailor ui [--port <n>]` starts a local **read-only** dashboard (default port `7575`; `--port 0` picks a free port and prints the URL). The CLI process serves one inline HTML/CSS/JS page (`src/ui-page.ts`) and `GET /api/state` from `src/ui.ts`. There are no write endpoints, no auth, no remote binding, no extra dependencies, and no external assets/CDNs; the page never uses `innerHTML`.
+- `tailor ui [--port <n>]` starts a local **read-only** dashboard (default port `7575`; `--port 0` picks a free port and prints the URL). `tailor ui --json` prints the same `UiState` JSON once and exits without starting a server (it is what the Claude Code pane reads). The CLI process serves one inline HTML/CSS/JS page (`src/ui-page.ts`) and `GET /api/state` from `src/ui.ts`. There are no write endpoints, no auth, no remote binding, no extra dependencies, and no external assets/CDNs; the page never uses `innerHTML`.
 - The page has five tabs: Overview, Rules (search + scope/category/state filters), Growth (window, recurrence rate, top recurring rules, prune buckets, scope note), Health (doctor findings/targets, block budget, near duplicates, pending candidates, legacy packs), and Profile (active global rules by category). Everything comes from the same `buildReport` / `buildPruneReport` / `runDoctor` / `buildProfile` functions used by the CLI; state is read once per page load.
 - Requests with a foreign `Host` header get 400, non-GET methods get 405 (`Allow: GET`), and responses carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and a restrictive CSP. Press Ctrl+C to stop.
 
@@ -117,9 +117,25 @@ The same read-only dashboard is also available inside the OpenAI Codex desktop a
 3. Restart the Codex desktop app once if the plugin is not listed, then open **插件 / Plugins → 管理 / Manage → Tailor → 打开设置 / Open settings**. The panel renders the same Overview / Rules / Growth / Health / Profile tabs in the Codex settings surface without the chat composer (Tailor does not register a `global` entrypoint, because Codex overlays its composer on global entrypoints).
 4. Read-only boundary: `tailor mcp` exposes only `tailor.open` / `tailor.refresh` and one inline HTML resource; it has no write tools, no network requests, no external assets, no frontend build, and adds no dependencies. The page talks to Codex only through MCP Apps `postMessage`. The resource URI embeds a fingerprint of the built page, so Codex's per-URI HTML cache refreshes after upgrades.
 
+### Claude Code native panel (v0.3)
+
+The same read-only dashboard is also available inside Claude Code as a native pane through a local plugin (see [`claude-plugin/README.md`](claude-plugin/README.md)):
+
+1. Build Tailor and make sure `tailor` is on `PATH` (`npm run build` + `npm link`); the pane runs `tailor ui --json`.
+2. Add the local marketplace and install the plugin:
+
+   ```powershell
+   claude plugin marketplace add "<repo>\claude-plugin"
+   claude plugin install tailor@tailor-local
+   ```
+
+   For a one-session trial without installing: `claude --plugin-dir "<repo>\claude-plugin\plugins\tailor"`.
+3. Start a new session (or run `/reload-plugins`) and type `/tailor`. Keys `1`–`5` switch tabs (总览 / 规则 / 成长 / 健康 / 说明书), **刷新数据** reloads the state, and **Esc** returns focus to the prompt.
+4. Requires Claude Code with mods: terminal v2.1.287+, Claude Desktop's Code tab v2.1.286+, VS Code extension chat v2.1.299+ (v2.1.304+ when the session doesn't fetch feature flags, for example on Bedrock). Hooks run whichever provider serves the model (API key, Bedrock, Vertex, Foundry, or a Claude subscription), but the pane draws only in those surfaces; `claude -p`, the Agent SDK, and Desktop WSL/SSH sessions run no drawable pane. The pane is read-only, makes no network requests of its own, uses the host's Pane elements, and adds no dependencies or frontend build.
+
 ### Not in v0.3
 
-Any write action in the panels (confirming candidates, enabling/disabling/editing/deleting rules, triggering sync), authentication or remote binding, auto-refresh polling, pack/market UI, desktop shells, web-chat/browser integration, long-term memory/fact cards, skills/workflows generation, rule packs/marketplace, automatic session scanning, cloud sync, team features, and model API calls. The DSH and Codex panels are approved read-only entries only; any write action in them needs a separate scope decision. Still zero runtime dependencies and no model API calls.
+Any write action in the panels (confirming candidates, enabling/disabling/editing/deleting rules, triggering sync), authentication or remote binding, auto-refresh polling, pack/market UI, desktop shells, web-chat/browser integration, long-term memory/fact cards, skills/workflows generation, rule packs/marketplace, automatic session scanning, cloud sync, team features, and model API calls. The DSH, Codex, and Claude Code panels are approved read-only entries only; any write action in them needs a separate scope decision. Still zero runtime dependencies and no model API calls.
 
 ### Not in v0.2
 
@@ -128,7 +144,7 @@ Automatic session-log scanning, inferred corrections, compliance/violation stati
 ### Known untested items / limitations
 
 - Real Codex CLI sessions for `tailor sync --target codex` (file-level fixtures pass); the Codex desktop read-only MCP panel is verified by automated tests and a live desktop walkthrough (T-26).
-- Real Claude Code sessions (CLI not installed in the dev environment; file-level fixtures pass).
+- Real interactive, signed-in Claude Code sessions for the pane's visual rendering: `claude-plugin/` is statically validated and exercised with Claude Code's mods test kit (CLI `2.1.355`), but not opened in a real session (no Claude subscription in the dev environment). `tailor sync --target claude-code` remains covered by file-level fixtures.
 - Non-Windows platforms (path case/symlink checks verified on Windows; CI covers Node 20/22/24).
 - Growth metrics depend on how completely corrections are recorded: missed corrections never enter the denominator, duplicate recordings inflate it, and a zero or unchanged recurrence rate can reflect under-recording rather than perfect compliance.
 - The read-only web panel is verified by automated tests and real-process HTTP checks; no manual browser walkthrough was performed in the headless environment. It has no authentication and must stay bound to `127.0.0.1`.

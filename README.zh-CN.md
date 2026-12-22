@@ -3,7 +3,7 @@
 > **让每个 AI 都适合你。**
 > Tailor 把你已经做过的纠正，变成经你确认、可审计、可迁移的规则，让任何 AI agent 都能按适合你的方式工作。
 
-**状态：v0.2.0 已发布（2026-12-21）；v0.3 只读本地 Web 面板、DSH 原生侧栏面板与 Codex 原生面板已实现（待发布审批）。** 本地规则库、候选/确认流、legacy 导入、受管区块同步（`dsh`、`codex`、`claude-code` 全局与项目目标）、冲突裁决、`doctor`、`report`、DSH 技能、v0.2 成长闭环（`correction`、Growth 报告、`prune`）以及 v0.3 只读面板（`ui`、DSH 原生面板与 Codex 原生面板）已实现并通过测试。
+**状态：v0.2.0 已发布（2026-12-21）；v0.3 只读本地 Web 面板、DSH 原生侧栏面板、Codex 原生面板与 Claude Code 原生面板已实现（待发布审批）。** 本地规则库、候选/确认流、legacy 导入、受管区块同步（`dsh`、`codex`、`claude-code` 全局与项目目标）、冲突裁决、`doctor`、`report`、DSH 技能、v0.2 成长闭环（`correction`、Growth 报告、`prune`）以及 v0.3 只读面板（`ui`、DSH 原生面板、Codex 原生面板与 Claude Code 原生面板）已实现并通过测试。
 先读 [docs/PLAN.md](docs/PLAN.md)（初始计划）、[docs/ISSUES.md](docs/ISSUES.md)（首批 issues）和 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)（验收记录）。English: [README.md](README.md)。
 
 ## 问题
@@ -51,7 +51,7 @@ powershell -ExecutionPolicy Bypass -File docs\examples\demo.ps1
 
 示例文件：[docs/examples/rule-sample.md](docs/examples/rule-sample.md) 和 [docs/examples/weekly-report.md](docs/examples/weekly-report.md)。
 
-现已可用：`init`、`install-skill`、`import`、`add`、`candidate` / `candidates`、`confirm` / `reject`、`list`、`show`、`disable` / `enable`、显式冲突裁决（`--conflicts-with` 配合 `--supersede` / `--keep-both`）、`dsh` / `codex` / `claude-code` 全局与项目目标的 `sync`（支持 `--dry-run` / `--check`）、`doctor`（`--target`、`--project`、`--json`）、`report`（`--days`、`--out`、`--json`）、`profile`（`--out`、`--json`）、`card`（`--project`、`--out`）、`correction`（`--rule`、`--agent`、`--project`、`--source`、`--json`）、`prune`（`--days`、`--json`）、`ui`（`--port`）和 `mcp`（Codex 插件用的 stdio MCP server）。安装技能后，新开 DSH 会话说 **“记下来：……”**、**“复盘”** 或 **“周报”** 即可使用。
+现已可用：`init`、`install-skill`、`import`、`add`、`candidate` / `candidates`、`confirm` / `reject`、`list`、`show`、`disable` / `enable`、显式冲突裁决（`--conflicts-with` 配合 `--supersede` / `--keep-both`）、`dsh` / `codex` / `claude-code` 全局与项目目标的 `sync`（支持 `--dry-run` / `--check`）、`doctor`（`--target`、`--project`、`--json`）、`report`（`--days`、`--out`、`--json`）、`profile`（`--out`、`--json`）、`card`（`--project`、`--out`）、`correction`（`--rule`、`--agent`、`--project`、`--source`、`--json`）、`prune`（`--days`、`--json`）、`ui`（`--port`、`--json`）和 `mcp`（Codex 插件用的 stdio MCP server）；只读原生面板分别位于 `dsh-plugin/`、`codex-plugin/` 与 `claude-plugin/`。安装技能后，新开 DSH 会话说 **“记下来：……”**、**“复盘”** 或 **“周报”** 即可使用。
 
 `tailor card` 输出不含来源引用的纯文本规则卡，可直接粘贴到网页 AI 对话中；这是 V2 网页集成的雏形，不是集成本身。
 
@@ -85,7 +85,7 @@ tailor ui            # 打开 http://127.0.0.1:7575
 tailor ui --port 0   # 自动选空闲端口并打印 URL
 ```
 
-- `tailor ui [--port <n>]` 启动只绑定 `127.0.0.1` 的本地**只读**仪表盘（默认端口 `7575`，`--port 0` 自动选空闲端口并打印 URL）。由 CLI 进程直接提供单个内联 HTML/CSS/JS 页面（`src/ui-page.ts`）与 `GET /api/state`（`src/ui.ts`）；没有写接口、没有鉴权、不允许远程绑定、不增加依赖、不加载外部资源/CDN，页面不使用 `innerHTML`。
+- `tailor ui [--port <n>]` 启动只绑定 `127.0.0.1` 的本地**只读**仪表盘（默认端口 `7575`，`--port 0` 自动选空闲端口并打印 URL）；`tailor ui --json` 只把同一份 `UiState` JSON 打印一次后退出，不启动服务（Claude Code 面板读取的就是它）。由 CLI 进程直接提供单个内联 HTML/CSS/JS 页面（`src/ui-page.ts`）与 `GET /api/state`（`src/ui.ts`）；没有写接口、没有鉴权、不允许远程绑定、不增加依赖、不加载外部资源/CDN，页面不使用 `innerHTML`。
 - 页面包含五个标签页：总览、规则（搜索与 scope/category/state 过滤）、成长（窗口、复发率、Top 复发规则、prune 四桶与口径说明）、健康（doctor findings/targets、区块预算、近似重复、pending 候选、legacy 包）、个人 AI 说明书（active 全局规则按分类）。数据全部来自 CLI 同一套 `buildReport` / `buildPruneReport` / `runDoctor` / `buildProfile`，每次加载页面读一次快照。
 - 非本机 `Host` 请求返回 400，非 GET 返回 405（`Allow: GET`）；响应带 `Cache-Control: no-store`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer` 与严格 CSP。Ctrl+C 停止。
 
@@ -113,9 +113,25 @@ tailor ui --port 0   # 自动选空闲端口并打印 URL
 3. 若插件未出现，重启一次 Codex 桌面版；然后进入 Codex **插件 → 管理 → Tailor → 打开设置** 打开只读仪表盘。面板显示在设置界面中，没有聊天输入条，内容与 Web 面板一致（总览 / 规则 / 成长 / 健康 / 说明书）。Tailor 不注册 `global` 入口：Codex 会给全局入口叠加无法由插件隐藏的聊天输入条。
 4. 只读边界：`tailor mcp` 只暴露 `tailor.open` / `tailor.refresh` 与一个内联 HTML 资源，没有写工具、不发网络请求、无外部资源、无前端构建、无新增依赖；页面只通过 MCP Apps `postMessage` 与 Codex 通信。资源 URI 内含构建页面指纹，升级后 Codex 按 URI 的缓存会自动刷新。
 
+### Claude Code 原生面板（v0.3）
+
+同一套只读仪表盘也可以通过本地插件在 Claude Code 里作为原生面板打开（见 [`claude-plugin/README.md`](claude-plugin/README.md)）：
+
+1. 先构建 Tailor，并确保 `tailor` 在 PATH 上（`npm run build` + `npm link`）；面板会运行 `tailor ui --json`。
+2. 添加本地市场并安装插件：
+
+   ```powershell
+   claude plugin marketplace add "<repo>\claude-plugin"
+   claude plugin install tailor@tailor-local
+   ```
+
+   只想临时试一次、不安装：`claude --plugin-dir "<repo>\claude-plugin\plugins\tailor"`。
+3. 新开会话（或运行 `/reload-plugins`），输入 `/tailor`。按键 `1`–`5` 切换标签（总览 / 规则 / 成长 / 健康 / 说明书），**刷新数据** 重新读取状态，**Esc** 把焦点还给输入框。
+4. 需要带 mods 的 Claude Code：终端 v2.1.287+、Claude Desktop 的 Code 标签页 v2.1.286+、VS Code 扩展聊天面板 v2.1.299+（不拉取 feature flags 的会话例如 Bedrock 需 v2.1.304+）。hooks 在任何模型提供方（Claude 订阅、API key、Bedrock、Vertex、Foundry）下都会运行，但只有上述界面会绘制面板；`claude -p`、Agent SDK 以及 Desktop 的 WSL/SSH 会话不会显示。面板只读、自身不发网络请求、使用宿主自带的 Pane 元素，不新增依赖、无前端构建。
+
 ### v0.3 不做
 
-三个面板中的任何写操作（确认候选、启停/编辑/删除规则、触发 `sync`）、登录鉴权或远程访问、自动刷新轮询、规则包/市场界面、桌面壳、网页聊天/浏览器扩展、长期记忆/事实卡、技能/工作流生成、规则包/社区市场、自动会话扫描、云同步、团队功能、模型 API 调用。DSH 与 Codex 面板均为已批准的只读入口，任何写操作需另行范围评审。仍然零运行时依赖、不调模型 API。
+面板中的任何写操作（确认候选、启停/编辑/删除规则、触发 `sync`）、登录鉴权或远程访问、自动刷新轮询、规则包/市场界面、桌面壳、网页聊天/浏览器扩展、长期记忆/事实卡、技能/工作流生成、规则包/社区市场、自动会话扫描、云同步、团队功能、模型 API 调用。DSH、Codex 与 Claude Code 面板均为已批准的只读入口，任何写操作需另行范围评审。仍然零运行时依赖、不调模型 API。
 
 ### v0.2 不做
 
@@ -124,7 +140,7 @@ tailor ui --port 0   # 自动选空闲端口并打印 URL
 ### 已知限制 / 未实测项
 
 - 真实 Codex CLI 会话（规则同步目标）未测：`tailor sync --target codex` 仅有文件级夹具；Codex 桌面版的只读 MCP 面板已实机验证（T-26）。
-- 真实 Claude Code 会话未测（开发环境 PATH 无 `claude`；文件级夹具已通过）。
+- 真实 Claude Code 交互会话中的面板视觉渲染尚未实测：`claude-plugin/` 已通过 Claude Code 自身 mods 测试工具链（CLI `2.1.355`）的离线测试与静态校验，但开发机没有 Claude 订阅，未在登录会话里实际打开；`tailor sync --target claude-code` 仍只有文件级夹具覆盖。
 - 非 Windows 平台未做人工验收（CI 覆盖 Node 20/22/24）。
 - Growth 指标依赖纠正记录的完整度：漏记的纠正不进分母，重复记录会虚增分母；复发率为零或没有变化也可能只是记录不全，不等于完全遵守。
 - 只读 Web 面板目前由自动化测试和真实进程 HTTP 检查核验；无头环境未做人工浏览器点击走查。面板无鉴权，必须保持只监听 `127.0.0.1`。
