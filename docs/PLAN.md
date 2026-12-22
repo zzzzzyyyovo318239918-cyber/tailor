@@ -33,6 +33,7 @@
 | Claude Code 原生入口（2026-12-22） | 通过本地 Claude Code 插件市场（`claude-plugin/`）在 Claude Code 中提供只读 Tailor 面板：输入框上方一行的 **`7: 打开 Tailor 面板`** 按钮或 `/tailor` 命令打开宿主原生 Pane（mods），数据来自 `tailor ui --json`；终端、Desktop Code 标签页与 VS Code 扩展聊天面板可用；只读、零依赖、不手改 Claude 配置；本机无 Claude 订阅，真实登录会话的视觉验收待补测 | 2026-12-22 用户决定与实现 |
 | UI 实现（2026-12-21） | T-22–T-24 已实现并自验收：`tailor ui` 真实进程 200、页面无外部脚本、`/api/state` 与 CLI 一致、home 文件哈希零差异；未改版本号，待发布审批 | 2026-12-21 实现与验收 |
 | UI 入口（2026-12-21） | 新增只读 DSH 原生侧栏面板（`dsh-plugin/`，T-25）：侧栏 Tailor 入口 + `main` 面板复用同一状态投影，经插件同源路由 `GET /tailor-dsh/api/state` 读取；仅 GET、无写接口、无外部资源、零新增依赖；已安装到 desktop profile 并在 DSH 窗口实机验收 | 2026-12-21 用户选择与验证 |
+| UI 需求基线（2026-12-22） | 多轮 UI 工程反馈固化为 [UI 需求基线](UI_REQUIREMENTS.md)（v1.0）：原生入口、零手动启动、干净嵌入（无宿主聊天输入条/遮挡）、长页可滚动到底、统一五标签、富界面图形化 + 终端文字回退、只读/本地/零依赖/同一 `UiState`；「一份安装、跨宿主自动匹配」（UI-R-11）为已确认方向、待立项（T-30）；写操作 UI 与桌面壳另行评审 | 2026-12-22 用户确认 |
 
 > 说明：第 6 轮你给“可视化”的补充是“UI 很重要，但先功能、后 UI”；第 7 轮确认 MVP 不做 UI。因此“分类 / 可读 / 报告”在 MVP 通过 CLI 输出与 Markdown 报告体现。2026-12-21 启动 v0.3 只读本地 Web 面板（见 §12）；写操作 UI 与网页/浏览器集成仍在 V2。
 >
@@ -544,6 +545,23 @@ tailor prune [--days 30] [--json]
 6. **不做**：任何写操作、自动刷新轮询、`tailor ui` 服务自动启动、额外命令/设置页面/侧栏入口、遥测、外部网络请求、桌面壳、新的数据/事件类型；与其它只读面板同属只读边界，任何写能力需另行评审。
 7. 验收：`claude plugin validate claude-plugin/plugins/tailor` 通过（Claude Code CLI `2.1.355`，装到临时目录验证）；`claude plugin test`（在 `claude-plugin/plugins/tailor` 下运行）13/13 通过——注册 `/tailor`、命令触发 `tailor ui --json` 并打开 Pane、band 入口按钮（terminal/desktop 渲染与提示文本、按 `open-tailor` 触发、宿主问卷让出 band、pre-2.1.323 共享 band 兼容）、terminal 面同一投影、desktop 面各标签图形（Svg 数量与 `alt` 摘要、SVG 内容含状态数据、规则搜索后图表随过滤更新、desktop 标签按钮 variant、总览行动按钮切页）、规则搜索/过滤、读取失败与重试、非法 JSON、Windows `cmd.exe` 回退、两条启动路径都失败时的提示；覆盖 terminal 与 desktop 两种 surface；夹具脱敏。Tailor 自身 `npm.cmd run build`、`npm test` 82/82 通过（含 `ui --json` 测试）。**真机**：2026-12-22 用户 Claude Desktop Code 标签页（自带 Claude Code `2.1.354`）真实会话验证了文字版 Pane 与 `7: 打开 Tailor 面板` 入口（用户截图）；图形化版本已同步到用户已安装的插件缓存，待 `/reload-plugins` 后截图确认。已知限制：需 `tailor` 在 PATH 且 `tailor ui --json` 可运行、终端/Desktop/VS Code 版本要求如上、`claude -p` 不绘制、band 在宿主问卷占用或被折叠时不显示入口；终端无 `Svg`，仍为文字布局。
 
+### 12.8 UI 需求基线（2026-12-22 定稿）
+
+> 一句话：**Tailor 的 UI 必须原生地融入用户正在使用的每个 AI 宿主——打开即见、界面干净、图形化可读、只读可信，并最终做到装一份 Tailor 自动加载与宿主匹配的界面。**
+
+1. 正式需求文档：[docs/UI_REQUIREMENTS.md](UI_REQUIREMENTS.md)（v1.0，2026-12-22 用户在确认需求总结后要求固化）。本文档是全部只读面板与后续 UI 工作的需求契约；需求层面以本基线为准，实现细节仍执行 §12.1–§12.7，两者不一致时先更新文档再改实现。
+2. 需求清单（编号、验收标准与来源追溯见需求文档 §4–§5、§5.9）：
+   - **P0 必须**：UI-R-01 原生可见入口；UI-R-02 面板用户零手动启动；UI-R-03 干净嵌入（无宿主聊天输入条、无遮挡）；UI-R-04 长页面滚动到底、内容不截断；UI-R-05 统一五标签信息架构；UI-R-09 只读/本地/零外部资源/零新增依赖/无前端构建/不手改宿主配置；UI-R-10 单一 `UiState` 口径。
+   - **P1 应当**：UI-R-06 搜索/过滤/刷新/重试/不轮询；UI-R-07 富界面图形化（KPI 卡、环图、条形/堆叠条、进度条等，带文字摘要）；UI-R-08 终端文字回退；UI-R-11 一份安装、跨宿主自动匹配（**已确认方向、未实现、待立项**）；UI-R-12 需求变更管理。
+   - **相邻体验**：UX-R-01 提问弹窗时 DSH 窗口自动恢复并置前（`dsh-question-focus`，已实现并真机确认；托盘隐藏场景未覆盖）。
+3. 当前状态（2026-12-22 核验快照，详见需求文档 §6）：
+   - DSH 侧栏、Codex settings、Web 只读面板与 Claude Code 文字版已实现并验证；Codex 经 settings entrypoint 打开后底部无聊天输入条。
+   - Claude 图形化版本（内联 SVG）已通过离线插件测试并同步到已安装缓存，真实视觉待 `/reload-plugins` 后截图确认。
+   - **未闭环**：Claude Desktop「说明书」页滚至「输出 · output」后卡住，后续规则与页脚不可达；工作树存在上一轮未提交的「自绘滚动窗口」改动（`claude-plugin/plugins/tailor/hooks/register.js` 与 `tests/tailor.test.ts`），未验证、未 checkpoint，不算已解决（T-31）。
+   - **未实现**：统一安装与跨宿主自动匹配（UI-R-11）；三端目前仍需分别安装适配插件，`tailor install-skill` 只安装 DSH 技能、不安装任何 UI 插件（已登记 T-30，待范围决策）。
+4. 边界：现有面板保持只读；写操作面板、桌面壳、规则包/市场页面另行评审；不把「统一安装」理解为静默修改宿主配置——安装动作必须走宿主官方插件管理器，环境级改动逐项取得用户授权，无扩展点或失败时回退 `tailor ui` 通用面板。不改只读边界、零依赖约束与「不调用模型/不扫描日志」。
+5. 验收与变更：以用户真实路径（真实宿主入口 → 真实数据 → 关键操作 → 滚动到底/截图）为准，离线测试与模拟只是回归证据；证据写入 `docs/ACCEPTANCE.md`，状态摘要维护在 `docs/context/NOW.md`；需求变化先更新需求文档与本节，经用户确认后进入 `docs/ISSUES.md` 与实现。
+
 ## 13. V2+ 路线图（按价值与依赖排序）
 
 1. **V2.0 成长闭环（v0.2，已发布 v0.2.0）**：按 §11 完成 T-17–T-21（复发事件、成长报告、只读瘦身建议、skill 低摩擦捕获）；指标与边界见 §0 2026-12-20 / 2026-12-21 决策。
@@ -551,7 +569,7 @@ tailor prune [--days 30] [--json]
 3. **V2.2 社区市场 v0**：Git-based registry（PR 提交 + 索引 + `tailor pack search/install`），无后端、0 元；之后评估托管网页市场（浏览、评分、更新、审核）。
 4. **V2.3 显式事实卡（长期记忆）**：事实/偏好必须你确认、带来源与时间；可复查、可过期；与规则分库；可选 Obsidian 导出，但不强制。
 5. **V2.4 技能/工作流**：把反复成功的工作流沉淀为可复用 skill/流程；仍走确认与来源；先复用现有 DSH skills 生态。
-6. **V2.5 UI**：v0.3 已做只读本地 Web 面板（`tailor ui`，见 §12）、只读 DSH 原生侧栏面板（`dsh-plugin/`，见 §12.4）、只读 Codex 原生面板（`codex-plugin/` + `tailor mcp`，见 §12.5）与只读 Claude Code 原生面板（`claude-plugin/` + `tailor ui --json`，见 §12.7）；随后写操作面板（确认候选、启停规则、看统计与来源、管理已装规则包）与桌面壳。
+6. **V2.5 UI**：v0.3 已做只读本地 Web 面板（`tailor ui`，见 §12）、只读 DSH 原生侧栏面板（`dsh-plugin/`，见 §12.4）、只读 Codex 原生面板（`codex-plugin/` + `tailor mcp`，见 §12.5）与只读 Claude Code 原生面板（`claude-plugin/` + `tailor ui --json`，见 §12.7）；随后按 [UI 需求基线](UI_REQUIREMENTS.md) 推进统一安装与跨宿主自动匹配（UI-R-11，§12.8）、写操作面板（确认候选、启停规则、看统计与来源、管理已装规则包）与桌面壳。
 7. **V2.6 网页 AI 与其他工具**：先做可复制“个人规则卡”（ChatGPT/Claude/豆包/Kimi，T-14 是它在 MVP 的 P2 雏形），再做浏览器扩展；ComfyUI 规则注入；仍坚持本地优先。
 8. **更晚**：跨设备同步、遵守度自动统计（需要会话扫描，另行评估隐私与 0 元；v0.2 只做会话内事件与复发率，见 §11）、团队/多人共享。
 
@@ -565,6 +583,7 @@ tailor prune [--days 30] [--json]
 > 2026-12-21 已确认：在只读范围内新增 DSH 原生侧栏面板入口（`dsh-plugin/`，见 §12.4，T-25）；桌面壳与写操作面板仍另行评审。
 > 2026-12-21 已确认：新增只读 Codex 原生面板入口（`codex-plugin/` + `tailor mcp`，见 §12.5，T-26）；不改只读边界与零依赖约束。
 > 2026-12-22 已确认：新增只读 Claude Code 原生面板入口（`claude-plugin/` + `tailor ui --json`，见 §12.7，T-29）；不改只读边界与零依赖约束。
+> 2026-12-22 已确认：UI 需求基线 v1.0 定稿（见 §12.8 与 `docs/UI_REQUIREMENTS.md`）；只读边界不变；统一安装/跨宿主自动匹配（UI-R-11）为已确认方向、待立项，写操作面板另行评审。
 
 - npm 包名 / GitHub 仓库名最终确定（暂用 `tailor`；发布前查重）。
 - MIT 版权署名方式（暂用 “Tailor contributors”）。

@@ -7,6 +7,7 @@
 > 2026-12-21：v0.3 只读本地 Web 面板（`tailor ui`）已实现并自验收（M6 T-22–T-24，见 `docs/ACCEPTANCE.md`）；未改版本号，待发布审批。
 > 2026-12-21：v0.3 只读面板扩展完成 DSH 原生面板（T-25，M7）与 Codex 原生面板（T-26，M8，`tailor mcp` + `codex-plugin/`）；均未改版本号，待发布审批。
 > 2026-12-22：v0.3 只读面板扩展新增 Claude Code 原生面板（T-29，M10，`claude-plugin/` + `tailor ui --json`）；未改版本号，待发布审批；真实登录会话中的视觉验收待有 Claude 订阅/登录会话时补测。
+> 2026-12-22：UI 需求基线 v1.0 定稿（`docs/UI_REQUIREMENTS.md`、`docs/PLAN.md` §12.8）；新增 T-30 统一安装与宿主 UI 自动匹配（待范围决策）与 T-31 Claude Desktop 面板滚动/图形视觉收尾（待真机验证，工作树有未提交改动）。
 
 ## 里程碑 M1 — 内核与首胜（W1）
 
@@ -263,6 +264,25 @@
 - 目标：让 Claude Code 用户在会话内通过输入框上方的 `7: 打开 Tailor 面板` 入口按钮（或 `/tailor`）打开同一套只读 Tailor 仪表盘，不手动启动本地 Web 服务，不需要重新实现数据与 UI 口径。
 - 范围：`src/cli.ts` 的 `ui --json`、`test/ui.test.mjs`、`claude-plugin/`、README/PLAN/ACCEPTANCE/NOW；不包含写操作、自动刷新轮询、新依赖、前端构建、桌面壳。
 - 验收：`claude plugin validate` 通过；`claude plugin test` 13/13；`npm test` 82/82；真实 Claude Desktop Code 标签页内通过 `7: 打开 Tailor 面板` 或 `/tailor` 打开文字版面板并核对数据（2026-12-22 用户截图已确认）；图形化版本待重载后截图确认。
+
+## 里程碑 M11 — UI 需求基线落地（2026-12-22 起）
+
+### T-30 — 统一安装与宿主 UI 自动匹配（待范围决策）
+- 状态：待范围决策（需求已确认，尚未立项；见 [UI 需求基线](UI_REQUIREMENTS.md) UI-R-11 与 [计划 §12.8](PLAN.md#128-ui-需求基线2026-12-22-定稿)）。
+- 标签：`area:cli, area:ui, area:integration, priority:P1, size:L`
+- 依赖：T-25、T-26、T-29
+- 目标：用户只安装一份 Tailor 后，可探测已安装的受支持 agent，并加载与之匹配的只读 UI；无扩展点、未安装或失败时回退 `tailor ui` 通用面板并说明原因。
+- 范围（待定）：安装入口形态（独立子命令如 `tailor install-ui` / `tailor doctor --ui`，或融入现有命令；交互式逐宿主确认）、宿主探测、调用各宿主官方插件管理/安装流程、加载校验与生效条件提示、幂等/重试/卸载/升级、回退提示。不手改宿主 profile/config；环境级改动逐项取得用户授权；不静默安装；不新增运行时依赖。
+- 验收（待方案评审后细化）：至少一个真实宿主的端到端自动匹配 + 一个无扩展点/未安装宿主的回退路径；重复执行幂等；失败给出可行动原因；未验证宿主不得写成已支持。不能把「分别安装三个插件」视为满足 UI-R-11。
+- 备注：现有 DSH、Codex settings、Claude Code 三端面板在 T-30 落地前保持现状（分别安装、只读）；`tailor install-skill` 只安装 DSH 技能，不安装任何 UI 插件。
+
+### T-31 — Claude Desktop 面板体验收尾：长页滚动与图形视觉（待真机验证）
+- 状态：进行中/待验证（2026-12-22）。工作树存在上一轮未提交的「自绘滚动窗口」改动：`claude-plugin/plugins/tailor/hooks/register.js` 与 `claude-plugin/plugins/tailor/tests/tailor.test.ts`；尚未在真实 Claude Desktop 验收，未完成文档与 checkpoint。不得当作已解决，也不得覆盖或丢弃。
+- 标签：`area:ui, area:integration, priority:P1, size:M`
+- 依赖：T-29
+- 目标：满足 [UI 需求基线](UI_REQUIREMENTS.md) UI-R-04（长页面滚动到底）与 UI-R-07（图形化富界面真机确认）。
+- 范围：验证/完善 Claude Desktop（Code 标签页）图形化面板的滚动窗口实现，覆盖五标签「说明书」页的完整滚动；重载插件后确认图形化真实视觉；记录真机证据；不改只读边界、不加依赖、不改其他宿主行为。
+- 验收：真实 Claude Desktop Code 标签页 `/reload-plugins` 或新开会话后打开面板，五标签可切换、图形化正常、「说明书」页可连续滚到底（原卡住位置之后的内容与页脚可见）；`claude plugin validate`、`claude plugin test` 与 Tailor 既有测试通过；证据写入 `docs/ACCEPTANCE.md`，状态更新 `docs/context/NOW.md`，变更做本地 checkpoint（未 push）。
 
 ## V2 生态线（P2，成长闭环 v0.2 之后）
 

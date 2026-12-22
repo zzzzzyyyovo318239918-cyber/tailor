@@ -7,7 +7,7 @@
 candidate/confirm flow, legacy import, managed-block sync (`dsh`, `codex`, `claude-code` global and project targets),
 conflict resolution, `doctor`, `report`, the DSH skill, the v0.2 growth loop (`correction`, Growth report, `prune`), and the v0.3 read-only panels (`tailor ui`, DSH native panel, Codex native panel, Claude Code native panel) are implemented and tested.
 Read the initial plan in [docs/PLAN.md](docs/PLAN.md) (Chinese), the work queue in [docs/ISSUES.md](docs/ISSUES.md),
-and acceptance evidence in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
+acceptance evidence in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md), and the UI requirements baseline in [docs/UI_REQUIREMENTS.md](docs/UI_REQUIREMENTS.md).
 中文说明见 [README.zh-CN.md](README.zh-CN.md)。
 
 ## The problem
