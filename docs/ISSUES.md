@@ -1,6 +1,22 @@
-# Tailor — 首批 issues
+# Tailor 工作队列
 
-> 仓库已创建并推送到 GitHub（`https://github.com/zzzzzyyyovo318239918-cyber/tailor`）；issues 先保存在这里，后续用 `gh issue create` 或 GitHub 网页逐条录入。
+## 当前规划
+
+2026-12-23 与 Linear 核对。六项均在 Backlog，暂不开发。下表为已排定评估顺序的五项，旧里程碑编号和历史优先级仅供追溯。
+
+独立核心能力 [ZHE-12 动态用户画像](PLAN.md#zhe-12) 与 ZHE-11 关联，无前置依赖，优先级和排期未定。范围包括七个维度、三种状态和防止自我验证。
+
+| 顺序 | Linear | 工作范围 | 优先级 |
+|---|---|---|---|
+| 1 | ZHE-11 | **下一阶段主线**，AI 主动复盘与自主补充规则，见[学习机制与边界](PLAN.md#zhe-11) | Urgent |
+| 2 | ZHE-6 | T-28 智能调度，评估真实投递与执行回执，实际投递另行授权 | Medium |
+| 3 | ZHE-5 | T-15 规则包导入导出与示例包 | Low |
+| 4 | ZHE-9 | T-16 Git 规则包注册表，依赖 T-15 | Low |
+| 5 | ZHE-8 | 继续筛选其他产品方向，自动复盘已拆至 ZHE-11 | Low |
+
+## 历史里程碑与验收约定
+
+> v0.3.0 已发布。以下日期记录描述各阶段当时的状态。
 > 标签约定：`area:core` / `area:cli` / `area:dsh` / `area:export` / `area:report` / `area:docs`；`priority:P0`（闭环必需）/ `priority:P1`（4 周目标）/ `priority:P2`（可选）；`size:S`（≤ 2h）/ `size:M`（2–5h）。
 > 所有 issue 的验收都要求：不碰真实 home 的自动化测试（临时 `TAILOR_HOME`、临时 target 目录）、`npm run build`、`npm test` 通过、相关文档更新。
 > 2026-12-21：v0.2 成长闭环契约已定稿（`docs/PLAN.md` §11），T-17–T-21 已完成并自验收（见 M5 与 `docs/ACCEPTANCE.md`）；T-15/T-16 后置；v0.2.0 已发布。
@@ -330,4 +346,4 @@
 - 网页 AI 一键规则卡 → 浏览器扩展；ComfyUI 规则注入
 - 多设备同步；遵守度自动统计（需扫会话日志；v0.2 只做会话内 `correction.observed` 事件与复发率，见 T-17 / T-18）
 - 托管网页市场（浏览/评分/更新提醒/审核，在 v0 registry 之后）
-- 自动复盘/后台触发（v0.2 明确不做；前提不变：不扫日志、不加 API 成本）
+- 当前任务内的主动复盘已归入 ZHE-11。后台触发仍待评估，保留不扫历史日志、不增加模型 API 成本的约束。

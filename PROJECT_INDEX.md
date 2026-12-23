@@ -3,9 +3,11 @@
 Tailor 将用户确认的纠正整理成可追溯、可迁移的个人规则。先读 [固定约定](AGENTS.md)，再按任务打开专题。
 
 - 版本以 [package.json](package.json) 和 [CLI 版本常量](src/index.ts) 为准，当前均为 `0.3.0`。包含原生面板、只读 Web 面板和本地调度预览。
-- 当前里程碑为 M9 智能调度（T-27 本地预览可验收，T-28 等待宿主能力核验方案和独立授权）与 M11 统一安装。四端通过隔离安装。[T-33](docs/ACCEPTANCE.md#t-33-antigravity-app-全页插件) Windows 标准位置 agy 首装及重复验证通过，保留已有异版。DSH 侧栏和 Codex 设置页已通过 [T-32 交互回归](docs/ACCEPTANCE.md#t-32-三端面板交互)。
+- **下一阶段主线为 ZHE-11，AI 主动复盘与自主补充规则。** Linear 最高优先级（Urgent），仍在 Backlog，暂不开发。接手先读[当前任务](docs/context/NOW.md)和[规划顺序](docs/ISSUES.md#当前规划)。智能调度 T-28 后置。
+- 四端通过隔离安装。[T-33](docs/ACCEPTANCE.md#t-33-antigravity-app-全页插件) Windows 标准位置 agy 首装及重复验证通过，保留已有异版。DSH 侧栏和 Codex 设置页已通过 [T-32 交互回归](docs/ACCEPTANCE.md#t-32-三端面板交互)。
 - T-34 规则开关和双语界面已通过 [DSH、Antigravity 双端 v0.3.0 实机验收](docs/ACCEPTANCE.md#双端-v030-实机验收)，用户确认 Codex 设置页、规则启停和双语切换通过。开关仅更新本地规则与事件，同步单独执行。调度仍缺主会话选档和可靠执行回执。
 - [UI 需求基线](docs/UI_REQUIREMENTS.md) §6 记录宿主验证范围。Claude 插件 `0.2.1` 在 Windows Desktop 新会话通过图形与滚动[验收](docs/ACCEPTANCE.md#t-31-claude-desktop-图形与滚动)。
+- **动态用户画像是独立核心能力**，见 [ZHE-12](docs/PLAN.md#zhe-12)。关联 ZHE-11，尚未排期。画像仅辅助理解场景，不能证明自身正确或代替授权。
 - 最后核验日期为 2026-12-23。
 
 ## 按需阅读
