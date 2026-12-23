@@ -55,6 +55,7 @@ import { renderRuleCard } from './card.js';
 import { buildPruneReport, formatPruneMarkdown } from './prune.js';
 import { formatSchedule, previewSchedule } from './schedule.js';
 import { previewReflection } from './reflection.js';
+import { learningCommand } from './learning-cli.js';
 import { buildUiState, startUiServer, type UiLaunchOptions } from './ui.js';
 import { startMcpStdio, type McpLaunchOptions } from './mcp.js';
 
@@ -107,6 +108,8 @@ Usage:
                     [--source session|retro] [--project <dir>] [--json]
   tailor prune [--days <n>] [--json]
   tailor reflect
+  tailor learning status|enable|disable|record|list|clear --project <uuid> [--json]
+  tailor learning show|reject|forget <id> --project <uuid> [--json]
   tailor schedule "<task>" [--project <dir> | --thread <uuid>] [--effort <level>]
                   [--child "<subtask>" [--child-effort <level>]] [--json]
   tailor ui [--port <n>] [--json]
@@ -144,6 +147,8 @@ appends to events.jsonl and never edits rule files. The quote can be positional 
 prune is read-only: it lists suggestions for high recurrence, stale candidates,
 near-duplicate rules, and rule-set budget warnings, and never disables, merges, or deletes
 rules.
+learning is off by default. Pipe one structured observation to record. Proposals
+are inactive. Forget an evidence or rejection ID. Clear removes this project's L2 data.
 reflect previews L1 self-review. Pipe one JSON object with a facts array to stdin.
 It emits JSON only, reads no history or store, and never writes or authorizes actions.
 schedule previews a new thread or a text-only queue message. Levels are auto (default),
@@ -1307,6 +1312,20 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdPrune(parsed, ctx);
         break;
+      case 'learning':
+        try {
+          parsed = parseArgs(rest, { ...specFor(['project'], ['json']), strictValues: true });
+          const home = parsed.values.home ?? leadingHome;
+          if (home?.trim() === '' || (leadingHome !== undefined && parsed.values.home !== undefined) ||
+              argv.length - args.length > 2) throw new Error();
+          return learningCommand(requireHome(home, ctx.env, ctx.cwd), parsed.values.project,
+            parsed.positionals, !!parsed.booleans.json, environment.readStdin);
+        } catch (error) {
+          const message = error instanceof Error && error.message === 'Learning store busy or interrupted.'
+            ? error.message : 'Invalid learning request, unavailable data or unknown ID.';
+          return { exitCode: 1, stdout: '', stderr: rest.includes('--json')
+            ? JSON.stringify({ error: message }) + '\n' : message + '\n' };
+        }
       case 'reflect':
         result = cmdReflect(rest, environment);
         break;
