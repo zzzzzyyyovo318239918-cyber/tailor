@@ -11,6 +11,7 @@
     "skills",
     "dsh-plugin",
     "codex-plugin",
+    "antigravity-plugin",
     "claude-plugin/.claude-plugin",
     "claude-plugin/plugins/tailor/.claude-plugin",
     "claude-plugin/plugins/tailor/hooks",
@@ -21,7 +22,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.antigravity.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test test/*.test.mjs",
     "checkpoint": "node scripts/checkpoint.mjs",

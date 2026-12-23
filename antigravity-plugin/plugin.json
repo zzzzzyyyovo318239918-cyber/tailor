@@ -1,0 +1,9 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "tailor",
+  "displayName": "Tailor",
+  "description": "Manage local rule switches and review growth and health in English or Chinese.",
+  "version": "0.2.0",
+  "logo": "assets/tailor.svg",
+  "author": { "name": "Tailor contributors" }
+}

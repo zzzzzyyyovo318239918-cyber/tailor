@@ -1,6 +1,6 @@
-# dsh-tailor-panel — DSH 原生 Tailor 只读面板
+# dsh-tailor-panel — DSH 原生 Tailor 面板
 
-在 DeepSeek Harness 的侧栏里增加一个 **Tailor** 入口，点击后直接打开 Tailor 的只读仪表盘（总览 / 规则 / 成长 / 健康 / 个人 AI 说明书），不再需要手动启动 `tailor ui`。
+在 DeepSeek Harness 的侧栏打开 **Tailor**，通过 Language 切换简体中文和英文。在「规则」页可逐条启停规则，目标文件需另行执行 `tailor sync` 更新。
 
 ## 要求
 
@@ -23,10 +23,10 @@
 
 ## 行为与边界
 
-- 只读：宿主插件只注册 `GET /tailor-dsh/api/state` 与 `GET /tailor-dsh/api/health`，没有写接口；非 GET 返回 405，未知路径 404。
+- 读取使用 `GET /tailor-dsh/api/state` 与 `GET /tailor-dsh/api/health`。启停使用本机同源 `POST /tailor-dsh/api/rule`，需携带面板请求头和规则版本。
 - 数据定位：插件优先读取配置 `tailorDir` 或环境变量 `TAILOR_DIR`（Tailor 仓库根目录），否则使用插件目录的父级目录；`home` 使用配置 `home`、`TAILOR_HOME` 或 `~/.tailor`。
 - 客户端通过 React 渲染动态文本（不使用 `innerHTML`）；无外部资源/CDN、无前端构建、无新增依赖；使用 DSH 主题 token，随深色/浅色主题切换。
-- 保留 Tailor 的只读边界：不提供确认候选、启停/编辑/删除规则、触发 `sync` 等写操作；任何写能力都需要另行范围评审。
+- 写操作仅限显式启停已确认规则和记录相应事件。
 - 插件响应带 `Cache-Control: no-store`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`。
 
 ## 测试

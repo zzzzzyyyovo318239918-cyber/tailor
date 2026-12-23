@@ -547,9 +547,11 @@ tailor prune [--days 30] [--json]
 
 ### 12.8 UI 需求基线（2026-12-22 定稿）
 
+**T-34（v1.3，用户确认）** DSH、Codex、Antigravity 原生面板增加中英文选择和逐条规则开关。以下只读限制对这三端仅放开用户显式启停已确认规则及对应事件记录。同步仍单独执行，Web 保持只读。
+
 > 一句话：**Tailor 的 UI 必须原生地融入用户正在使用的每个 AI 宿主——打开即见、界面干净、图形化可读、只读可信，并最终做到装一份 Tailor 自动加载与宿主匹配的界面。**
 
-1. 正式需求文档：[docs/UI_REQUIREMENTS.md](UI_REQUIREMENTS.md)（v1.1，2026-12-22）。本文档是全部只读面板与后续 UI 工作的需求契约；需求层面以本基线为准，实现细节仍执行 §12.1–§12.7，两者不一致时先更新文档再改实现。
+1. 正式需求文档：[docs/UI_REQUIREMENTS.md](UI_REQUIREMENTS.md)（v1.2，2026-12-22）。本文档是全部只读面板与后续 UI 工作的需求契约；需求层面以本基线为准，实现细节见 §12.1–§12.7 和 §12.9，两者不一致时先更新文档再改实现。
 2. 需求清单（编号、验收标准与来源追溯见需求文档 §4–§5、§5.9）：
    - **P0 必须**：UI-R-01 原生可见入口；UI-R-02 面板用户零手动启动；UI-R-03 干净嵌入（无宿主聊天输入条、无遮挡）；UI-R-04 长页面滚动到底、内容不截断；UI-R-05 统一五标签信息架构；UI-R-09 只读/本地/零外部资源/零新增依赖/无前端构建/不手改宿主配置；UI-R-10 单一 `UiState` 口径。
    - **P1 应当**：UI-R-06 搜索/过滤/刷新/重试/不轮询；UI-R-07 富界面图形化（KPI 卡、环图、条形/堆叠条、进度条等，带文字摘要）；UI-R-08 终端文字回退；UI-R-11 一份安装、跨宿主自动匹配（v1.1，T-30）；UI-R-12 需求变更管理。
@@ -558,9 +560,15 @@ tailor prune [--days 30] [--json]
    - DSH 侧栏、Codex settings、Web 只读面板与 Claude Code 文字版已实现并验证；Codex 经 settings entrypoint 打开后底部无聊天输入条。
    - T-31 在 Desktop 为每个 SVG 预留不可压缩的最小高度，整页由宿主原生滚动。Windows Claude Desktop 新会话已验证五页图形与页脚，滚轮可越过「输出」到达「边界」和「项目」。实体触控板未单独验证。
    - 更新现有安装时运行 `claude plugin update tailor@tailor-local`，然后新开 Code 会话。旧会话执行 `/reload-plugins` 后仍可能使用旧版。
-   - **T-30 范围**（2026-12-22 用户指定，UI-R-11 v1.1）：`tailor install-ui` 从同一包自动匹配 DSH 侧栏、Claude Code Pane、Codex settings，Antigravity 只保留探测和 Web 回退。交互逐端确认，非交互默认预览，仅对明确列出的宿主执行。核对管理器登记，跳过已安装项，隔离各端失败，不覆盖来源或自动升级、卸载。实机 UI 另验。`install-skill` 仍只安装技能。
+   - **T-30 / T-33**（2026-12-22 用户要求开发 Antigravity 插件，UI-R-11 v1.2）：`tailor install-ui` 同包匹配 DSH 侧栏、Claude Code Pane、Codex settings 和 Antigravity App 全页。交互逐端确认，非交互默认预览，仅对明确列出的宿主执行。核对管理器登记，跳过已安装项，隔离各端失败，不覆盖来源或自动升级、卸载。实机 UI 另验。`install-skill` 仍只安装技能。
 4. 边界：现有面板保持只读；写操作面板、桌面壳、规则包/市场页面另行评审；不把「统一安装」理解为静默修改宿主配置——安装动作必须走宿主官方插件管理器，环境级改动逐项取得用户授权，无扩展点或失败时回退 `tailor ui` 通用面板。不改只读边界、零依赖约束与「不调用模型/不扫描日志」。
 5. 验收与变更：以用户真实路径（真实宿主入口 → 真实数据 → 关键操作 → 滚动到底/截图）为准，离线测试与模拟只是回归证据；证据写入 `docs/ACCEPTANCE.md`，状态摘要维护在 `docs/context/NOW.md`；需求变化先更新需求文档与本节，经用户确认后进入 `docs/ISSUES.md` 与实现。
+
+### 12.9 Antigravity App 只读插件（T-33）
+
+1. `antigravity-plugin/` 通过本地 Node stdio 提供 [MCP Apps 全页入口](https://antigravity.google/docs/mcp-apps/)。仅在宿主声明支持时注册 `com.google.antigravity/ui` 的 `global`，Codex 仍只注册 settings。
+2. 复用 §12.5 的五页、只读状态与刷新机制。Antigravity 使用 `tailor_open` 和 `tailor_refresh`，工具声明与页面请求须一致。Codex 保持带点的工具名。非图形客户端不提供个人规则数据。无同步、钩子、自动写入、外部服务或新依赖。
+3. `install-ui --apply antigravity` 通过 [agy plugin](https://antigravity.google/docs/plugins/) 校验、安装和复查。缺少 agy 时保留官方本地目录安装路径。真实 App 的插件入口、数据、筛选、刷新、全页滚动与底部无遮挡须另验。
 
 ## 13. V2+ 路线图（按价值与依赖排序）
 

@@ -1,7 +1,7 @@
 {
   "name": "tailor",
   "version": "0.2.0",
-  "description": "Read-only Tailor dashboard: confirmed personal rules, growth metrics, health checks, and the personal AI manual.",
+  "description": "Tailor dashboard with local rule switches, growth metrics, health checks and the personal AI manual.",
   "author": {
     "name": "Tailor"
   },
@@ -16,12 +16,13 @@
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Tailor",
-    "shortDescription": "只读 Tailor 仪表盘：规则、成长、健康与个人说明书",
-    "longDescription": "在 Codex 侧栏打开 Tailor 的只读仪表盘：查看已确认的个人规则、纠正与复发趋势、瘦身建议、健康检查结果以及个人 AI 说明书。面板只读，不会修改任何规则或同步文件。",
+    "shortDescription": "Tailor · 规则开关与成长报告 / Rule switches and growth",
+    "longDescription": "在设置中打开中英双语面板，启停本地规则、查看成长和健康报告。同步文件需另行更新。",
     "developerName": "Tailor",
     "category": "Developer Tools",
     "capabilities": [
-      "Read"
+      "Read",
+      "Write"
     ],
     "websiteURL": "https://github.com/zzzzzyyyovo318239918-cyber/tailor",
     "defaultPrompt": [

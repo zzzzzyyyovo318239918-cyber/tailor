@@ -190,6 +190,46 @@ test('DSH overview shortcuts, localized search, reset and keyboard navigation sh
   render();
   assert.deepEqual(ids(), ['r-0001']);
   assert.equal(focus.id, 'tailor-tab-rules');
+  nodes.find(n => n.tag === 'select' && n.value === 'zh').onChange({ target: { value: 'en' } });
+  render();
+  assert.ok(nodes.some(n => n.children[0] === 'Clear filters'));
+  assert.ok(nodes.some(n => n.children[0] === 'First'));
+  assert.equal(nodes.find(n => n.role === 'switch')['aria-checked'], true);
+  for (const label of ['Overview', 'Rules', 'Growth', 'Health', 'Manual']) {
+    nodes.find(n => n.role === 'tab' && n.children[0] === label).onClick();
+    render();
+    assert.ok(!nodes.some(n => n.children.some(c => typeof c === 'string' && /[\u4e00-\u9fff]/.test(c) && c !== '简体中文')));
+  }
+});
+
+test('DSH rule switch requires local same-origin JSON and returns current state', async () => {
+  const t = makeEnv();
+  for (const args of [['init'], ['add', 'First', '--category', 'communication']]) {
+    assert.equal(runCli(args, { env: t.env, cwd: t.root }).exitCode, 0);
+  }
+  const server = await startHandler({ ...t, cwd: t.root, tailorDir: REPO_DIR });
+  try {
+    const headers = { origin: server.base, 'X-Tailor-Panel': 'rule', 'Content-Type': 'application/json' };
+    const post = (rule, enabled, changes = {}) => fetch(server.base + ROUTE_PREFIX + '/api/rule', {
+      method: 'POST', headers: { ...headers, ...changes },
+      body: JSON.stringify({ id: rule.id, enabled, updated: rule.updated }),
+    });
+    const snapshot = await fetch(server.base + STATE_PATH);
+    const session = snapshot.headers.get('X-Tailor-Session');
+    assert.ok(session);
+    const [rule] = (await snapshot.json()).rules;
+    assert.equal((await post(rule, false, { origin: 'dsh-app://app' })).status, 403);
+    assert.equal((await post(rule, false, { origin: 'https://example.com' })).status, 403);
+    assert.equal((await post(rule, false, { 'X-Tailor-Panel': '' })).status, 403);
+    assert.equal((await post(rule, 'false')).status, 400);
+    const disabled = await (await post(rule, false)).json();
+    assert.equal(disabled.counts.active_rules, 0);
+    assert.equal((await post(disabled.rules[0], true, { origin: 'dsh-app://other' })).status, 403);
+    const enabled = await (await post(disabled.rules[0], true, { origin: 'dsh-app://app', 'X-Tailor-Session': session })).json();
+    assert.equal(enabled.counts.active_rules, 1);
+  } finally {
+    await server.close();
+  }
 });
 
 test('resolvePluginOptions finds the repo build and honors overrides', () => {

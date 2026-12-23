@@ -5,7 +5,7 @@
 
 **Status: v0.2.0 released (2026-12-21); v0.3 read-only local web panel, DSH native panel, Codex native panel, and Claude Code native panel implemented (pending release approval).** The local rule store,
 candidate/confirm flow, legacy import, managed-block sync (`dsh`, `codex`, `claude-code` global and project targets),
-conflict resolution, `doctor`, `report`, the DSH skill, the v0.2 growth loop (`correction`, Growth report, `prune`), and the v0.3 read-only panels (`tailor ui`, DSH native panel, Codex native panel, Claude Code native panel) are implemented and tested.
+conflict resolution, `doctor`, `report`, the DSH skill, the v0.2 growth loop (`correction`, Growth report, `prune`), and the v0.3 panels (`tailor ui`, DSH native panel, Codex native panel, Claude Code native panel) are implemented and tested.
 Read the initial plan in [docs/PLAN.md](docs/PLAN.md) (Chinese), the work queue in [docs/ISSUES.md](docs/ISSUES.md),
 acceptance evidence in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md), and the UI requirements baseline in [docs/UI_REQUIREMENTS.md](docs/UI_REQUIREMENTS.md).
 中文说明见 [README.zh-CN.md](README.zh-CN.md)。
@@ -35,14 +35,14 @@ This is not "the AI learns you." It is a local, inspectable rule layer that make
 
 ### Match native panels automatically (development build)
 
-One Tailor package includes all three read-only panels. With the current build on PATH, run `tailor init` once, then **`tailor install-ui`**. From a checkout, first run `npm install`, `npm run build` and `npm link`. Keep the installation directory in place because the hosts reference its plugins.
+One Tailor package includes four native panels. With the current build on PATH, run `tailor init` once, then **`tailor install-ui`**. From a checkout, first run `npm install`, `npm run build` and `npm link`. Keep the installation directory in place because some hosts reference its plugins.
 
 | Host | Where to open the panel after approval |
 |---|---|
 | DSH | Launch Desktop once and quit fully before installing. Reopen it and select **Tailor** in the sidebar. For the Web profile pass `--dsh-profile web`. |
 | Claude Code | Start a new session and press **7** or enter `/tailor`. Rich surfaces show charts and terminals use text. |
 | Codex desktop | Plugins → Manage → Tailor → Open settings. Restart if needed. The current MCP launcher requires Windows and `tailor.cmd`. |
-| Antigravity | Reserved. Use the local URL printed by `tailor ui --port 0`. |
+| Antigravity App 2.34+ | Select **Tailor** below Plugins in the left sidebar. Install with `tailor install-ui --apply antigravity` using `agy` or `TAILOR_AGY_BIN`. CLI and IDE have no graphical view. [Plugin instructions](antigravity-plugin/README.md). Tested on Windows App 2.42.0 using local directory installation. |
 
 - `tailor install-ui --dry-run` checks executables and bundled assets only. An interactive terminal asks per host, with Enter to skip. Standalone `--json` and redirected input default to preview.
 - For automation, `tailor install-ui --apply dsh,claude-code,codex --json` authorizes just the named hosts. Tailor uses official managers to register local plugins, checks registration and skips existing installs. A failed target returns exit code 1 without blocking the rest. No automatic upgrades, removal or source replacement. Open the actual panel to verify rendering.
@@ -72,7 +72,7 @@ powershell -ExecutionPolicy Bypass -File docs\examples\demo.ps1
 
 Sample artifacts: [docs/examples/rule-sample.md](docs/examples/rule-sample.md) and [docs/examples/weekly-report.md](docs/examples/weekly-report.md).
 
-What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, explicit conflict resolution (`--conflicts-with` with `--supersede` / `--keep-both`), `sync` for `dsh`, `codex`, and `claude-code` global and project targets (with `--dry-run` and `--check`), `doctor` (`--target`, `--project`, `--json`), `report` (`--days`, `--out`, `--json`), `profile` (`--out`, `--json`), `card` (`--project`, `--out`), `correction` (`--rule`, `--agent`, `--project`, `--source`, `--json`), `prune` (`--days`, `--json`), `ui` (`--port`, `--json`), and `mcp` (stdio MCP server for the Codex plugin); the read-only native panels live in `dsh-plugin/`, `codex-plugin/`, and `claude-plugin/`. After installing the skill, start a new DSH session and say **"记下来：…"** (capture), **"复盘"** (retro), or **"周报"** (weekly review).
+What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, explicit conflict resolution (`--conflicts-with` with `--supersede` / `--keep-both`), `sync` for `dsh`, `codex`, and `claude-code` global and project targets (with `--dry-run` and `--check`), `doctor` (`--target`, `--project`, `--json`), `report` (`--days`, `--out`, `--json`), `profile` (`--out`, `--json`), `card` (`--project`, `--out`), `correction` (`--rule`, `--agent`, `--project`, `--source`, `--json`), `prune` (`--days`, `--json`), `ui` (`--port`, `--json`), and `mcp` (stdio MCP server for the Codex plugin); the native panels live in `dsh-plugin/`, `codex-plugin/`, and `claude-plugin/`. After installing the skill, start a new DSH session and say **"记下来：…"** (capture), **"复盘"** (retro), or **"周报"** (weekly review).
 
 `tailor card` outputs a copy-pasteable plain-Markdown rule card without source quotes; it is an early preview for V2 web-chat integration, not a web integration itself.
 
@@ -112,15 +112,15 @@ tailor ui --port 0   # pick a free port; prints the URL
 
 ### DSH native panel (v0.3)
 
-The same read-only dashboard is also available inside DeepSeek Harness as a native sidebar entry and panel (package `dsh-tailor-panel` in [`dsh-plugin/`](dsh-plugin/README.md)):
+The dashboard is also available inside DeepSeek Harness as a native sidebar entry and panel (package `dsh-tailor-panel` in [`dsh-plugin/`](dsh-plugin/README.md)):
 
 1. Build Tailor first: `npm run build` (the plugin reads `dist/ui.js`).
 2. Install the local `dsh-plugin/` folder through DSH's plugin manager, then click **Tailor** in the DSH sidebar.
-3. The panel is read-only: it renders the same Overview / Rules / Growth / Health / Profile tabs from the plugin's same-origin host route `GET /tailor-dsh/api/state`. It has no write endpoints, no external assets, no frontend build, and no new dependencies; disable or remove the plugin to hide the entry.
+3. In DSH, Codex and Antigravity, choose **Language** to switch between English and 简体中文. Use the switches in Rules to update the local store and event log. Run `tailor sync` separately to update target files.
 
 ### Codex native panel (v0.3)
 
-The same read-only dashboard is also available inside the OpenAI Codex desktop app through a local plugin (see [`codex-plugin/README.md`](codex-plugin/README.md)):
+The dashboard is also available inside the OpenAI Codex desktop app through a local plugin (see [`codex-plugin/README.md`](codex-plugin/README.md)):
 
 1. Build Tailor and make sure `tailor` is on `PATH` (for example `npm run build` + `npm link`); the plugin launches `tailor.cmd mcp` (or `tailor mcp`).
 2. Install the local marketplace and plugin through Codex:
@@ -132,7 +132,7 @@ The same read-only dashboard is also available inside the OpenAI Codex desktop a
 
    If `codex` is not on `PATH`, use the `codex.exe` bundled with the desktop app (under its `app\resources\` folder).
 3. Restart the Codex desktop app once if the plugin is not listed, then open **插件 / Plugins → 管理 / Manage → Tailor → 打开设置 / Open settings**. The panel renders the same Overview / Rules / Growth / Health / Profile tabs in the Codex settings surface without the chat composer (Tailor does not register a `global` entrypoint, because Codex overlays its composer on global entrypoints).
-4. Read-only boundary: `tailor mcp` exposes only `tailor.open` / `tailor.refresh` and one inline HTML resource; it has no write tools, no network requests, no external assets, no frontend build, and adds no dependencies. The page talks to Codex only through MCP Apps `postMessage`. The resource URI embeds a fingerprint of the built page, so Codex's per-URI HTML cache refreshes after upgrades.
+4. The dashboard uses MCP Apps messaging. Only `tailor.setRule` changes stored rule state.
 
 ### Claude Code native panel (v0.3)
 
@@ -152,7 +152,7 @@ The same read-only dashboard is also available inside Claude Code as a native pa
 
 ### Not in v0.3
 
-Any write action in the panels (confirming candidates, enabling/disabling/editing/deleting rules, triggering sync), authentication or remote binding, auto-refresh polling, pack/market UI, desktop shells, web-chat/browser integration, long-term memory/fact cards, skills/workflows generation, rule packs/marketplace, automatic session scanning, cloud sync, team features, and model API calls. The DSH, Codex, and Claude Code panels are approved read-only entries only; any write action in them needs a separate scope decision. Still zero runtime dependencies and no model API calls.
+Other panel writes (confirming candidates, editing/deleting rules, triggering sync), authentication or remote binding, auto-refresh polling, pack/market UI, desktop shells, web-chat/browser integration, long-term memory/fact cards, skills/workflows generation, rule packs/marketplace, automatic session scanning, cloud sync, team features, and model API calls. Still zero runtime dependencies and no model API calls.
 
 ### Not in v0.2
 

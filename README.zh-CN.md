@@ -3,7 +3,7 @@
 > **让每个 AI 都适合你。**
 > Tailor 把你已经做过的纠正，变成经你确认、可审计、可迁移的规则，让任何 AI agent 都能按适合你的方式工作。
 
-**状态：v0.2.0 已发布（2026-12-21）；v0.3 只读本地 Web 面板、DSH 原生侧栏面板、Codex 原生面板与 Claude Code 原生面板已实现（待发布审批）。** 本地规则库、候选/确认流、legacy 导入、受管区块同步（`dsh`、`codex`、`claude-code` 全局与项目目标）、冲突裁决、`doctor`、`report`、DSH 技能、v0.2 成长闭环（`correction`、Growth 报告、`prune`）以及 v0.3 只读面板（`ui`、DSH 原生面板、Codex 原生面板与 Claude Code 原生面板）已实现并通过测试。
+**状态：v0.2.0 已发布（2026-12-21）；v0.3 只读本地 Web 面板、DSH 原生侧栏面板、Codex 原生面板与 Claude Code 原生面板已实现（待发布审批）。** 本地规则库、候选/确认流、legacy 导入、受管区块同步（`dsh`、`codex`、`claude-code` 全局与项目目标）、冲突裁决、`doctor`、`report`、DSH 技能、v0.2 成长闭环（`correction`、Growth 报告、`prune`）以及 v0.3 面板（`ui`、DSH 原生面板、Codex 原生面板与 Claude Code 原生面板）已实现并通过测试。
 先读 [docs/PLAN.md](docs/PLAN.md)（初始计划）、[docs/ISSUES.md](docs/ISSUES.md)（首批 issues）、[docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)（验收记录）和 [docs/UI_REQUIREMENTS.md](docs/UI_REQUIREMENTS.md)（UI 需求基线）。English: [README.md](README.md)。
 
 ## 问题
@@ -31,14 +31,14 @@
 
 ### 自动匹配原生面板（开发版）
 
-一份 Tailor 安装包已包含三套只读 UI。安装当前开发包并确保 `tailor` 在 PATH 后，首次运行 `tailor init`，再运行 **`tailor install-ui`**。从源码使用时先执行 `npm install`、`npm run build` 和 `npm link`。保留安装目录，宿主会引用其中的插件。
+一份 Tailor 安装包已包含四套原生面板。安装当前开发包并确保 `tailor` 在 PATH 后，首次运行 `tailor init`，再运行 **`tailor install-ui`**。从源码使用时先执行 `npm install`、`npm run build` 和 `npm link`。保留安装目录，部分宿主会引用其中的插件。
 
 | 检测到的宿主 | 确认后从哪里打开 |
 |---|---|
 | DSH | 首次启动桌面版后完全退出再安装，重新打开后点侧栏 **Tailor**。使用 Web 配置时加 `--dsh-profile web` |
 | Claude Code | 新开会话，点输入框上方的 **7** 或输入 `/tailor`。富界面显示图表，终端自动显示文字 |
 | Codex 桌面版 | 插件 → 管理 → Tailor → 打开设置，必要时重启。当前 MCP 启动器依赖 Windows 的 `tailor.cmd` |
-| Antigravity | 已预留，暂用 `tailor ui --port 0` 打印的本地网页地址 |
+| Antigravity App 2.34+ | 直接点左侧 Plugins 下方的 **Tailor**。用 `tailor install-ui --apply antigravity` 单独安装，需 `agy` 或指定 `TAILOR_AGY_BIN`。CLI 和 IDE 不显示图形面板。[插件说明](antigravity-plugin/README.md) · Windows 2.42.0 官方目录安装后实测通过 |
 
 - `tailor install-ui --dry-run` 只检查可执行文件和随包资源。交互终端按宿主询问，按回车跳过。单独使用 `--json` 或重定向输入时只预览。
 - 自动化可用 `tailor install-ui --apply dsh,claude-code,codex --json` 明确授权列表中的宿主。它会通过官方管理器登记本地插件，复查结果，跳过已有项。任一指定宿主不可用时退出码为 1，其他宿主继续。不会升级、卸载或覆盖不同来源。安装登记成功后还需从宿主实际打开验证。
@@ -68,7 +68,7 @@ powershell -ExecutionPolicy Bypass -File docs\examples\demo.ps1
 
 示例文件：[docs/examples/rule-sample.md](docs/examples/rule-sample.md) 和 [docs/examples/weekly-report.md](docs/examples/weekly-report.md)。
 
-现已可用：`init`、`install-skill`、`import`、`add`、`candidate` / `candidates`、`confirm` / `reject`、`list`、`show`、`disable` / `enable`、显式冲突裁决（`--conflicts-with` 配合 `--supersede` / `--keep-both`）、`dsh` / `codex` / `claude-code` 全局与项目目标的 `sync`（支持 `--dry-run` / `--check`）、`doctor`（`--target`、`--project`、`--json`）、`report`（`--days`、`--out`、`--json`）、`profile`（`--out`、`--json`）、`card`（`--project`、`--out`）、`correction`（`--rule`、`--agent`、`--project`、`--source`、`--json`）、`prune`（`--days`、`--json`）、`ui`（`--port`、`--json`）和 `mcp`（Codex 插件用的 stdio MCP server）；只读原生面板分别位于 `dsh-plugin/`、`codex-plugin/` 与 `claude-plugin/`。安装技能后，新开 DSH 会话说 **“记下来：……”**、**“复盘”** 或 **“周报”** 即可使用。
+现已可用：`init`、`install-skill`、`import`、`add`、`candidate` / `candidates`、`confirm` / `reject`、`list`、`show`、`disable` / `enable`、显式冲突裁决（`--conflicts-with` 配合 `--supersede` / `--keep-both`）、`dsh` / `codex` / `claude-code` 全局与项目目标的 `sync`（支持 `--dry-run` / `--check`）、`doctor`（`--target`、`--project`、`--json`）、`report`（`--days`、`--out`、`--json`）、`profile`（`--out`、`--json`）、`card`（`--project`、`--out`）、`correction`（`--rule`、`--agent`、`--project`、`--source`、`--json`）、`prune`（`--days`、`--json`）、`ui`（`--port`、`--json`）和 `mcp`（Codex 插件用的 stdio MCP server）；原生面板分别位于 `dsh-plugin/`、`codex-plugin/` 与 `claude-plugin/`。安装技能后，新开 DSH 会话说 **“记下来：……”**、**“复盘”** 或 **“周报”** 即可使用。
 
 `tailor card` 输出不含来源引用的纯文本规则卡，可直接粘贴到网页 AI 对话中；这是 V2 网页集成的雏形，不是集成本身。
 
@@ -108,15 +108,15 @@ tailor ui --port 0   # 自动选空闲端口并打印 URL
 
 ### DSH 原生侧栏面板（v0.3）
 
-同一套只读仪表盘也可以直接在 DeepSeek Harness 里通过侧栏入口打开（插件包 `dsh-tailor-panel`，位于 [`dsh-plugin/`](dsh-plugin/README.md)）：
+同一套仪表盘也可以直接在 DeepSeek Harness 里通过侧栏入口打开（插件包 `dsh-tailor-panel`，位于 [`dsh-plugin/`](dsh-plugin/README.md)）：
 
 1. 先构建 Tailor：`npm run build`（插件读取 `dist/ui.js`）。
 2. 在 DSH 插件管理器里安装本地 `dsh-plugin/` 目录，然后点击 DSH 侧栏的 **Tailor** 入口。
-3. 面板为只读：通过插件同源路由 `GET /tailor-dsh/api/state` 渲染与 Web 面板一致的总览 / 规则 / 成长 / 健康 / 说明书五个标签；没有写接口、没有外部资源、没有前端构建、没有新增依赖；禁用或移除插件即可隐藏入口。
+3. DSH、Codex 和 Antigravity 均支持 **Language** 切换简体中文与 English。规则页的开关保存到本地规则库并记录事件。更新目标文件需另行运行 `tailor sync`。
 
 ### Codex 原生面板（v0.3）
 
-同一套只读仪表盘也可以通过本地插件在 OpenAI Codex 桌面版里打开（见 [`codex-plugin/README.md`](codex-plugin/README.md)）：
+同一套仪表盘也可以通过本地插件在 OpenAI Codex 桌面版里打开（见 [`codex-plugin/README.md`](codex-plugin/README.md)）：
 
 1. 先构建 Tailor，并确保 `tailor` 在 PATH 上（例如 `npm run build` + `npm link`）；插件会启动 `tailor.cmd mcp`（或 `tailor mcp`）。
 2. 通过 Codex 安装本地市场与插件：
@@ -127,8 +127,8 @@ tailor ui --port 0   # 自动选空闲端口并打印 URL
    ```
 
    如果 `codex` 不在 PATH 上，请使用桌面版自带的 `codex.exe`（位于其 `app\resources\` 目录）。
-3. 若插件未出现，重启一次 Codex 桌面版；然后进入 Codex **插件 → 管理 → Tailor → 打开设置** 打开只读仪表盘。面板显示在设置界面中，没有聊天输入条，内容与 Web 面板一致（总览 / 规则 / 成长 / 健康 / 说明书）。Tailor 不注册 `global` 入口：Codex 会给全局入口叠加无法由插件隐藏的聊天输入条。
-4. 只读边界：`tailor mcp` 只暴露 `tailor.open` / `tailor.refresh` 与一个内联 HTML 资源，没有写工具、不发网络请求、无外部资源、无前端构建、无新增依赖；页面只通过 MCP Apps `postMessage` 与 Codex 通信。资源 URI 内含构建页面指纹，升级后 Codex 按 URI 的缓存会自动刷新。
+3. 若插件未出现，重启一次 Codex 桌面版；然后进入 Codex **插件 → 管理 → Tailor → 打开设置** 打开仪表盘。面板显示在设置界面中，没有聊天输入条，内容与 Web 面板一致（总览 / 规则 / 成长 / 健康 / 说明书）。Tailor 不注册 `global` 入口：Codex 会给全局入口叠加无法由插件隐藏的聊天输入条。
+4. 页面通过 MCP Apps 与 Codex 通信。仅 `tailor.setRule` 可以更改规则状态。
 
 ### Claude Code 原生面板（v0.3）
 
@@ -148,7 +148,7 @@ tailor ui --port 0   # 自动选空闲端口并打印 URL
 
 ### v0.3 不做
 
-面板中的任何写操作（确认候选、启停/编辑/删除规则、触发 `sync`）、登录鉴权或远程访问、自动刷新轮询、规则包/市场界面、桌面壳、网页聊天/浏览器扩展、长期记忆/事实卡、技能/工作流生成、规则包/社区市场、自动会话扫描、云同步、团队功能、模型 API 调用。DSH、Codex 与 Claude Code 面板均为已批准的只读入口，任何写操作需另行范围评审。仍然零运行时依赖、不调模型 API。
+其他面板写操作（确认候选、编辑/删除规则、触发 `sync`）、登录鉴权或远程访问、自动刷新轮询、规则包/市场界面、桌面壳、网页聊天/浏览器扩展、长期记忆/事实卡、技能/工作流生成、规则包/社区市场、自动会话扫描、云同步、团队功能、模型 API 调用。仍然零运行时依赖、不调模型 API。
 
 ### v0.2 不做
 

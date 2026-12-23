@@ -10,7 +10,9 @@
 
 ## UI 待办
 
+- T-34 已通过 DSH、Antigravity 原生开关及双语切换，Codex 安装版 MCP 已验证，待设置页实测。详见 [验收记录](../ACCEPTANCE.md)。Claude 专项已结束。
+
 - [T-32 三端交互](../ACCEPTANCE.md#t-32-三端面板交互) 待获准更新插件后，从 DSH 侧栏、Codex 设置、Claude Code 入口实测快捷筛选、清除、刷新与五页滚动。离线验证已通过。
 
-- [T-30](../ACCEPTANCE.md#t-30-统一安装与宿主匹配) 获准实机安装后，验证 DSH Desktop 完全退出后的安装与重开，并与 T-32 共用三端入口、数据、交互及滚动验收。Codex 当前启动器限 Windows。Antigravity 仅预留，原生扩展点另议。
-- Claude Desktop 更新插件后新开 Code 会话。实体触控板、VS Code 和其他平台仍待补测。当前验证范围见 [T-31](../ACCEPTANCE.md#t-31-claude-desktop-图形与滚动) 与 [本月阶段记录](history/2026-12.md)。
+- [T-33 安装限制](../ACCEPTANCE.md#t-33-antigravity-app-全页插件) 后续排查 agy 在真实用户目录创建临时目录时的拒绝访问。保留已验证的官方目录安装，不自动覆盖或修改权限。
+- [T-30](../ACCEPTANCE.md#t-30-统一安装与宿主匹配) 获准实机安装后，验证 DSH Desktop 完全退出后的安装与重开，并与 T-32 共用三端入口、数据、交互及滚动验收。Codex 当前启动器限 Windows。

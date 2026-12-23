@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import readline from 'node:readline';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { setPanelRule } from './panel-rule.js';
 import { VERSION } from './index.js';
 import { configPath } from './store.js';
 import { buildUiState, type UiState } from './ui.js';
@@ -20,6 +21,7 @@ export interface McpLaunchOptions {
   home: string;
   env: NodeJS.ProcessEnv;
   cwd: string;
+  host?: 'codex' | 'antigravity';
 }
 
 export interface McpServerOptions extends McpLaunchOptions {
@@ -75,38 +77,75 @@ function summarizeState(state: UiState): string {
   );
 }
 
-function toolDefinitions(): Record<string, unknown>[] {
+const antigravityUi = 'com.google.antigravity/ui';
+const fallback = 'Open Tailor in Antigravity App 2.34+ under Plugins, or run "tailor ui --port 0" locally.';
+
+function supportsFullPage(capabilities: unknown): boolean {
+  if (!isRecord(capabilities) || !isRecord(capabilities.extensions)) return false;
+  const extensions = capabilities.extensions;
+  const ui = extensions[antigravityUi];
+  return isRecord(extensions['io.modelcontextprotocol/ui']) &&
+    isRecord(ui) && Array.isArray(ui.entrypoints) && ui.entrypoints.includes('global');
+}
+
+// Antigravity rejects dots in tool names. Keep the Codex contract unchanged.
+function toolNames(antigravity: boolean) {
+  return antigravity
+    ? { open: 'tailor_open', refresh: 'tailor_refresh', set: 'tailor_set_rule' }
+    : { open: 'tailor.open', refresh: 'tailor.refresh', set: 'tailor.setRule' };
+}
+
+function dashboardTools(antigravity: boolean, resourceUri: string): Record<string, unknown>[] {
+  const names = toolNames(antigravity);
   const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
   return [
     {
-      name: 'tailor.open',
+      name: names.open,
       title: 'Open Tailor',
       description:
-        'Open the read-only Tailor dashboard. Shows confirmed personal rules, growth metrics, prune suggestions, health checks, and the personal AI manual for this machine.',
+        'Open the Tailor dashboard. Shows confirmed personal rules, growth metrics, prune suggestions, health checks, and the personal AI manual for this machine.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       annotations: readOnly,
       _meta: {
-        ui: { resourceUri: MCP_UI_RESOURCE_URI, visibility: ['app'] },
+        ui: { resourceUri, visibility: ['app'] },
         // The global entrypoint renders inside Codex's main surface with its chat
         // composer overlaid at the bottom; the settings entrypoint opens the same
-        // read-only dashboard in the settings surface without a composer.
-        'openai/ui': {
-          entrypoints: [{ type: 'settings', searchTerms: ['tailor', 'rules', 'dashboard'] }],
-        },
+        // dashboard in the settings surface without a composer.
+        ...(antigravity
+          ? { [antigravityUi]: { entrypoints: [{ type: 'global', title: 'Tailor' }] } }
+          : { 'openai/ui': { entrypoints: [{ type: 'settings', searchTerms: ['tailor', 'rules', 'dashboard'] }] } }),
       },
     },
     {
-      name: 'tailor.refresh',
+      name: names.refresh,
       title: 'Refresh Tailor dashboard',
       description: 'Return the current read-only Tailor dashboard state. Used by the Tailor dashboard refresh button.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       annotations: readOnly,
       _meta: { ui: { visibility: ['app'] } },
     },
+    {
+      name: names.set,
+      title: 'Set rule status',
+      description: 'Enable or disable one confirmed local rule when the user operates its switch.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', pattern: '^r-[0-9]+$' },
+          enabled: { type: 'boolean' },
+          updated: { type: 'string' },
+          capability: { type: 'string' },
+        },
+        required: ['id', 'enabled', 'updated', 'capability'],
+        additionalProperties: false,
+      },
+      annotations: { ...readOnly, readOnlyHint: false },
+      _meta: { ui: { visibility: ['app'] } },
+    },
   ];
 }
 
-function bridgeScript(stateJson: string, version: string): string {
+function bridgeScript(stateJson: string, version: string, antigravity = false, capability = ''): string {
   return `<script>
 (function () {
   'use strict';
@@ -116,6 +155,7 @@ function bridgeScript(stateJson: string, version: string): string {
   var initialized = false;
   var initPromise = null;
   var embeddedState = ${stateJson};
+  var switchCapability = ${jsonForScript(capability)};
   if (parentHost && parentHost !== window) {
     try { document.documentElement.classList.add('embedded'); } catch (ignore) {}
   }
@@ -174,7 +214,7 @@ function bridgeScript(stateJson: string, version: string): string {
     initPromise = request('ui/initialize', {
       appInfo: { name: 'tailor-dashboard', version: '${version}' },
       appCapabilities: { tools: { listChanged: false }, availableDisplayModes: ['fullscreen'] },
-      protocolVersion: '2025-06-18'
+      protocolVersion: '${antigravity ? '2026-01-26' : '2025-06-18'}'
     }).then(function (result) {
       initialized = true;
       applyHostContext(result && result.hostContext);
@@ -203,11 +243,27 @@ function bridgeScript(stateJson: string, version: string): string {
       applyHostContext(data.params || {});
     }
   });
+  window.__tailorSetRule = function (change) {
+    return ensureInit().then(function () {
+      return request('tools/call', {
+        name: '${toolNames(antigravity).set}',
+        arguments: {
+          id: change.id, enabled: change.enabled, updated: change.updated,
+          capability: switchCapability
+        }
+      });
+    }).then(function (result) {
+      if (!result || result.isError || !result.structuredContent) throw new Error('Refresh to verify rule status.');
+      embeddedState = result.structuredContent;
+      return embeddedState;
+    });
+  };
   window.__tailorLoadState = function () {
     return ensureInit().then(function () {
-      return request('tools/call', { name: 'tailor.refresh', arguments: {} });
+      return request('tools/call', { name: '${toolNames(antigravity).refresh}', arguments: {} });
     }).then(function (result) {
-      if (!result || result.isError || !result.structuredContent) throw new Error('tailor.refresh failed');
+      if (!result || result.isError || !result.structuredContent) throw new Error('${toolNames(antigravity).refresh} failed');
+      if (result._meta && result._meta.switchCapability) switchCapability = result._meta.switchCapability;
       embeddedState = result.structuredContent;
       return wrapState(embeddedState);
     }).catch(function () {
@@ -224,16 +280,24 @@ function bridgeScript(stateJson: string, version: string): string {
  * uses network fetches, so the embedded state is the fallback if the host does
  * not proxy tools/call.
  */
-export function buildMcpUiPage(state: UiState, version = VERSION): string {
+export function buildMcpUiPage(state: UiState, version = VERSION, antigravity = false, capability = ''): string {
   const marker = '<script>';
   const index = UI_PAGE.indexOf(marker);
   if (index < 0) throw new Error('UI page script marker not found.');
   const stateJson = jsonForScript(state);
-  return `${UI_PAGE.slice(0, index)}${bridgeScript(stateJson, version)}${UI_PAGE.slice(index)}`;
+  return `${UI_PAGE.slice(0, index)}${bridgeScript(stateJson, version, antigravity, capability)}${UI_PAGE.slice(index)}`;
 }
 
 export function createMcpHandler(options: McpServerOptions): McpHandler {
   const version = options.version ?? VERSION;
+  const antigravity = options.host === 'antigravity';
+  const names = toolNames(antigravity);
+  // agy CLI ignores app-only visibility. Gate both discovery and direct reads.
+  let dashboard = !antigravity;
+  // Codex can discover, read and refresh the same dashboard in separate processes.
+  const resourceUri = antigravity ? MCP_UI_RESOURCE_URI + '/' + randomBytes(12).toString('hex') : MCP_UI_RESOURCE_URI;
+  let capability: string | undefined;
+  const toolDefinitions = () => dashboard ? dashboardTools(antigravity, resourceUri) : [];
   const readState = (): UiState =>
     buildUiState({ home: options.home, env: options.env, cwd: options.cwd });
 
@@ -254,6 +318,7 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
     const params = isRecord(message.params) ? message.params : {};
     switch (method) {
       case 'initialize': {
+        dashboard = !antigravity || supportsFullPage(params.capabilities);
         const requested = typeof params.protocolVersion === 'string' ? params.protocolVersion : '';
         const supported = ['2025-06-18', '2025-03-26', '2024-11-05'];
         return {
@@ -266,8 +331,9 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
               resources: { subscribe: false, listChanged: false },
             },
             serverInfo: { name: MCP_SERVER_NAME, version },
-            instructions:
-              'Tailor is a read-only personal-rule dashboard. tailor.open returns the dashboard state for the MCP Apps UI; tailor.refresh returns fresh read-only state. Nothing here writes to the Tailor store.',
+            instructions: antigravity
+              ? (dashboard ? 'Open the Tailor dashboard from Plugins.' : fallback)
+              : 'Open and refresh are read-only. Only the dashboard rule switches change stored rule status.',
           },
         };
       }
@@ -276,18 +342,33 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
       case 'tools/list':
         return { jsonrpc: '2.0', id, result: { tools: toolDefinitions() } };
       case 'tools/call': {
+        if (!dashboard) return errorResponse(id, -32602, fallback);
         const name = params.name;
         if (typeof name !== 'string' || name === '') {
           return errorResponse(id, -32602, 'tools/call requires a tool name.');
         }
-        if (name !== 'tailor.open' && name !== 'tailor.refresh') {
+        if (name !== names.open && name !== names.refresh && name !== names.set) {
           return errorResponse(id, -32602, `Unknown tool "${name}".`);
         }
         if (params.arguments !== undefined && !isRecord(params.arguments)) {
           return errorResponse(id, -32602, `tools/call arguments for "${name}" must be an object.`);
         }
+        // Keep rule text and source quotes out of the host's saved launch result.
+        // The page reads its snapshot from resources/read and refreshes via the bridge.
+        if (antigravity && name === names.open) {
+          return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: 'Tailor dashboard.' }] } };
+        }
         try {
+          if (name === names.set) {
+            const args = params.arguments;
+            if (!capability || !isRecord(args) || args.capability !== capability || Object.keys(args).length !== 4) {
+              return errorResponse(id, -32602, 'Invalid switch request. Reopen the dashboard.');
+            }
+            setPanelRule(options.home, { id: args.id, enabled: args.enabled, updated: args.updated });
+          }
           const state = readState();
+          const refreshSession = !antigravity && name === names.refresh;
+          if (refreshSession) capability ??= randomBytes(32).toString('hex');
           return {
             jsonrpc: '2.0',
             id,
@@ -295,7 +376,7 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
               content: [{ type: 'text', text: summarizeState(state) }],
               structuredContent: state,
               isError: false,
-              _meta: { ui: { resourceUri: MCP_UI_RESOURCE_URI } },
+              _meta: { ui: { resourceUri }, ...(refreshSession && { switchCapability: capability }) },
             },
           };
         } catch (error) {
@@ -311,41 +392,47 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
         }
       }
       case 'resources/list':
+        if (!dashboard) return { jsonrpc: '2.0', id, result: { resources: [] } };
         return {
           jsonrpc: '2.0',
           id,
           result: {
             resources: [
               {
-                uri: MCP_UI_RESOURCE_URI,
+                uri: resourceUri,
                 name: 'Tailor Dashboard',
-                title: 'Tailor — 只读仪表盘',
-                description: 'Read-only Tailor dashboard: rules, growth, health, prune suggestions, personal manual.',
+                title: 'Tailor Dashboard',
+                description: 'Tailor dashboard: rules, growth, health, prune suggestions, personal manual.',
                 mimeType: MCP_UI_MIME_TYPE,
               },
             ],
           },
         };
       case 'resources/read': {
+        if (!dashboard) return errorResponse(id, -32602, fallback);
         const uri = params.uri;
-        if (uri !== MCP_UI_RESOURCE_URI) {
+        // Existing Codex settings entries may still reference a pre-upgrade session URI.
+        const legacy = !antigravity && typeof uri === 'string'
+          && /^ui:\/\/tailor\/dashboard\/[a-f0-9]{12}\/[a-f0-9]{24}$/.test(uri);
+        if (uri !== resourceUri && uri !== MCP_UI_RESOURCE_URI && !legacy) {
           return errorResponse(id, -32602, `Resource not found: ${String(uri)}`);
         }
         try {
           const state = readState();
-          const html = buildMcpUiPage(state, version);
+          capability ??= randomBytes(32).toString('hex');
+          const html = buildMcpUiPage(state, version, antigravity, capability);
           return {
             jsonrpc: '2.0',
             id,
             result: {
               contents: [
                 {
-                  uri: MCP_UI_RESOURCE_URI,
+                  uri,
                   mimeType: MCP_UI_MIME_TYPE,
                   text: html,
                   _meta: {
                     ui: { preferredDisplayMode: 'fullscreen', availableDisplayModes: ['fullscreen'] },
-                    'openai/ui': { preferredDisplayMode: 'fullscreen', availableDisplayModes: ['fullscreen'] },
+                    ...(!antigravity && { 'openai/ui': { preferredDisplayMode: 'fullscreen', availableDisplayModes: ['fullscreen'] } }),
                   },
                 },
               ],

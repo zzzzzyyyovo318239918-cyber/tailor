@@ -3,15 +3,17 @@
 | 项目 | 内容 |
 |---|---|
 | 文档编号 | UI-REQ |
-| 版本 | v1.1 |
+| 版本 | v1.2 |
 | 状态 | 已定稿（2026-12-22 由用户确认需求总结后要求固化） |
 | 定稿日期 | 2026-12-22 |
-| 适用范围 | Tailor 全部只读 UI 面板（Web、DSH、Codex、Claude Code）及后续 UI / 宿主接入；写操作 UI 不在本基线范围内 |
+| 适用范围 | Tailor 全部只读 UI 面板（Web、DSH、Codex、Claude Code、Antigravity App）及后续 UI / 宿主接入；写操作 UI 不在本基线范围内 |
 | 需求来源 | 2026-12-21 至 2026-12-22 多轮 UI 工程中的用户反馈、截图、验收与追问 |
-| 产品契约 | [计划](PLAN.md) §12（§12.1–§12.8）；本文档与 §12.8 是 UI 需求层面的权威来源 |
+| 产品契约 | [计划](PLAN.md) §12（§12.1–§12.9）；本文档与 §12.8 是 UI 需求层面的权威来源 |
 | 关联文档 | [工作队列](ISSUES.md)、[验收记录](ACCEPTANCE.md)、[当前任务](context/NOW.md)、[工程规则](../AGENTS.md)、[项目入口](../PROJECT_INDEX.md) |
 
 ## 1. 目的与效力
+
+v1.3（2026-12-22，用户要求，P0，T-34）优先于下文只读条款。DSH、Codex、Antigravity 支持 Language 切换中文和英文，保留用户原文。所有既有和新增的已确认规则均提供可键盘操作的滑块。仅显式启停可写规则状态和事件，失败需反馈，禁止自动同步。Web 仍只读。
 
 1. 把多轮 UI 工程中用户的显式反馈与由此确认的产品意图，沉淀为**可执行、可验收、可演进**的需求基线。
 2. 后续所有 UI 改动、评审、验收与宿主接入，先对照本基线；新增或调整需求时，先更新本文档与 [计划 §12.8](PLAN.md#128-ui-需求基线2026-12-22-定稿)，再进入工作队列与实现。
@@ -71,6 +73,7 @@ Tailor 把用户已经做过的纠正，变成经确认、可审计、可迁移�
 - 需求：用户不需要记忆 URL 或 CLI 命令；入口出现在宿主自身的界面结构中，形态匹配宿主能力：
   - DSH：左侧栏 `Tailor` 入口 → 宿主内原生面板；
   - Codex：插件管理 → Tailor → 打开设置（settings entrypoint）；
+  - Antigravity App 2.34+：左侧 Plugins 下方的 Tailor 独立项，使用 [MCP Apps](https://antigravity.google/docs/mcp-apps/) 全页入口。CLI 与 IDE 无图形面板，提示 Web 回退；
   - Claude Code：输入框上方 `7: 打开 Tailor 面板` 按钮，或 `/tailor` 命令 → 宿主原生 Pane；
   - Web：`tailor ui` 保留为通用回退入口。
 - 约束：宿主没有可用扩展点时不伪造入口，明确说明限制并回退通用网页；入口不得遮挡宿主自身关键 UI（宿主问卷占用提示行时，Claude 入口应让位）。
@@ -109,7 +112,7 @@ Tailor 把用户已经做过的纠正，变成经确认、可审计、可迁移�
 
 **UI-R-05 统一信息架构（P0）**
 
-- 需求：Web、DSH、Codex、Claude Code 四个界面使用同一套五个标签页：总览、规则、成长、健康、个人 AI 说明书；内容口径一致。
+- 需求：Web、DSH、Codex、Claude Code、Antigravity App 使用同一套五个标签页：总览、规则、成长、健康、个人 AI 说明书；内容口径一致。
 - 验收：
   1. 各宿主面板均能切换至五个标签页并显示真实数据；
   2. 规则数、候选数、事件数、复发率、doctor 结果等与 CLI（`tailor list` / `report` / `prune` / `doctor` / 个人说明书）一致；
@@ -164,7 +167,7 @@ Tailor 把用户已经做过的纠正，变成经确认、可审计、可迁移�
   3. 校验加载结果并提示需要重启/新开会话等生效条件；
   4. 宿主无扩展点、未安装或加载失败时，说明原因并回退 `tailor ui` 通用面板。
 - 约束：不假设存在统一扩展 API；各宿主适配保持独立；安装动作必须走官方插件管理器，不手改 profile/config；环境级改动逐项取得用户授权，不静默安装；重复执行应幂等；不得把「分别装三个插件」当作满足本需求。
-- 首批范围（2026-12-22 用户指定）：同一 Tailor 包携带 DSH 侧栏、Claude Code Pane、Codex 设置三套适配。Antigravity 只预留识别与 Web 回退，原生扩展点另行核验。
+- 同包提供 DSH 侧栏、Claude Code Pane、Codex 设置和 Antigravity App 全页插件。T-33 将 Antigravity 纳入 UI-R-11，区分桌面程序和官方安装器 `agy`。缺少 CLI 时给出本地插件路径与 Web 回退，不执行桌面程序。
 - 入口为 `tailor install-ui`，交互时逐宿主确认，非交互默认只预览，显式列出授权对象后才执行。保留独立的 `install-skill`。不在 npm 安装时静默执行，不自动升级、卸载或覆盖现有来源。
 - 验收：同包可用，重复执行跳过已安装项，单端失败不妨碍其他端，未知状态不报成功。至少一个真实宿主端到端自动匹配和一个无扩展点/未安装宿主回退。将管理器登记与实际面板加载分开记录。
 
@@ -205,16 +208,16 @@ Tailor 把用户已经做过的纠正，变成经确认、可审计、可迁移�
 | 编号 | 状态 | 说明 / 证据 |
 |---|---|---|
 | UI-R-01 | 已交付（分宿主） | DSH 侧栏、Codex settings、Claude Code band 入口/命令已实现；DSH 与 Codex 真机验证；Claude Desktop 文字与图形版已实测；Web 通用入口可用 |
-| UI-R-02 | 已交付 | 三个原生面板均由宿主入口直接打开，不要求手动启动 `tailor ui` |
+| UI-R-02 | 分端验收 | DSH、Codex、Claude Code、Antigravity App 均可直接打开 |
 | UI-R-03 | 已验证（Codex、DSH、Claude Desktop） | Claude Desktop 右侧面板的页脚无遮挡 |
 | UI-R-04 | Windows Desktop 实测通过 | Windows Claude Desktop 新会话已验证五页图形与页脚，滚轮可越过「输出」到达「边界」和「项目」。实体触控板未单独验证。 |
-| UI-R-05 | 已交付 | 四端五标签一致；DSH/Codex 真机验证；Claude Desktop 图形版真机验证 |
+| UI-R-05 | 分端验收 | Web、DSH、Codex、Claude Code、Antigravity App 五标签一致 |
 | UI-R-06 | 已实现 | 自动化覆盖；Claude Desktop 已验证搜索、清除筛选和刷新；各宿主全部交互未逐项截图验收 |
 | UI-R-07 | 部分交付 | Claude 图形化（内联 SVG，13 块，带 `alt`）Windows Desktop 实测通过；DSH/Codex/Web 已有各自界面，图形化程度未逐一对照 |
 | UI-R-08 | 已交付 | Claude 终端文字版已真机验证；自动化断言 terminal 无 Svg |
 | UI-R-09 | 持续满足 | 只读/本地/零依赖/无外链由测试与评审守护；本基线定稿时无违反项 |
 | UI-R-10 | 已交付 | `buildUiState` 单一来源；`ui --json` 与 HTTP 状态一致有测试 |
-| UI-R-11 | 安装链路已验证，真机 UI 待验 | T-30 同包接入 DSH Web、Claude Code、Windows Codex，已用隔离配置验证登记与重复运行。DSH Desktop 安装与三端新入口验收待补，Antigravity 预留 |
+| UI-R-11 | 分端验收 | T-30 已用隔离配置验证 DSH Web、Claude Code、Windows Codex 登记与重复运行。DSH Desktop 安装与三端新入口验收待补。Antigravity App 单独按 T-33 验收 |
 | UI-R-12 | 生效 | 本文件为基线；后续需求变更按 §5.7 执行 |
 | UX-R-01 | 已交付并真机确认 | `dsh-question-focus` 插件；用户确认真实弹窗触发后窗口置前；托盘隐藏场景未覆盖 |
 
@@ -226,7 +229,8 @@ Tailor 把用户已经做过的纠正，变成经确认、可审计、可迁移�
 | DSH 原生侧栏面板 | 左侧栏 **Tailor** | 原生 React 只读面板；已安装并在真实 DSH 窗口验收；通过同源 `GET /tailor-dsh/api/state` 取数 |
 | Codex 原生面板 | **插件 → 管理 → Tailor → 打开设置** | MCP Apps settings entrypoint 只读面板；真机验收；底部无聊天输入条；不注册 global 入口 |
 | Claude Code 原生面板（Claude Desktop Code 标签页） | 输入框上方 `7: 打开 Tailor 面板` 或 `/tailor` | Windows 文字版与图形版已验证，五页均可见页脚（T-31） |
-| Claude Code 终端 | 同上 | 文字版回退；终端真实会话未见面板视觉（待验收）；`claude -p` / Agent SDK / Desktop WSL·SSH 不绘制 |
+| Antigravity App 2.34+ | **左侧 Tailor** | [T-33](ACCEPTANCE.md#t-33-antigravity-app-全页插件) Windows 2.42.0 经官方目录安装，五页、刷新、筛选和页脚实测通过 |
+| Claude Code 终端 | 输入框上方按钮或 `/tailor` | 文字版回退；终端真实会话未见面板视觉（待验收）；`claude -p` / Agent SDK / Desktop WSL·SSH 不绘制 |
 | VS Code 聊天面板 / 非 Windows | Claude Code 插件 | 未真机验证 |
 
 ### 6.3 未闭环与待决策
@@ -263,7 +267,7 @@ Tailor 把用户已经做过的纠正，变成经确认、可审计、可迁移�
 
 ## 9. 待确认问题
 
-- **UI-R-11 后续**：Antigravity 原生扩展点、升级与卸载另行确定。
+- **UI-R-11 后续**：升级与卸载另行确定。
 - **发布门槛**：UI-R-01～UI-R-12 中哪些作为 v0.3 发布阻塞条件？UI-R-04（滚动）与 UI-R-07（Claude 图形视觉）是否需要在发布前真机验收通过？
 - **写操作面板**：是否后续立项？若做，如何保留人工确认闸门与只读/写边界？
 - **验收批次**：VS Code 聊天面板、非 Windows 平台是否纳入下一批真机验收？
@@ -272,5 +276,6 @@ Tailor 把用户已经做过的纠正，变成经确认、可审计、可迁移�
 
 | 版本 | 日期 | 变更内容 |
 |---|---|---|
+| v1.2 | 2026-12-22 | 用户要求开发 Antigravity 插件。沿用 UI-R-01～07、09～12，新增 App 只读全页入口与官方管理器适配，实机安装另行授权。 |
 | v1.1 | 2026-12-22 | 用户指定 UI-R-11 首批 DSH、Claude Code、Codex，预留 Antigravity。明确统一安装的授权、幂等与验证边界。 |
 | v1.0 | 2026-12-22 | 初次定稿：汇总多轮 UI 工程反馈为 12 项 UI 需求（UI-R-01～UI-R-12）与 1 项相邻体验需求（UX-R-01），固化到计划 §12.8、工程规则 [AGENTS.md](../AGENTS.md)、项目入口与当前任务；现状快照与未闭环事项一并记录 |

@@ -82,7 +82,7 @@ const HELP_TEXT = `tailor ${VERSION} — make every AI suit you
 Usage:
   tailor init [--git]
   tailor install-skill [--force]
-  tailor install-ui [--dry-run | --apply dsh,claude-code,codex] [--dsh-profile desktop|web] [--json]
+  tailor install-ui [--dry-run | --apply dsh,claude-code,codex,antigravity] [--dsh-profile desktop|web] [--json]
   tailor import <file> [--scope global|project] [--project <dir>]
   tailor add "<rule>" [--category <cat>] [--scope global|project] [--project <dir>]
              [--source-agent manual|dsh] [--source-quote "<text>"]
@@ -134,7 +134,7 @@ priority (project > global), not conflicts.
 
 install-ui detects native panels and asks before installing each one in a terminal.
 --dry-run, --json or redirected input previews only unless --apply names specific hosts.
-Antigravity is reserved. The Web fallback is "tailor ui --port 0".
+Antigravity App 2.34+ uses agy for installation. The Web fallback is "tailor ui --port 0".
 
 correction records a correction.observed event (optionally tied to an active rule); it only
 appends to events.jsonl and never edits rule files. The quote can be positional or --quote.
@@ -149,9 +149,9 @@ data. Use --port 0 to pick a free port. --json prints the same read-only state p
 that the panel serves from /api/state as a single JSON document and exits without starting
 a server; it cannot be combined with --port.
 mcp starts a stdio Model Context Protocol (MCP) server for the Codex plugin / MCP Apps
-host. It exposes the read-only tools tailor.open and tailor.refresh and the UI resource
-ui://tailor/dashboard/<fingerprint>. stdout is reserved for JSON-RPC frames; it never writes to the
-Tailor store.
+host. It exposes tailor.open, tailor.refresh and an app-only tailor.setRule switch.
+Switches update local rules and events. Run sync separately to update targets.
+stdout is reserved for JSON-RPC frames.
 `;
 
 interface Spec {

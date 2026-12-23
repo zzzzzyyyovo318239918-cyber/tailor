@@ -1,5 +1,13 @@
 # Tailor — 验收记录
 
+## T-34 三端开关与双语面板
+
+2026-12-23 Codex 设置页首次打开失败。日志显示资源地址带进程随机后缀，跨进程读取报 Resource not found。改用稳定的构建指纹，兼容旧地址并在刷新时更新开关凭证。安装版启动器分进程回放失败地址及新地址均成功，MCP 测试 12/12。重启后的设置页仍待实测。
+
+2026-12-23 Windows 隔离规则库实测。Antigravity 官方目录副本已核对文件哈希，侧栏中英切换、停用和恢复通过。DSH Desktop 侧栏首次写入返回 403，增加桌面会话校验后重启，英文设置保留，停用、启用、刷新和切回中文通过。DSH 定向测试 7/7。Codex 已安装插件的启动命令实测返回双语资源并能启停。事件日志共三组停用和启用。Codex 设置页仍待人工点击确认。
+
+2026-12-22 本地构建通过。全量测试首次 DSH 随机端口被 fetch 拒绝，重跑 104/104 通过。临时规则库覆盖旧规则、新增规则、过期请求、重复写入和事件失败回滚。DSH 同源路由、模拟组件及两端 MCP 桥接通过。Chrome 使用合成数据验证共用页面英文五页与开关。三端新版尚待实际安装和原生入口验收。
+
 > 每次人工验收 / DSH 实测后追加一条；写清日期、环境、命令、结果、未验证项。
 > 隐私：本文件中的个人规则文本、来源原话与个人绝对路径均已脱敏为示例/占位符；原始验收记录仅保留在本地规则库。
 > 当前阶段：v0.1.0 已发布（2026-12-20/21，T-01–T-14 与 T-06/T-07 人工验收完成）；v0.2.0 已发布（2026-12-21，成长闭环 T-17–T-21）；v0.3 只读本地 Web 面板（`tailor ui`，T-22–T-24）、DSH 原生侧栏面板（`dsh-plugin/`，T-25）、Codex 原生面板（`codex-plugin/` + `tailor mcp`，T-26）与 Claude Code 原生面板（`claude-plugin/` + `tailor ui --json`，T-29）已实现并自验收/离线验证，待发布审批；T-15/T-16 属 V2 生态线，暂停待用户范围决策。
@@ -280,3 +288,12 @@
 - 真实 npm 包离线安装到含空格和中文的临时路径，工作目录在包外。使用隔离的 Tailor 和各宿主配置执行 `tailor install-ui --dsh-profile web --apply dsh,claude-code,codex`，三端首次均为 installed，第二次均为 existing。交互终端验证默认跳过与逐端授权。商店版 Codex 在 PATH 外也可发现。Claude 用户已启用而当前项目未启用时单独提示。
 - DSH Web 配置中的插件链接可加载状态，Claude 所用 `tailor ui --json`、Codex MCP `tailor.open` 和 DSH 读到同一条合成规则。Codex 管理器列出已启用的 Tailor MCP。Antigravity 返回 reserved 并提示 `tailor ui --port 0`，未调用其安装命令。
 - 限制：DSH Desktop 要先启动一次并完全退出，空白桌面配置下已验证相应失败提示。未变更真实用户配置，未从三个桌面宿主入口重新验收。Codex 当前依赖 Windows 的 `tailor.cmd`，其他系统不登记该适配。
+
+## T-33 Antigravity App 全页插件
+
+- 2026-12-22，Windows、Node 24。类型检查、构建、仓库测试 98/98 通过。MCP 与安装器定向测试覆盖入口隔离、无图形能力客户端直接请求、只读快照、管理器失败、已禁用与不同版本保护。
+- 从 `npm pack` 的归档解出插件及独立运行模块。使用官方 `agy` 1.6.2 和临时用户目录，`agy plugin validate --strict` 通过。初始列表为空，包内 CLI 执行 `install-ui --apply antigravity --json` 首次返回 installed，再次返回 existing。管理器列出已启用的 tailor 和 dashboard 服务。
+- 从管理器复制后的目录按插件配置启动 Node stdio 服务，模拟 App 能力协商，核对 global 入口、HTML 资源中的合成规则与刷新后的状态。仅检测到桌面程序时预览提示缺少 agy，不启动桌面程序。
+- Windows Antigravity App 2.42.0 实测通过。真实环境中 agy 创建安装临时目录时被拒绝，退出宿主后仍复现。用户批准改用 [Google 官方目录安装](https://antigravity.google/docs/plugins/#manual-plugin-installation)。只新增 Tailor 插件目录，未改权限或宿主配置。官方严格校验通过，管理器列出已启用的 dashboard，统一安装器复查返回 existing。真实环境中 agy 首装失败的原因未确定。
+- 带点的工具名在此版本显示 0 个可用工具。调整可见性无效。恢复仅面板可见后改用 `tailor_open` 和 `tailor_refresh`，重载后显示两个可用工具，侧栏出现 Tailor。Codex 仍用带点名称。健康页改为挂载状态标签，实测显示正常与漂移，不再显示 DOM 对象字符串。
+- 重启后直接点击左侧 Plugins 下方的独立 Tailor 项。总览数据与 CLI 一致，点击刷新后生成时间更新。验证生效与停用快捷筛选、中文分类搜索、清除还原、键盘切页、总览到成长及健康的快捷跳转。总览、规则、成长、健康、说明书均可滚动到页脚，底部无聊天输入条或遮挡。含个人数据的原始画面仅现场核对。实体触控板及其他平台未测。修复后构建、类型检查、98/98 测试通过。

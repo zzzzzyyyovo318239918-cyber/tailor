@@ -13,7 +13,7 @@ const windows = process.platform === 'win32';
 const pkg = fileURLToPath(new URL('../', import.meta.url));
 const dshSource = path.join(pkg, 'dsh-plugin');
 const id = 'tailor@tailor-local';
-function fixture(bins = ['dsh', 'claude', 'codex', 'antigravity', 'tailor']) {
+function fixture(bins = ['dsh', 'claude', 'codex', 'agy', 'tailor']) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'tailor panel 测试 '));
   const env = { PATH: cwd, HOME: cwd, USERPROFILE: cwd, LOCALAPPDATA: cwd,
     DSH_HOME: path.join(cwd, 'dsh-home'), TAILOR_HOME: path.join(cwd, 'tailor-home'),
@@ -38,9 +38,9 @@ test('discovery maps all panels from another cwd without running managers or ini
   assert.match(claude.panel, /\/tailor/);
   assert.match(codex.panel, /Open settings/);
   assert.equal(codex.status, windows ? 'ready' : 'failed');
-  assert.equal(ag.status, 'reserved');
-  assert.ok(ag.cli);
-  assert.equal(ag.fallback, 'tailor ui --port 0');
+  assert.equal(ag.status, 'ready');
+  assert.match(ag.cli, /agy(\.cmd)?$/);
+  assert.equal(ag.source, path.join(pkg, 'antigravity-plugin'));
   assert.equal(f.run('--dry-run').installUi, undefined);
   assert.equal(f.run().installUi.matches.length, 4);
   const redirected = spawnSync(process.execPath, [path.join(pkg, 'dist/cli.js'), 'install-ui'],
@@ -68,13 +68,20 @@ test('Windows npm shims keep spaces and ampersands inside a single argument', { 
   assert.throws(() => runManager(shim, ['%PATH%'], f), /Unsafe Windows/);
 });
 
-test('missing CLIs, missing Tailor and reserved hosts give actionable fallback without execution', () => {
+test('missing CLIs and desktop-only Antigravity give actionable fallback without execution', () => {
   const f = fixture(['claude', 'antigravity']);
+  if (windows) {
+    const app = path.join(f.cwd, 'Programs/Antigravity/Antigravity.exe');
+    fs.mkdirSync(path.dirname(app), { recursive: true });
+    fs.writeFileSync(app, '');
+  }
   if (process.platform === 'darwin') f.env.TAILOR_DSH_BIN = 'invalid';
   const result = f.run('--apply', 'dsh,claude,antigravity', '--json');
   assert.equal(result.exitCode, 1);
   const rows = JSON.parse(result.stdout);
-  assert.deepEqual(rows.map(m => m.status), [process.platform === 'darwin' ? 'failed' : 'missing', 'failed', 'reserved']);
+  assert.deepEqual(rows.map(m => m.status), [process.platform === 'darwin' ? 'failed' : 'missing', 'failed', 'missing']);
+  if (windows) assert.match(rows[2].message, /Desktop app detected/);
+  assert.match(rows[2].message, /TAILOR_AGY_BIN.*antigravity-plugin/);
   assert.match(rows[1].message, /PATH/);
   assert.ok(rows.every(m => m.fallback === 'tailor ui --port 0'));
   assert.equal(fs.existsSync(path.join(f.cwd, 'sentinel')), false);
@@ -168,7 +175,44 @@ test('one broken manager cannot abort other hosts, and an unconfirmed install is
     return '[]';
   });
   assert.ok(attempted);
-  assert.deepEqual(results.map(m => m.status), ['failed', 'failed', 'reserved']);
+  assert.deepEqual(results.map(m => m.status), ['failed', 'failed', 'failed']);
+  assert.match(results[2].message, /did not confirm/);
   assert.match(results[0].message, /fully quit/);
   assert.match(results[1].message, /did not confirm/);
+});
+
+test('agy validates and installs a self-contained plugin once, then checks the registered copy', () => {
+  const f = fixture(['agy']);
+  const source = path.join(pkg, 'antigravity-plugin');
+  const dir = path.join(f.cwd, 'installed');
+  const calls = [];
+  const manager = (file, args) => {
+    assert.match(file, /agy(\.cmd)?$/);
+    calls.push(args);
+    if (args[1] === 'list') return JSON.stringify(fs.existsSync(dir)
+      ? [{ name: 'tailor', enabled: true, mcpServers: ['dashboard'], path: dir }] : []);
+    if (args[1] === 'install') fs.cpSync(source, dir, { recursive: true });
+    return '';
+  };
+  const run = () => matchUi(f, ['antigravity'], 'desktop', manager)[0];
+  assert.equal(run().status, 'installed');
+  assert.equal(run().status, 'existing');
+  fs.writeFileSync(path.join(dir, 'server.mjs'), '// other version');
+  assert.equal(run().status, 'failed');
+  const list = ['plugin', 'list', '--json'];
+  assert.deepEqual(calls, [list, ['plugin', 'validate', '--strict', source], ['plugin', 'install', source], list, list, list]);
+});
+
+test('agy never replaces disabled or ambiguous entries and stops on failed validation', () => {
+  const f = fixture(['agy']);
+  for (const row of [{ name: 'tailor', enabled: false }, { name: 'tailor', enabled: true }, { id: 'tailor' }, null]) {
+    const calls = [];
+    const [result] = matchUi(f, ['antigravity'], 'desktop', (_, args) => {
+      calls.push(args[1]);
+      if (args[1] === 'validate') throw new Error('validation failed');
+      return JSON.stringify(row ? [row] : []);
+    });
+    assert.equal(result.status, 'failed');
+    assert.deepEqual(calls, row ? ['list'] : ['list', 'validate']);
+  }
 });

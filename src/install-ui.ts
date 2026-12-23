@@ -2,14 +2,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findHost, hosts, onPath, runManager, type Context, type Host, type Runner } from './ui-hosts.js';
+import { findHost, hasAntigravityApp, hosts, onPath, runManager, type Context, type Host, type Runner } from './ui-hosts.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const marketplace = 'tailor-local';
 const pluginId = 'tailor@tailor-local';
 const fallback = 'tailor ui --port 0';
 type Profile = 'desktop' | 'web';
-type Status = 'ready' | 'missing' | 'reserved' | 'installed' | 'existing' | 'failed';
+type Status = 'ready' | 'missing' | 'installed' | 'existing' | 'failed';
 export interface Match {
   host: Host;
   panel: string;
@@ -77,6 +77,34 @@ function registerMarketplace(host: 'claude-code' | 'codex', source: string, run:
   return { status: 'installed', projectEnabled: added.projectEnabled } as const;
 }
 
+function registerAntigravity(source: string, assets: string[], run: Manager) {
+  function registered() {
+    const list = rows(run('list', '--json'), 'plugins');
+    if (list.some(row => typeof row.name !== 'string' || !row.name)) {
+      throw new Error('Unexpected agy plugin list. Check the Antigravity CLI version.');
+    }
+    const matches = list.filter(row => row.name === 'tailor');
+    if (!matches.length) return false;
+    const [plugin] = matches;
+    const dir = plugin.path;
+    // agy copies the directory and reports "antigravity" as the source even
+    // for local installs. Check the registered files, not just the name.
+    if (matches.length !== 1 || plugin.enabled !== true ||
+        !Array.isArray(plugin.mcpServers) || !plugin.mcpServers.includes('dashboard') ||
+        typeof dir !== 'string' || !path.isAbsolute(dir) ||
+        !assets.every(file => fs.existsSync(path.join(dir, file)) &&
+          fs.readFileSync(path.join(dir, file)).equals(fs.readFileSync(path.join(source, file))))) {
+      throw new Error('Existing Tailor plugin is disabled, incomplete or different. Review it in Antigravity Plugins.');
+    }
+    return true;
+  }
+  if (registered()) return 'existing';
+  run('validate', '--strict', source);
+  run('install', source);
+  if (!registered()) throw new Error('Antigravity did not confirm the Tailor plugin.');
+  return 'installed';
+}
+
 function registerDsh(source: string, profile: Profile, run: Manager, ctx: Context) {
   // "dsh plugin list" can initialize a profile. Inspect only the bundle entry
   // and resolved package link. The official manager owns all profile writes.
@@ -118,23 +146,33 @@ export function matchUi(ctx: Context, apply?: Host[], profile: Profile = 'deskto
     const match: Match = { host, panel, status: 'ready', message: '' };
     try {
       match.cli = findHost(host, ctx.env);
-      if (!folder || host === 'antigravity') {
-        return { ...match, status: 'reserved', fallback,
-          message: (match.cli ? 'Detected. ' : 'Not detected. ') + 'No native adapter yet.' };
-      }
       match.source = path.join(root, folder);
-      if (!match.cli) {
-        return { ...match, status: 'missing', fallback,
-          message: 'CLI not found. Add ' + bin + ' to PATH or set TAILOR_' + bin.toUpperCase() + '_BIN.' };
-      }
       const assets = {
         dsh: ['package.json', 'cordis.patch.yml', 'host.js', 'index.js', 'client.js', '../dist/ui.js'],
         'claude-code': ['.claude-plugin/marketplace.json', 'plugins/tailor/.claude-plugin/plugin.json',
           'plugins/tailor/hooks/hooks.json', 'plugins/tailor/hooks/register.js', 'plugins/tailor/hooks/graphics.js'],
         codex: ['.agents/plugins/marketplace.json', 'plugins/tailor/.codex-plugin/plugin.json', 'plugins/tailor/.mcp.json'],
+        antigravity: ['plugin.json', 'mcp_config.json', 'package.json', 'assets/tailor.svg', 'server.mjs',
+          'dist/mcp.js', 'dist/store.js', 'dist/ui.js', 'dist/ui-page.js', 'dist/doctor.js', 'dist/frontmatter.js',
+          'dist/index.js', 'dist/profile.js', 'dist/prune.js', 'dist/report.js', 'dist/sync.js', 'dist/types.js'],
       };
+      if (!match.cli) {
+        const hint = host === 'antigravity'
+          ? (hasAntigravityApp(ctx.env) ? 'Desktop app detected. ' : '') +
+            'Installer agy not found. Set TAILOR_AGY_BIN to its absolute path. Local plugin: ' + match.source
+          : 'CLI not found. Add ' + bin + ' to PATH or set TAILOR_' + bin.toUpperCase() + '_BIN.';
+        return { ...match, status: 'missing', fallback, message: hint };
+      }
       for (const asset of assets[host]) {
         if (!fs.existsSync(path.join(match.source, asset))) throw new Error('Incomplete Tailor package. Missing ' + asset);
+      }
+      const cli = match.cli;
+      const run: Manager = (...args) => runner(cli, ['plugin', ...args], ctx);
+      if (host === 'antigravity') {
+        if (!apply) return { ...match, message: 'Validate and install the local plugin with agy. Requires Antigravity App 2.34+ to view.' };
+        match.status = registerAntigravity(match.source, assets.antigravity, run);
+        match.message = 'Open Plugins > Tailor in Antigravity App 2.34+. Restart the app if needed.';
+        return match;
       }
       if (host === 'codex' && process.platform !== 'win32') {
         throw new Error('The bundled Codex MCP launcher requires Windows.');
@@ -150,8 +188,6 @@ export function matchUi(ctx: Context, apply?: Host[], profile: Profile = 'deskto
         (profile === 'desktop' ? 'Open Desktop once, then fully quit it before installation.' : 'Restart DSH Web after installation.')
         : 'Register the local marketplace and user plugin.';
       if (!apply) return { ...match, message: hint };
-      const cli = match.cli;
-      const run: Manager = (...args) => runner(cli, ['plugin', ...args], ctx);
       if (host === 'dsh') {
         match.status = registerDsh(match.source, profile, run, ctx);
         match.message = 'Reopen DSH (' + profile + ').';

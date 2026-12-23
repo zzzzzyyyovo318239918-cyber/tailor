@@ -272,7 +272,7 @@
 - 标签：`area:cli, area:ui, area:integration, priority:P1, size:L`
 - 依赖：T-25、T-26、T-29
 - 目标：用户只安装一份 Tailor 后，可探测已安装的受支持 agent，并加载与之匹配的只读 UI；无扩展点、未安装或失败时回退 `tailor ui` 通用面板并说明原因。
-- 范围：`tailor install-ui` 统一探测、逐端授权、调用官方管理器、复查登记并提示生效条件。DSH、Claude Code、Codex 复用只读面板，Antigravity 预留。升级、卸载与新增原生宿主另议。
+- 范围：`tailor install-ui` 统一探测、逐端授权、调用官方管理器、复查登记并提示生效条件。首批 DSH、Claude Code、Codex，Antigravity 后续接入见 T-33。升级、卸载与新增原生宿主另议。
 - 验收：同一安装包，至少一个真实宿主端到端匹配与一个回退路径，重复执行幂等，失败给出可行动原因，未验证宿主不得写成已支持。
 
 ### T-31 — Claude Desktop 面板体验收尾：长页滚动与图形视觉（Windows 实机通过）
@@ -288,6 +288,17 @@
 - 状态：已完成本地实现与离线回归，待三端真机验收。沿用 UI-R-03～10，保留五个标签和单一 UiState。
 - 设计参考：按 [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) 的焦点、对比度与反馈规则组织信息，参考 [Magic UI Bento Grid](https://magicui.design/docs/components/bento-grid) 分组指标，按 [Motion](https://motion.dev/docs/react-accessibility) 的减少动效原则实现原生 CSS 过渡。Claude 使用宿主按钮与静态 SVG，终端保留文字。
 - 验收：从总览分别打开生效与停用规则，按中文分类搜索并清除筛选，刷新后核对数据与复发比例，逐页验证滚动和焦点。结果见 [T-32 验收](ACCEPTANCE.md#t-32-三端面板交互)。
+
+### T-33 — Antigravity App 全页只读插件
+
+- 已通过[隔离安装与 Windows App 2.42.0 实测](ACCEPTANCE.md#t-33-antigravity-app-全页插件)。真机使用官方目录安装，agy 首装受限。
+- 范围见 [计划 §12.9](PLAN.md#129-antigravity-app-只读插件t-33) 和 UI-R-11 v1.2。复用五页与刷新，隔离 Codex 入口，接入统一安装。
+- 验收包括严格校验、本地包安装与复查、重复安装、无图形能力时的隐私保护、缺少管理器时的回退。实机另验 Plugins → Tailor、数据、筛选、刷新和五页滚动。
+
+### T-34 — DSH、Codex、Antigravity 规则开关和双语面板
+
+- 既有和新增规则均可启停，校验旧快照、重复请求和失败处理，刷新后显示持久状态。候选和同步目标保持原样。
+- 五页支持简体中文和 English，保留个人内容。三端分别从原生入口核验开关、键盘操作、语言和滚动。
 
 ## V2 生态线（P2，成长闭环 v0.2 之后）
 

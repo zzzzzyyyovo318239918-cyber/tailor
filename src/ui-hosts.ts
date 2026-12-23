@@ -6,7 +6,7 @@ export const hosts = {
   dsh: { bin: 'dsh', panel: 'DSH sidebar > Tailor', folder: 'dsh-plugin' },
   'claude-code': { bin: 'claude', panel: 'Claude Code > /tailor (graphics or terminal text)', folder: 'claude-plugin' },
   codex: { bin: 'codex', panel: 'Codex > Plugins > Tailor > Open settings', folder: 'codex-plugin' },
-  antigravity: { bin: 'antigravity', panel: 'Antigravity (reserved)', folder: null },
+  antigravity: { bin: 'agy', panel: 'Antigravity App 2.34+ > Plugins > Tailor', folder: 'antigravity-plugin' },
 } as const;
 
 export type Host = keyof typeof hosts;
@@ -58,6 +58,14 @@ function storeCodex(env: NodeJS.ProcessEnv): string | undefined {
   if (executable(file)) return file;
 }
 
+// The desktop executable is a discovery hint only. Never pass it plugin commands.
+export function hasAntigravityApp(env: NodeJS.ProcessEnv): boolean {
+  if (process.platform === 'win32' && env.LOCALAPPDATA && path.isAbsolute(env.LOCALAPPDATA)) {
+    return executable(path.join(env.LOCALAPPDATA, 'Programs/Antigravity/Antigravity.exe'));
+  }
+  return process.platform === 'darwin' && executable('/Applications/Antigravity.app/Contents/MacOS/Antigravity');
+}
+
 // Only inspect known installation locations, never session logs or host profiles.
 export function findHost(host: Host, env: NodeJS.ProcessEnv): string | undefined {
   const name = hosts[host].bin;
@@ -69,6 +77,14 @@ export function findHost(host: Host, env: NodeJS.ProcessEnv): string | undefined
   const found = onPath(name, env);
   if (found) return found;
   const local = env.LOCALAPPDATA;
+  if (host === 'antigravity') {
+    const base = process.platform === 'win32' ? local : env.HOME;
+    if (base && path.isAbsolute(base)) {
+      const file = path.join(base, process.platform === 'win32' ? 'agy/bin/agy.exe' : '.local/bin/agy');
+      if (executable(file)) return file;
+    }
+    return;
+  }
   if (process.platform === 'win32' && local && path.isAbsolute(local)) {
     const programs = path.join(local, 'Programs');
     if (host === 'claude-code') {
@@ -87,7 +103,6 @@ export function findHost(host: Host, env: NodeJS.ProcessEnv): string | undefined
     const relative = {
       dsh: 'DeepSeek Harness/resources/runtime/cli/bin/dsh.cmd',
       codex: 'Codex/app/resources/codex.exe',
-      antigravity: 'Antigravity/Antigravity.exe',
     };
     const file = path.join(programs, relative[host]);
     if (executable(file)) return file;
@@ -98,7 +113,6 @@ export function findHost(host: Host, env: NodeJS.ProcessEnv): string | undefined
       dsh: '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh',
       codex: '/Applications/Codex.app/Contents/Resources/codex',
       'claude-code': '/Applications/Claude.app/Contents/Resources/claude',
-      antigravity: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
     };
     if (executable(files[host])) return files[host];
   }
