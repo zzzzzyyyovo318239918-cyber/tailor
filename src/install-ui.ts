@@ -77,29 +77,46 @@ function registerMarketplace(host: 'claude-code' | 'codex', source: string, run:
   return { status: 'installed', projectEnabled: added.projectEnabled } as const;
 }
 
-function registerAntigravity(source: string, assets: string[], run: Manager) {
+function registerAntigravity(source: string, assets: string[], run: Manager, env: NodeJS.ProcessEnv) {
   function registered() {
     const list = rows(run('list', '--json'), 'plugins');
     if (list.some(row => typeof row.name !== 'string' || !row.name)) {
       throw new Error('Unexpected agy plugin list. Check the Antigravity CLI version.');
     }
-    const matches = list.filter(row => row.name === 'tailor');
+    const matches = list.filter(row => String(row.name).toLowerCase() === 'tailor');
     if (!matches.length) return false;
     const [plugin] = matches;
     const dir = plugin.path;
+    if (matches.length !== 1 || plugin.name !== 'tailor') {
+      throw new Error('Ambiguous Tailor registration. Review it in Antigravity Plugins.');
+    }
+    if (plugin.enabled === false) throw new Error('Tailor is disabled. Review it in Antigravity Plugins.');
+    const version = JSON.parse(fs.readFileSync(path.join(source, 'plugin.json'), 'utf8')).version;
+    if (typeof plugin.version === 'string' && plugin.version !== version) {
+      throw new Error('Antigravity reports Tailor ' + plugin.version + ', package is ' + version +
+        '. Automatic upgrades are disabled. Review the installed copy in Antigravity Plugins.');
+    }
     // agy copies the directory and reports "antigravity" as the source even
     // for local installs. Check the registered files, not just the name.
-    if (matches.length !== 1 || plugin.enabled !== true ||
+    if (plugin.enabled !== true ||
         !Array.isArray(plugin.mcpServers) || !plugin.mcpServers.includes('dashboard') ||
         typeof dir !== 'string' || !path.isAbsolute(dir) ||
         !assets.every(file => fs.existsSync(path.join(dir, file)) &&
           fs.readFileSync(path.join(dir, file)).equals(fs.readFileSync(path.join(source, file))))) {
-      throw new Error('Existing Tailor plugin is disabled, incomplete or different. Review it in Antigravity Plugins.');
+      throw new Error('Existing Tailor plugin is incomplete or different. Review it in Antigravity Plugins.');
     }
     return true;
   }
   if (registered()) return 'existing';
   run('validate', '--strict', source);
+  // agy list omits folders without a manifest. Even a broken link belongs
+  // to the user. Only proceed when the default global target is absent.
+  const home = process.platform === 'win32' ? env.USERPROFILE : env.HOME;
+  if (!home || !path.isAbsolute(home)) throw new Error('Cannot verify the Antigravity user directory.');
+  const target = path.join(home, '.gemini', 'config', 'plugins', 'tailor');
+  if (fs.lstatSync(target, { throwIfNoEntry: false })) {
+    throw new Error('Unregistered Tailor directory already exists. Review it in Antigravity Plugins before installing.');
+  }
   run('install', source);
   if (!registered()) throw new Error('Antigravity did not confirm the Tailor plugin.');
   return 'installed';
@@ -159,7 +176,7 @@ export function matchUi(ctx: Context, apply?: Host[], profile: Profile = 'deskto
       if (!match.cli) {
         const hint = host === 'antigravity'
           ? (hasAntigravityApp(ctx.env) ? 'Desktop app detected. ' : '') +
-            'Installer agy not found. Set TAILOR_AGY_BIN to its absolute path. Local plugin: ' + match.source
+            'Installer agy not found. Install the Antigravity CLI or set TAILOR_AGY_BIN to its absolute path. Local plugin: ' + match.source
           : 'CLI not found. Add ' + bin + ' to PATH or set TAILOR_' + bin.toUpperCase() + '_BIN.';
         return { ...match, status: 'missing', fallback, message: hint };
       }
@@ -170,7 +187,7 @@ export function matchUi(ctx: Context, apply?: Host[], profile: Profile = 'deskto
       const run: Manager = (...args) => runner(cli, ['plugin', ...args], ctx);
       if (host === 'antigravity') {
         if (!apply) return { ...match, message: 'Validate and install the local plugin with agy. Requires Antigravity App 2.34+ to view.' };
-        match.status = registerAntigravity(match.source, assets.antigravity, run);
+        match.status = registerAntigravity(match.source, assets.antigravity, run, ctx.env);
         match.message = 'Open Plugins > Tailor in Antigravity App 2.34+. Restart the app if needed.';
         return match;
       }
@@ -203,7 +220,11 @@ export function matchUi(ctx: Context, apply?: Host[], profile: Profile = 'deskto
       }
       return match;
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
+      let reason = error instanceof Error ? error.message : String(error);
+      if (host === 'antigravity' && process.platform === 'win32' && /(?:mkdir |\.install-).*access is denied/i.test(reason)) {
+        reason += ' agy could not create a directory. Check the CLI path with install-ui --dry-run --json. ' +
+          'Use the official %LOCALAPPDATA%\\agy\\bin\\agy.exe and check TAILOR_AGY_BIN before retrying.';
+      }
       return { ...match, status: 'failed', fallback, message: reason +
         (host === 'dsh' && profile === 'desktop' ? ' Open DSH Desktop once, then fully quit and retry.' : '') };
     }

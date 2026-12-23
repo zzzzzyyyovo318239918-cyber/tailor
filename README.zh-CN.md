@@ -167,7 +167,7 @@ tailor ui --port 0   # 自动选空闲端口并打印 URL
 
 ### 已知限制
 
-- Windows 上已验证 DSH、Codex、Antigravity App 的规则开关与中英文切换。Codex 用户已确认刷新后状态正确。Antigravity 的 `agy` 首装曾因临时目录权限失败，实测采用[官方目录安装方式](https://antigravity.google/docs/plugins/#manual-plugin-installation)。
+- Windows 上已验证 DSH、Codex、Antigravity App 的规则开关与中英文切换。Codex 用户已确认刷新后状态正确。Windows 上显式指定的 `TAILOR_AGY_BIN` 优先，其次查找 `%LOCALAPPDATA%\agy\bin\agy.exe`，最后查 PATH。若创建 `.install-*` 被拒，用 `tailor install-ui --dry-run --json` 核对 CLI 路径，改用正式安装的 CLI 后重试。[排查与回退](antigravity-plugin/README.md#troubleshooting-on-windows)
 - Claude Code 面板保留现有只读功能，已停止新增开发。Codex 与 Claude Code 的指令文件同步有文件级测试，具体会话的加载行为取决于宿主。
 - 非 Windows 平台未做人工验收（CI 覆盖 Node 20/22/24）。
 - Growth 指标依赖纠正记录的完整度：漏记的纠正不进分母，重复记录会虚增分母；复发率为零或没有变化也可能只是记录不全，不等于完全遵守。

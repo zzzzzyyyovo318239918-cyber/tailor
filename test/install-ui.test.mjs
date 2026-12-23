@@ -181,6 +181,57 @@ test('one broken manager cannot abort other hosts, and an unconfirmed install is
   assert.match(results[1].message, /did not confirm/);
 });
 
+test('Windows agy discovery honors a pin, prefers the user install over PATH and never runs a preview', { skip: !windows }, () => {
+  const f = fixture(['agy']);
+  const portable = path.join(f.cwd, 'agy.cmd');
+  const standard = path.join(f.cwd, 'agy/bin/agy.exe');
+  const preview = () => JSON.parse(f.run('--dry-run', '--json').stdout).find(m => m.host === 'antigravity');
+  assert.equal(preview().cli, portable);
+  fs.mkdirSync(path.dirname(standard), { recursive: true });
+  fs.writeFileSync(standard, '');
+  assert.equal(preview().cli, standard);
+  f.env.TAILOR_AGY_BIN = portable;
+  assert.equal(preview().cli, portable);
+  f.env.TAILOR_AGY_BIN = 'relative.exe';
+  assert.equal(preview().status, 'failed');
+  assert.equal(fs.existsSync(path.join(f.cwd, 'sentinel')), false);
+});
+
+test('agy cannot replace an unlisted directory or a case variant', () => {
+  const f = fixture(['agy']);
+  const target = path.join(f.cwd, '.gemini/config/plugins/tailor');
+  fs.mkdirSync(target, { recursive: true });
+  fs.writeFileSync(path.join(target, 'sentinel'), 'keep');
+  for (const list of [[], [{ name: 'Tailor' }]]) {
+    const calls = [];
+    const [result] = matchUi(f, ['antigravity'], 'desktop', (_, args) => {
+      calls.push(args[1]);
+      return JSON.stringify(list);
+    });
+    assert.equal(result.status, 'failed');
+    assert.deepEqual(calls, list.length ? ['list'] : ['list', 'validate']);
+    assert.equal(fs.readFileSync(path.join(target, 'sentinel'), 'utf8'), 'keep');
+  }
+});
+
+test('agy staging denial keeps the filesystem cause and does not retry or copy directly', { skip: !windows }, () => {
+  const f = fixture(['agy']);
+  const calls = [];
+  const [result] = matchUi(f, ['antigravity'], 'desktop', (_, args) => {
+    calls.push(args[1]);
+    if (args[1] === 'install') {
+      return runManager(process.execPath, ['-e',
+        "console.error('plugin is in use '.repeat(30) + 'mkdir plugins/.install-123: Access is denied.'); process.exit(1)"], f);
+    }
+    return '[]';
+  });
+  assert.deepEqual(calls, ['list', 'validate', 'install']);
+  assert.equal(result.status, 'failed');
+  assert.match(result.message, /Access is denied.*LOCALAPPDATA.*TAILOR_AGY_BIN/);
+  assert.equal(result.fallback, 'tailor ui --port 0');
+  assert.equal(fs.existsSync(path.join(f.cwd, '.gemini')), false);
+});
+
 test('agy validates and installs a self-contained plugin once, then checks the registered copy', () => {
   const f = fixture(['agy']);
   const source = path.join(pkg, 'antigravity-plugin');
@@ -205,7 +256,8 @@ test('agy validates and installs a self-contained plugin once, then checks the r
 
 test('agy never replaces disabled or ambiguous entries and stops on failed validation', () => {
   const f = fixture(['agy']);
-  for (const row of [{ name: 'tailor', enabled: false }, { name: 'tailor', enabled: true }, { id: 'tailor' }, null]) {
+  for (const row of [{ name: 'tailor', enabled: false }, { name: 'tailor', enabled: true },
+    { name: 'tailor', enabled: true, version: '0.0.1' }, { id: 'tailor' }, null]) {
     const calls = [];
     const [result] = matchUi(f, ['antigravity'], 'desktop', (_, args) => {
       calls.push(args[1]);
@@ -213,6 +265,8 @@ test('agy never replaces disabled or ambiguous entries and stops on failed valid
       return JSON.stringify(row ? [row] : []);
     });
     assert.equal(result.status, 'failed');
+    if (row?.version) assert.match(result.message, /0\.0\.1.*Automatic upgrades are disabled/);
+    if (row?.enabled === false) assert.match(result.message, /Tailor is disabled/);
     assert.deepEqual(calls, row ? ['list'] : ['list', 'validate']);
   }
 });

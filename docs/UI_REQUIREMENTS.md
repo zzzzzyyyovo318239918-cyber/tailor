@@ -217,7 +217,7 @@ Tailor 把用户已经做过的纠正，变成经确认、可审计、可迁移�
 | UI-R-08 | 已交付 | Claude 终端文字版已真机验证；自动化断言 terminal 无 Svg |
 | UI-R-09 | 持续满足 | 只读/本地/零依赖/无外链由测试与评审守护；本基线定稿时无违反项 |
 | UI-R-10 | 已交付 | `buildUiState` 单一来源；`ui --json` 与 HTTP 状态一致有测试 |
-| UI-R-11 | 分端验收 | T-30 已用隔离配置验证 DSH Web、Claude Code、Windows Codex 登记与重复运行。DSH Desktop 安装与三端新入口验收待补。Antigravity App 单独按 T-33 验收 |
+| UI-R-11 | 分端验收 | T-30 已用隔离配置验证 DSH Web、Claude Code、Windows Codex 登记与重复运行。DSH Desktop 已核对链接和重开，DSH 与 Codex 入口交互见 T-32。Antigravity 安装对照见 T-33 |
 | UI-R-12 | 生效 | 本文件为基线；后续需求变更按 §5.7 执行 |
 | UX-R-01 | 已交付并真机确认 | `dsh-question-focus` 插件；用户确认真实弹窗触发后窗口置前；托盘隐藏场景未覆盖 |
 
@@ -226,10 +226,10 @@ Tailor 把用户已经做过的纠正，变成经确认、可审计、可迁移�
 | 宿主 / 界面 | 入口 | 当前状态 |
 |---|---|---|
 | Web 面板 `tailor ui` | 命令行启动，本地 `127.0.0.1:7575`（`--port 0` 可选空闲端口） | 只读仪表盘已实现；自动化测试与真实进程 HTTP 验证；未单独做浏览器人工视觉走查 |
-| DSH 原生侧栏面板 | 左侧栏 **Tailor** | 原生 React 只读面板；已安装并在真实 DSH 窗口验收；通过同源 `GET /tailor-dsh/api/state` 取数 |
-| Codex 原生面板 | **插件 → 管理 → Tailor → 打开设置** | MCP Apps settings entrypoint 只读面板；真机验收；底部无聊天输入条；不注册 global 入口 |
+| DSH 原生侧栏面板 | 左侧栏 **Tailor** | [T-32](ACCEPTANCE.md#t-32-三端面板交互) 及 [v0.3.0 冷启动复验](ACCEPTANCE.md#双端-v030-实机验收)通过，含筛选、复发率、焦点、五页页脚和隔离启停 |
+| Codex 原生面板 | **插件 → 管理 → Tailor → 打开设置** | [T-32](ACCEPTANCE.md#t-32-三端面板交互) 用户实测 settings 入口和五页交互通过。开关见 T-34。不注册 global 入口 |
 | Claude Code 原生面板（Claude Desktop Code 标签页） | 输入框上方 `7: 打开 Tailor 面板` 或 `/tailor` | Windows 文字版与图形版已验证，五页均可见页脚（T-31） |
-| Antigravity App 2.34+ | **左侧 Tailor** | [T-33](ACCEPTANCE.md#t-33-antigravity-app-全页插件) Windows 2.42.0 经官方目录安装，五页、刷新、筛选和页脚实测通过 |
+| Antigravity App 2.34+ | **左侧 Tailor** | [T-33](ACCEPTANCE.md#t-33-antigravity-app-全页插件) 标准位置 agy 通过空配置首装、重复和禁用保护。Windows 2.42.0 经授权单独升级后通过 [v0.3.0 实测](ACCEPTANCE.md#双端-v030-实机验收) |
 | Claude Code 终端 | 输入框上方按钮或 `/tailor` | 文字版回退；终端真实会话未见面板视觉（待验收）；`claude -p` / Agent SDK / Desktop WSL·SSH 不绘制 |
 | VS Code 聊天面板 / 非 Windows | Claude Code 插件 | 未真机验证 |
 

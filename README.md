@@ -169,7 +169,7 @@ Other panel writes (confirming candidates, editing/deleting rules, triggering sy
 
 ### Known limitations
 
-- Rule switches and language selection were verified on Windows in DSH, Codex and Antigravity App. The Codex user also verified persistence after refresh. On Antigravity, a temporary directory permission error blocked first-time installation with `agy`. We verified the [official directory installation](https://antigravity.google/docs/plugins/#manual-plugin-installation).
+- Rule switches and language selection were verified on Windows in DSH, Codex and Antigravity App. The Codex user also verified persistence after refresh. On Windows, Tailor checks `TAILOR_AGY_BIN`, then `%LOCALAPPDATA%\agy\bin\agy.exe`, then PATH. If agy cannot create `.install-*`, check the selected CLI with `tailor install-ui --dry-run --json` and retry with the installed CLI. [Troubleshooting](antigravity-plugin/README.md#troubleshooting-on-windows)
 - The Claude Code panel retains its existing read-only features. Active development has ended. File-level tests cover Codex and Claude Code sync. Each host controls when a session reloads instructions.
 - Non-Windows platforms (path case/symlink checks verified on Windows; CI covers Node 20/22/24).
 - Growth metrics depend on how completely corrections are recorded: missed corrections never enter the denominator, duplicate recordings inflate it, and a zero or unchanged recurrence rate can reflect under-recording rather than perfect compliance.

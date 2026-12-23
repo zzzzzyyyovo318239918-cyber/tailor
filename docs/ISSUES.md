@@ -285,13 +285,13 @@
 
 ### T-32 — 三端只读面板的总览与规则检索
 
-- 状态：已完成本地实现与离线回归，待三端真机验收。沿用 UI-R-03～10，保留五个标签和单一 UiState。
+- 状态：已完成本地实现与离线回归。DSH 侧栏和 Codex 设置页交互实测通过，Claude 专项停止。沿用 UI-R-03～10，保留五个标签和单一 UiState。
 - 设计参考：按 [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) 的焦点、对比度与反馈规则组织信息，参考 [Magic UI Bento Grid](https://magicui.design/docs/components/bento-grid) 分组指标，按 [Motion](https://motion.dev/docs/react-accessibility) 的减少动效原则实现原生 CSS 过渡。Claude 使用宿主按钮与静态 SVG，终端保留文字。
 - 验收：从总览分别打开生效与停用规则，按中文分类搜索并清除筛选，刷新后核对数据与复发比例，逐页验证滚动和焦点。结果见 [T-32 验收](ACCEPTANCE.md#t-32-三端面板交互)。
 
 ### T-33 — Antigravity App 全页只读插件
 
-- 已通过[隔离安装与 Windows App 2.42.0 实测](ACCEPTANCE.md#t-33-antigravity-app-全页插件)。真机使用官方目录安装，agy 首装受限。
+- 已通过[隔离首装、重复运行与 Windows App 2.42.0 实测](ACCEPTANCE.md#t-33-antigravity-app-全页插件)。Windows 优先选用标准位置的 agy，显式指定仍优先。原有异版副本受保护。
 - 范围见 [计划 §12.9](PLAN.md#129-antigravity-app-只读插件t-33) 和 UI-R-11 v1.2。复用五页与刷新，隔离 Codex 入口，接入统一安装。
 - 验收包括严格校验、本地包安装与复查、重复安装、无图形能力时的隐私保护、缺少管理器时的回退。实机另验 Plugins → Tailor、数据、筛选、刷新和五页滚动。
 
