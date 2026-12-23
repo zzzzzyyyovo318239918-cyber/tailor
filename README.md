@@ -3,9 +3,10 @@
 > **Make every AI suit you.**
 > Tailor turns the corrections you already make into confirmed, auditable, portable rules that any AI agent can follow.
 
-**Status: v0.2.0 released (2026-12-21); v0.3 read-only local web panel, DSH native panel, Codex native panel, and Claude Code native panel implemented (pending release approval).** The local rule store,
-candidate/confirm flow, legacy import, managed-block sync (`dsh`, `codex`, `claude-code` global and project targets),
-conflict resolution, `doctor`, `report`, the DSH skill, the v0.2 growth loop (`correction`, Growth report, `prune`), and the v0.3 panels (`tailor ui`, DSH native panel, Codex native panel, Claude Code native panel) are implemented and tested.
+**v0.3.0** lets you switch individual confirmed rules on or off in DSH, Codex and Antigravity App. Choose English or 简体中文 under **Language**. Your rules and source quotes stay in their original language.
+
+![Tailor rules and switches in English](docs/images/rules-en.png)
+
 Read the initial plan in [docs/PLAN.md](docs/PLAN.md) (Chinese), the work queue in [docs/ISSUES.md](docs/ISSUES.md),
 acceptance evidence in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md), and the UI requirements baseline in [docs/UI_REQUIREMENTS.md](docs/UI_REQUIREMENTS.md).
 中文说明见 [README.zh-CN.md](README.zh-CN.md)。
@@ -33,9 +34,21 @@ This is not "the AI learns you." It is a local, inspectable rule layer that make
 
 ## Quick start
 
-### Match native panels automatically (development build)
+### Install v0.3.0
 
-One Tailor package includes four native panels. With the current build on PATH, run `tailor init` once, then **`tailor install-ui`**. From a checkout, first run `npm install`, `npm run build` and `npm link`. Keep the installation directory in place because some hosts reference its plugins.
+Install Node.js 20 or later with npm and download [tailor-0.3.0.tgz](https://github.com/zzzzzyyyovo318239918-cyber/tailor/releases/download/v0.3.0/tailor-0.3.0.tgz). If you use DSH Desktop, open it once and quit it fully. In the download directory, run the following commands.
+
+```sh
+npm install --global ./tailor-0.3.0.tgz
+tailor --version
+tailor init
+tailor install-ui --dry-run
+tailor install-ui
+```
+
+Check that the version is `0.3.0`. Approve the hosts you want, then reopen them and follow the table below. To install from a checkout, replace the first command with `npm ci`, `npm run build` and `npm link` in that order. Keep the checkout in place.
+
+**Try a switch.** Open Rules, toggle a rule and refresh to check the saved state. Each change updates the local store and event log. To update host instructions, preview with `tailor sync --target codex --dry-run`, then remove `--dry-run` after reviewing the diff. Use `dsh` for DSH. Antigravity App manages the shared rule store and has no separate sync target.
 
 | Host | Where to open the panel after approval |
 |---|---|
@@ -45,7 +58,7 @@ One Tailor package includes four native panels. With the current build on PATH, 
 | Antigravity App 2.34+ | Select **Tailor** below Plugins in the left sidebar. Install with `tailor install-ui --apply antigravity` using `agy` or `TAILOR_AGY_BIN`. CLI and IDE have no graphical view. [Plugin instructions](antigravity-plugin/README.md). Tested on Windows App 2.42.0 using local directory installation. |
 
 - `tailor install-ui --dry-run` checks executables and bundled assets only. An interactive terminal asks per host, with Enter to skip. Standalone `--json` and redirected input default to preview.
-- For automation, `tailor install-ui --apply dsh,claude-code,codex --json` authorizes just the named hosts. Tailor uses official managers to register local plugins, checks registration and skips existing installs. A failed target returns exit code 1 without blocking the rest. No automatic upgrades, removal or source replacement. Open the actual panel to verify rendering.
+- For automation, `tailor install-ui --apply dsh,codex,antigravity --json` authorizes just the named hosts. Tailor uses official managers to register local plugins, checks registration and skips existing installs. A failed target returns exit code 1 without blocking the rest. No automatic upgrades, removal or source replacement. Open the actual panel to verify rendering.
 - Set `TAILOR_DSH_BIN`, `TAILOR_CLAUDE_BIN` or `TAILOR_CODEX_BIN` to an absolute CLI path if detection fails. The fallback is `tailor ui --port 0`. Rule sync and `install-skill` remain independent.
 
 ### Run the CLI from source
@@ -72,11 +85,11 @@ powershell -ExecutionPolicy Bypass -File docs\examples\demo.ps1
 
 Sample artifacts: [docs/examples/rule-sample.md](docs/examples/rule-sample.md) and [docs/examples/weekly-report.md](docs/examples/weekly-report.md).
 
-What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, explicit conflict resolution (`--conflicts-with` with `--supersede` / `--keep-both`), `sync` for `dsh`, `codex`, and `claude-code` global and project targets (with `--dry-run` and `--check`), `doctor` (`--target`, `--project`, `--json`), `report` (`--days`, `--out`, `--json`), `profile` (`--out`, `--json`), `card` (`--project`, `--out`), `correction` (`--rule`, `--agent`, `--project`, `--source`, `--json`), `prune` (`--days`, `--json`), `ui` (`--port`, `--json`), and `mcp` (stdio MCP server for the Codex plugin); the native panels live in `dsh-plugin/`, `codex-plugin/`, and `claude-plugin/`. After installing the skill, start a new DSH session and say **"记下来：…"** (capture), **"复盘"** (retro), or **"周报"** (weekly review).
+What works today: `init`, `install-skill`, `import`, `add`, `candidate` / `candidates`, `confirm` / `reject`, `list`, `show`, `disable` / `enable`, explicit conflict resolution (`--conflicts-with` with `--supersede` / `--keep-both`), `sync` for `dsh`, `codex`, and `claude-code` global and project targets (with `--dry-run` and `--check`), `doctor` (`--target`, `--project`, `--json`), `report` (`--days`, `--out`, `--json`), `profile` (`--out`, `--json`), `card` (`--project`, `--out`), `correction` (`--rule`, `--agent`, `--project`, `--source`, `--json`), `prune` (`--days`, `--json`), `ui` (`--port`, `--json`), and `mcp` (stdio MCP server for the Codex plugin); the native panels live in `dsh-plugin/`, `codex-plugin/`, `antigravity-plugin/`, and `claude-plugin/`. After installing the skill, start a new DSH session and say **"记下来：…"** (capture), **"复盘"** (retro), or **"周报"** (weekly review).
 
 `tailor card` outputs a copy-pasteable plain-Markdown rule card without source quotes; it is an early preview for V2 web-chat integration, not a web integration itself.
 
-### Local scheduling preview (unreleased)
+### Local scheduling preview
 
 ```sh
 node dist/cli.js schedule "Refactor the parser" --effort medium --child "Check for deadlocks" --child-effort high
@@ -154,14 +167,10 @@ The same read-only dashboard is also available inside Claude Code as a native pa
 
 Other panel writes (confirming candidates, editing/deleting rules, triggering sync), authentication or remote binding, auto-refresh polling, pack/market UI, desktop shells, web-chat/browser integration, long-term memory/fact cards, skills/workflows generation, rule packs/marketplace, automatic session scanning, cloud sync, team features, and model API calls. Still zero runtime dependencies and no model API calls.
 
-### Not in v0.2
+### Known limitations
 
-Automatic session-log scanning, inferred corrections, compliance/violation statistics, model API calls, automatic candidate confirmation or rule disabling/superseding/merging/deletion, long-term memory/fact cards, skills/workflows generation, packs/marketplace, UI, cloud sync, and team features. Still zero runtime dependencies and no model API calls.
-
-### Known untested items / limitations
-
-- Real Codex CLI sessions for `tailor sync --target codex` (file-level fixtures pass); the Codex desktop read-only MCP panel is verified by automated tests and a live desktop walkthrough (T-26).
-- Claude Desktop on Windows (Claude Code `2.1.354`, Tailor plugin `0.2.1`) was verified with live data, charts and visible footers on all five tabs. VS Code visuals remain unverified. Tests for `tailor sync --target claude-code` use file fixtures. To upgrade, run `claude plugin update tailor@tailor-local` and start a new Code session. An existing session can keep using the previous plugin after `/reload-plugins`.
+- Rule switches and language selection were verified on Windows in DSH, Codex and Antigravity App. The Codex user also verified persistence after refresh. On Antigravity, a temporary directory permission error blocked first-time installation with `agy`. We verified the [official directory installation](https://antigravity.google/docs/plugins/#manual-plugin-installation).
+- The Claude Code panel retains its existing read-only features. Active development has ended. File-level tests cover Codex and Claude Code sync. Each host controls when a session reloads instructions.
 - Non-Windows platforms (path case/symlink checks verified on Windows; CI covers Node 20/22/24).
 - Growth metrics depend on how completely corrections are recorded: missed corrections never enter the denominator, duplicate recordings inflate it, and a zero or unchanged recurrence rate can reflect under-recording rather than perfect compliance.
 - The read-only web panel is verified by automated tests and real-process HTTP checks; no manual browser walkthrough was performed in the headless environment. It has no authentication and must stay bound to `127.0.0.1`.
@@ -187,24 +196,9 @@ tailor sync --target dsh --project "D:\path\to\repo"
 - Project rules never appear in the global file. Global legacy packs stay in the global target; project blocks include rules only.
 - Project paths are resolved to absolute paths; matching normalizes slashes and, on Windows, letter case.
 
-## What v0.1 will include
+## Roadmap for rule packs
 
-- Local, plain-text rule store (`~/.tailor/`), optional git; no cloud, no account, no model API calls.
-- DSH skill: **记下来** (capture) and **复盘** (retrospective), with one-by-one confirmation.
-- Legacy import: mount the existing `~/.codex/AGENTS.md` as a whole rule pack for DSH from day one.
-- Sync to `AGENTS.md` / `CLAUDE.md` via a safe managed block (`dsh` first; `codex` and `claude-code` file-level targets verified by tests).
-- Explicit conflict resolution (`--supersede` / `--keep-both`), provenance, disable/enable, `doctor`.
-- Weekly Markdown report.
-
-## Roadmap: growth loop, packs and a community
-
-Tailor gets more useful the longer you use it, so a fresh install starts with an empty rule library. The v0.2 **growth loop** above covers correction events, recurrence metrics, read-only prune suggestions, and low-friction skill capture; the v0.3 **read-only local web panel** (`tailor ui`) and native DSH / Codex panels now make the rule store, growth and health visible without writing anything. Next comes **Tailor Packs**: versioned, shareable rule packs (a manifest + rules + provenance) that let you download an AI setup someone else has already cultivated, inspect exactly what it changes, confirm it, and then remix it as your own. A Git-based registry (no server, no account) comes before any hosted marketplace; the core CLI and pack format stay MIT, and packs are plain text you can read, fork, and disable. A write-capable panel, Codex/DSH plugin write actions, and desktop shells are separate later decisions.
-
-Local pack export/import and a few starter packs are scoped as T-15/T-16 in [docs/ISSUES.md](docs/ISSUES.md) and come after the v0.2 growth loop.
-
-## Not in v0.1
-
-Long-term memory or fact cards, skill/workflow generation, rule packs or a community marketplace, write-capable UI, web-chat integrations or browser extensions, automatic session scanning, cloud sync, team features, or paid model APIs. Those come later, in that order, only after the rule loop works.
+Planned features include importing and exporting plain-text packs with provenance, reviewing proposed changes before installation and discovering packs through a Git registry. See [T-15 and T-16](docs/ISSUES.md).
 
 ## Why not another rule-sync tool?
 

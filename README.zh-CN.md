@@ -3,7 +3,10 @@
 > **让每个 AI 都适合你。**
 > Tailor 把你已经做过的纠正，变成经你确认、可审计、可迁移的规则，让任何 AI agent 都能按适合你的方式工作。
 
-**状态：v0.2.0 已发布（2026-12-21）；v0.3 只读本地 Web 面板、DSH 原生侧栏面板、Codex 原生面板与 Claude Code 原生面板已实现（待发布审批）。** 本地规则库、候选/确认流、legacy 导入、受管区块同步（`dsh`、`codex`、`claude-code` 全局与项目目标）、冲突裁决、`doctor`、`report`、DSH 技能、v0.2 成长闭环（`correction`、Growth 报告、`prune`）以及 v0.3 面板（`ui`、DSH 原生面板、Codex 原生面板与 Claude Code 原生面板）已实现并通过测试。
+**v0.3.0** 在 DSH、Codex 和 Antigravity App 的「规则」页逐条启停已确认的规则。通过 **Language** 在简体中文与 English 之间切换，规则正文和引用原话保留原文。
+
+![Tailor 中文规则页与启停开关](docs/images/rules-zh.png)
+
 先读 [docs/PLAN.md](docs/PLAN.md)（初始计划）、[docs/ISSUES.md](docs/ISSUES.md)（首批 issues）、[docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)（验收记录）和 [docs/UI_REQUIREMENTS.md](docs/UI_REQUIREMENTS.md)（UI 需求基线）。English: [README.md](README.md)。
 
 ## 问题
@@ -29,9 +32,21 @@
 
 ## 快速开始
 
-### 自动匹配原生面板（开发版）
+### 安装 v0.3.0
 
-一份 Tailor 安装包已包含四套原生面板。安装当前开发包并确保 `tailor` 在 PATH 后，首次运行 `tailor init`，再运行 **`tailor install-ui`**。从源码使用时先执行 `npm install`、`npm run build` 和 `npm link`。保留安装目录，部分宿主会引用其中的插件。
+准备 Node.js 20 或更高版本及 npm，下载 [tailor-0.3.0.tgz](https://github.com/zzzzzyyyovo318239918-cyber/tailor/releases/download/v0.3.0/tailor-0.3.0.tgz)。如果使用 DSH Desktop，请先启动一次并完全退出。在下载目录打开终端，执行以下命令。
+
+```sh
+npm install --global ./tailor-0.3.0.tgz
+tailor --version
+tailor init
+tailor install-ui --dry-run
+tailor install-ui
+```
+
+版本号应为 `0.3.0`。按提示选择要安装的宿主，重开宿主后按下表进入面板。若从源码安装，依次执行 `npm ci`、`npm run build` 和 `npm link` 来替代第一条命令，并保留源码目录。
+
+**试用开关** 在「规则」页切换一条规则，再刷新确认状态。开关更新本地规则库并记录事件。更新宿主指令文件前，先用 `tailor sync --target codex --dry-run` 预览，确认后去掉 `--dry-run`。DSH 用户将目标改为 `dsh`。Antigravity App 可管理共享规则库，当前没有独立的同步目标。
 
 | 检测到的宿主 | 确认后从哪里打开 |
 |---|---|
@@ -41,7 +56,7 @@
 | Antigravity App 2.34+ | 直接点左侧 Plugins 下方的 **Tailor**。用 `tailor install-ui --apply antigravity` 单独安装，需 `agy` 或指定 `TAILOR_AGY_BIN`。CLI 和 IDE 不显示图形面板。[插件说明](antigravity-plugin/README.md) · Windows 2.42.0 官方目录安装后实测通过 |
 
 - `tailor install-ui --dry-run` 只检查可执行文件和随包资源。交互终端按宿主询问，按回车跳过。单独使用 `--json` 或重定向输入时只预览。
-- 自动化可用 `tailor install-ui --apply dsh,claude-code,codex --json` 明确授权列表中的宿主。它会通过官方管理器登记本地插件，复查结果，跳过已有项。任一指定宿主不可用时退出码为 1，其他宿主继续。不会升级、卸载或覆盖不同来源。安装登记成功后还需从宿主实际打开验证。
+- 自动化可用 `tailor install-ui --apply dsh,codex,antigravity --json` 明确授权列表中的宿主。它会通过官方管理器登记本地插件，复查结果，跳过已有项。任一指定宿主不可用时退出码为 1，其他宿主继续。不会升级、卸载或覆盖不同来源。安装登记成功后还需从宿主实际打开验证。
 - 找不到命令时，可用 `TAILOR_DSH_BIN`、`TAILOR_CLAUDE_BIN`、`TAILOR_CODEX_BIN` 指定各自 CLI 的绝对路径。失败时可先用 `tailor ui --port 0`。规则同步和 `install-skill` 仍独立运行。
 
 ### 从源码运行 CLI
@@ -68,11 +83,11 @@ powershell -ExecutionPolicy Bypass -File docs\examples\demo.ps1
 
 示例文件：[docs/examples/rule-sample.md](docs/examples/rule-sample.md) 和 [docs/examples/weekly-report.md](docs/examples/weekly-report.md)。
 
-现已可用：`init`、`install-skill`、`import`、`add`、`candidate` / `candidates`、`confirm` / `reject`、`list`、`show`、`disable` / `enable`、显式冲突裁决（`--conflicts-with` 配合 `--supersede` / `--keep-both`）、`dsh` / `codex` / `claude-code` 全局与项目目标的 `sync`（支持 `--dry-run` / `--check`）、`doctor`（`--target`、`--project`、`--json`）、`report`（`--days`、`--out`、`--json`）、`profile`（`--out`、`--json`）、`card`（`--project`、`--out`）、`correction`（`--rule`、`--agent`、`--project`、`--source`、`--json`）、`prune`（`--days`、`--json`）、`ui`（`--port`、`--json`）和 `mcp`（Codex 插件用的 stdio MCP server）；原生面板分别位于 `dsh-plugin/`、`codex-plugin/` 与 `claude-plugin/`。安装技能后，新开 DSH 会话说 **“记下来：……”**、**“复盘”** 或 **“周报”** 即可使用。
+现已可用：`init`、`install-skill`、`import`、`add`、`candidate` / `candidates`、`confirm` / `reject`、`list`、`show`、`disable` / `enable`、显式冲突裁决（`--conflicts-with` 配合 `--supersede` / `--keep-both`）、`dsh` / `codex` / `claude-code` 全局与项目目标的 `sync`（支持 `--dry-run` / `--check`）、`doctor`（`--target`、`--project`、`--json`）、`report`（`--days`、`--out`、`--json`）、`profile`（`--out`、`--json`）、`card`（`--project`、`--out`）、`correction`（`--rule`、`--agent`、`--project`、`--source`、`--json`）、`prune`（`--days`、`--json`）、`ui`（`--port`、`--json`）和 `mcp`（Codex 插件用的 stdio MCP server）；原生面板分别位于 `dsh-plugin/`、`codex-plugin/`、`antigravity-plugin/` 与 `claude-plugin/`。安装技能后，新开 DSH 会话说 **“记下来：……”**、**“复盘”** 或 **“周报”** 即可使用。
 
 `tailor card` 输出不含来源引用的纯文本规则卡，可直接粘贴到网页 AI 对话中；这是 V2 网页集成的雏形，不是集成本身。
 
-### 智能调度本地预览（未发布）
+### 智能调度本地预览
 
 ```sh
 node dist/cli.js schedule "跨模块重构配置加载" --effort medium --child "排查并发问题" --child-effort high
@@ -150,14 +165,10 @@ tailor ui --port 0   # 自动选空闲端口并打印 URL
 
 其他面板写操作（确认候选、编辑/删除规则、触发 `sync`）、登录鉴权或远程访问、自动刷新轮询、规则包/市场界面、桌面壳、网页聊天/浏览器扩展、长期记忆/事实卡、技能/工作流生成、规则包/社区市场、自动会话扫描、云同步、团队功能、模型 API 调用。仍然零运行时依赖、不调模型 API。
 
-### v0.2 不做
+### 已知限制
 
-自动扫描会话日志、推断纠正、统计遵守度/违规率、调用模型 API、自动确认候选或自动停用/取代/合并/删除规则、长期记忆/事实卡、技能/工作流生成、规则包/市场、UI、云同步、团队功能。仍然零运行时依赖、不调模型 API。
-
-### 已知限制 / 未实测项
-
-- 真实 Codex CLI 会话（规则同步目标）未测：`tailor sync --target codex` 仅有文件级夹具；Codex 桌面版的只读 MCP 面板已实机验证（T-26）。
-- Claude 插件 `0.2.1`（CLI 仍为 `0.2.0`）。Windows Claude Desktop 新会话已验证五页图形与页脚，滚轮可越过「输出」到达「边界」和「项目」。实体触控板未单独验证。更新现有安装时运行 `claude plugin update tailor@tailor-local`，然后新开 Code 会话。旧会话执行 `/reload-plugins` 后仍可能使用旧版。VS Code 外观未实测，`tailor sync --target claude-code` 仍只有文件级夹具覆盖。
+- Windows 上已验证 DSH、Codex、Antigravity App 的规则开关与中英文切换。Codex 用户已确认刷新后状态正确。Antigravity 的 `agy` 首装曾因临时目录权限失败，实测采用[官方目录安装方式](https://antigravity.google/docs/plugins/#manual-plugin-installation)。
+- Claude Code 面板保留现有只读功能，已停止新增开发。Codex 与 Claude Code 的指令文件同步有文件级测试，具体会话的加载行为取决于宿主。
 - 非 Windows 平台未做人工验收（CI 覆盖 Node 20/22/24）。
 - Growth 指标依赖纠正记录的完整度：漏记的纠正不进分母，重复记录会虚增分母；复发率为零或没有变化也可能只是记录不全，不等于完全遵守。
 - 只读 Web 面板目前由自动化测试和真实进程 HTTP 检查核验；无头环境未做人工浏览器点击走查。面板无鉴权，必须保持只监听 `127.0.0.1`。
@@ -183,24 +194,9 @@ tailor sync --target dsh --project "D:\path\to\repo"
 - 项目规则不会进入全局文件。全局 legacy 包仍只保留在全局目标中，项目区块只包含规则。
 - 项目路径会解析为绝对路径；匹配时兼容斜杠差异，Windows 下忽略大小写。
 
-## v0.1 会包含
+## 规则包与社区计划
 
-- 本地纯文本规则库（`~/.tailor/`），可选 git；不联网、不要账号、不调用模型 API。
-- DSH 技能：**记下来**（即时捕获）与 **复盘**（收尾补漏），逐条确认。
-- legacy 导入：第一天就能把现有 `~/.codex/AGENTS.md` 整包挂给 DSH。
-- 通过受管区块同步到 `AGENTS.md` / `CLAUDE.md`（先 `dsh`；`codex` / `claude-code` 先做文件级验证）。
-- 显式冲突裁决（`--supersede` / `--keep-both`）、证据溯源、禁用/启用、`doctor`。
-- Markdown 规则周报。
-
-## 路线图：成长闭环、规则包与社区
-
-Tailor 越用越顺手，但刚下载时规则库是空的——这是冷启动问题。v0.2 的 **成长闭环**已覆盖纠正事件、复发率指标、只读瘦身建议与低摩擦技能记录；v0.3 的**只读本地 Web 面板**（`tailor ui`）以及 DSH / Codex 原生面板让规则库、成长与健康状况不写任何东西也能先“看得见”。之后才是 **Tailor Pack（规则包）**：把一套已经培养好的规则（manifest + 规则 + 来源）版本化、可分享；你可以下载别人的“AI 适配层”，先看清它会改什么，确认后再装，然后按自己的纠正改成自己的版本。市场 v0 先走 Git 仓库索引（无后端、无账号），再考虑托管市场；核心 CLI 与包格式保持 MIT，包只是可读、可 fork、可停用的纯文本。写操作面板与 Codex/DSH 插件写能力、桌面壳另行决策。
-
-本地 pack 导出/导入与内置 starter packs 已记录为 [docs/ISSUES.md](docs/ISSUES.md) 的 T-15/T-16，排在 v0.2 成长闭环之后。
-
-## v0.1 不做
-
-长期记忆/事实卡、技能/工作流生成、规则包/社区市场、写操作 UI、网页聊天/浏览器扩展、自动会话扫描、云同步、团队功能、付费模型 API。这些以后再做，顺序见计划，而且必须等规则闭环先跑通。
+后续计划支持导入、导出可追溯的纯文本规则包，安装前预览变更并确认。首个社区索引计划使用 Git。详见 [T-15 和 T-16](docs/ISSUES.md)。
 
 ## 和规则同步工具有什么不同？
 

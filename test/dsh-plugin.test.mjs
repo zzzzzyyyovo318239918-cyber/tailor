@@ -264,7 +264,7 @@ test('state route serves read-only UI state, health, 405 and 404', async () => {
     assert.equal(stateRes.status, 200);
     assert.match(stateRes.headers.get('content-type'), /^application\/json/);
     const state = await stateRes.json();
-    assert.equal(state.version, '0.2.0');
+    assert.equal(state.version, '0.3.0');
     assert.equal(state.home, t.home);
     assert.equal(state.counts.active_rules, 0);
     assert.equal(state.rules.length, 0);

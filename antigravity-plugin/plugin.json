@@ -3,7 +3,7 @@
   "name": "tailor",
   "displayName": "Tailor",
   "description": "Manage local rule switches and review growth and health in English or Chinese.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "logo": "assets/tailor.svg",
   "author": { "name": "Tailor contributors" }
 }
