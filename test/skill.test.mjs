@@ -23,7 +23,7 @@ function makeEnv() {
   delete env.CODEX_HOME;
   delete env.CLAUDE_CONFIG_DIR;
   const run = (argv, options = {}) =>
-    runCli(argv, { env: options.env ?? env, cwd: options.cwd ?? root });
+    runCli(argv, { env: options.env ?? env, cwd: options.cwd ?? root, readStdin: options.readStdin });
   return { root, tailorHome, userHome, agentsHome, dshHome, env, run };
 }
 
@@ -44,6 +44,14 @@ test('install-skill copies the bundled skill to $DSH_AGENTS_HOME/skills/tailor',
   assert.match(text, /tailor report --days 7/);
   assert.match(text, /tailor prune/);
   assert.match(text, /weekly review/i);
+  assert.match(text, /even without a correction/);
+  const protocol = fs.readFileSync(path.join(path.dirname(skillFile), 'REFLECT.md'), 'utf8');
+  assert.match(protocol, /tailor reflect/);
+  const sample = JSON.parse(protocol.match(/```json\n([\s\S]+?)```/)[1]);
+  const preview = t.run(['reflect'], { readStdin: () => JSON.stringify(sample) });
+  assert.equal(preview.exitCode, 0, preview.stderr);
+  assert.equal(JSON.parse(preview.stdout).findings[0].decision, 'preview');
+  assert.equal(fs.existsSync(t.tailorHome), false);
   // v0.1 hard rules and confirmation gate are unchanged.
   assert.match(text, /Never call `tailor add` before the user explicitly chooses a confirm option/);
   assert.match(text, /Never resolve a conflict on your own/);

@@ -54,12 +54,14 @@ import { buildProfile, formatProfileMarkdown } from './profile.js';
 import { renderRuleCard } from './card.js';
 import { buildPruneReport, formatPruneMarkdown } from './prune.js';
 import { formatSchedule, previewSchedule } from './schedule.js';
+import { previewReflection } from './reflection.js';
 import { buildUiState, startUiServer, type UiLaunchOptions } from './ui.js';
 import { startMcpStdio, type McpLaunchOptions } from './mcp.js';
 
 export interface CliEnvironment {
   env: NodeJS.ProcessEnv;
   cwd: string;
+  readStdin?: () => string;
 }
 
 export interface CliResult {
@@ -104,6 +106,7 @@ Usage:
   tailor correction "<quote>" [--rule <rule-id>] [--agent manual|dsh]
                     [--source session|retro] [--project <dir>] [--json]
   tailor prune [--days <n>] [--json]
+  tailor reflect
   tailor schedule "<task>" [--project <dir> | --thread <uuid>] [--effort <level>]
                   [--child "<subtask>" [--child-effort <level>]] [--json]
   tailor ui [--port <n>] [--json]
@@ -141,6 +144,8 @@ appends to events.jsonl and never edits rule files. The quote can be positional 
 prune is read-only: it lists suggestions for high recurrence, stale candidates,
 near-duplicate rules, and rule-set budget warnings, and never disables, merges, or deletes
 rules.
+reflect previews L1 self-review. Pipe one JSON object with a facts array to stdin.
+It emits JSON only, reads no history or store, and never writes or authorizes actions.
 schedule previews a new thread or a text-only queue message. Levels are auto (default),
 low, medium, high and xhigh. Existing thread effort stays unchanged. Nothing is sent.
 ui starts a local read-only web panel bound to 127.0.0.1 (default port 7575). It shows
@@ -1038,6 +1043,33 @@ function cmdInstallSkill(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   };
 }
 
+const MAX_REFLECTION_BYTES = 64 * 1024;
+
+function readReflectionInput(): string {
+  if (process.stdin.isTTY) throw new CliUsageError('Pipe current-task JSON to reflect.');
+  const buffer = Buffer.alloc(MAX_REFLECTION_BYTES + 1);
+  let length = 0;
+  while (length < buffer.length) {
+    const count = fs.readSync(0, buffer, length, buffer.length - length, null);
+    if (!count) break;
+    length += count;
+  }
+  return buffer.toString('utf8', 0, length);
+}
+
+function cmdReflect(rest: string[], ctx: CliEnvironment): CliResult {
+  if (rest.length) throw new CliUsageError('reflect takes only JSON on stdin.');
+  const raw = ctx.readStdin?.() ?? '';
+  if (Buffer.byteLength(raw) > MAX_REFLECTION_BYTES) throw new CliUsageError('Reflection input exceeds 64 KiB.');
+  let input: unknown;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    throw new CliUsageError('Expected one JSON object on stdin for reflect.');
+  }
+  return { exitCode: 0, stdout: JSON.stringify(previewReflection(input)) + '\n', stderr: '' };
+}
+
 function cmdSchedule(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   if (args.positionals.length !== 1) throw new CliUsageError('schedule expects one quoted task.');
   const { project, thread, effort, child } = args.values;
@@ -1275,6 +1307,9 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdPrune(parsed, ctx);
         break;
+      case 'reflect':
+        result = cmdReflect(rest, environment);
+        break;
       case 'schedule':
         parsed = parseArgs(rest, {
           ...specFor(['project', 'thread', 'effort', 'child', 'child-effort'], ['json']),
@@ -1306,6 +1341,7 @@ export function main(argv: string[], io: MainIO = {}): number {
   const result = runCli(argv, {
     env: io.env ?? process.env,
     cwd: io.cwd ?? process.cwd(),
+    readStdin: io.readStdin ?? readReflectionInput,
   });
   if (result.stdout !== '') {
     const write = io.stdout ?? ((line: string) => console.log(line.replace(/\n$/, '')));

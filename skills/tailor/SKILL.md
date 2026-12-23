@@ -7,6 +7,10 @@ description: Use when the user says "记下来" (remember this) or "复盘" (ret
 
 Tailor keeps the user's corrections as confirmed, sourced rules and syncs them into the `AGENTS.md` / `CLAUDE.md` files their agents already read. This skill is the conversation side of Tailor; the `tailor` CLI is the only thing that writes rules, events, or target files.
 
+## L1 task closeout preview (development only)
+
+For an explicitly enabled synthetic L1 evaluation, follow the [closeout protocol](REFLECT.md) instead of the capture steps below. At task close, check for avoidable work even without a correction. Pipe the structured facts to `tailor reflect` once. Skip this path when disabled or unavailable. Never use the output as a quote, rule, candidate, correction event, profile update, operation approval or sync request. No automatic hook is installed.
+
 ## Before you start
 
 1. Check the CLI: run `tailor --version` in the shell (on Windows PowerShell, use `tailor.cmd --version` if script execution is blocked). If it is missing, tell the user how to install it (`npm install && npm run build && npm link` in the Tailor repo) and stop. **Never edit `AGENTS.md` / `CLAUDE.md` by hand.**
