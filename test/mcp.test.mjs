@@ -1,13 +1,15 @@
 import test from 'node:test';
+import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runCli } from '../dist/cli.js';
+import { buildUiState } from '../dist/ui.js';
 import {
   MCP_UI_MIME_TYPE,
   MCP_UI_RESOURCE_URI,
@@ -127,6 +129,82 @@ test('mcp tools/list exposes settings tailor.open and app-only tailor.refresh', 
   assert.equal(refresh._meta['openai/ui'], undefined);
 });
 
+const appCapabilities = {
+  extensions: {
+    'io.modelcontextprotocol/ui': { mimeTypes: [MCP_UI_MIME_TYPE] },
+    'com.google.antigravity/ui': { entrypoints: ['aux_pane', 'global', 'file'] },
+  },
+};
+
+test('Antigravity plugin starts from a standalone copy and serves the local dashboard over stdio', () => {
+  const t = makeEnv();
+  seed(t.home, t.run, t.root);
+  const before = homeSnapshot(t.home);
+  const dir = path.join(t.root, '插件 copy');
+  fs.cpSync(fileURLToPath(new URL('../antigravity-plugin', import.meta.url)), dir, { recursive: true });
+  const config = JSON.parse(fs.readFileSync(path.join(dir, 'mcp_config.json'), 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8'));
+  assert.equal(manifest.name, 'tailor');
+  assert.ok(fs.existsSync(path.join(dir, manifest.logo)));
+  assert.deepEqual(config.mcpServers, { dashboard: { command: 'node', args: ['${PLUGIN_ROOT}/server.mjs'] } });
+  const args = config.mcpServers.dashboard.args.map(a => a.replace('${PLUGIN_ROOT}', () => dir));
+  const frames = [
+    ['initialize', { protocolVersion: '2025-06-18', capabilities: appCapabilities }],
+    ['tools/list', {}],
+    ['tools/call', { name: 'tailor_open', arguments: {} }],
+    ['resources/read', { uri: MCP_UI_RESOURCE_URI }],
+    ['tools/call', { name: 'tailor_refresh', arguments: {} }],
+    ['tools/call', { name: 'tailor.add', arguments: {} }],
+  ];
+  const input = frames.map(([method, params], id) => JSON.stringify({ jsonrpc: '2.0', id, method, params })).join('\n') + '\n';
+  const child = spawnSync(process.execPath, args, { cwd: t.root, env: t.env, input, encoding: 'utf8', timeout: 10000 });
+  assert.equal(child.status, 0, child.stderr);
+  const [, list, launch, page, refresh, write] = child.stdout.trim().split('\n').map(line => JSON.parse(line));
+  const [open, helper] = list.result.tools;
+  assert.deepEqual(list.result.tools.map(tool => tool.name), ['tailor_open', 'tailor_refresh', 'tailor_set_rule']);
+  for (const tool of list.result.tools) {
+    assert.equal(tool.annotations.readOnlyHint, tool.name !== 'tailor_set_rule');
+    assert.equal(tool._meta['openai/ui'], undefined);
+  }
+  assert.deepEqual(open._meta.ui.visibility, ['app']);
+  assert.deepEqual(helper._meta.ui.visibility, ['app']);
+  assert.ok(open._meta.ui.resourceUri.startsWith(MCP_UI_RESOURCE_URI + '/'));
+  assert.deepEqual(open._meta['com.google.antigravity/ui'].entrypoints, [{ type: 'global', title: 'Tailor' }]);
+  assert.equal(helper._meta['com.google.antigravity/ui'], undefined);
+  assert.equal(launch.result.structuredContent, undefined);
+  assert.ok(!JSON.stringify(launch).includes(t.home));
+  const [content] = page.result.contents;
+  assert.equal(content.mimeType, MCP_UI_MIME_TYPE);
+  assert.equal(content._meta['openai/ui'], undefined);
+  assert.match(content.text, /Lead with the conclusion first/);
+  assert.match(content.text, /protocolVersion: '2026-01-26'/);
+  assert.match(content.text, /name: 'tailor_refresh'/);
+  const state = refresh.result.structuredContent;
+  const expected = buildUiState({ home: t.home, env: t.env, cwd: t.root, now: new Date(state.generated_at) });
+  assert.deepEqual(state, expected);
+  assert.equal(write.error.code, -32602);
+  assert.deepEqual(homeSnapshot(t.home), before);
+});
+
+test('Antigravity text clients cannot read dashboard data even by direct RPC', () => {
+  const t = makeEnv();
+  seed(t.home, t.run, t.root);
+  const handler = createMcpHandler({ home: t.home, cwd: t.root, env: t.env, host: 'antigravity' });
+  assert.deepEqual(handler.toolDefinitions(), []);
+  for (const capabilities of [{}, { extensions: { 'com.google.antigravity/ui': { entrypoints: ['global'] } } },
+    { extensions: { 'io.modelcontextprotocol/ui': {}, 'com.google.antigravity/ui': { entrypoints: ['aux_pane'] } } }]) {
+    const init = call(handler, 'initialize', { capabilities });
+    assert.match(init.result.instructions, /tailor ui --port 0/);
+    assert.deepEqual(call(handler, 'tools/list', {}).result.tools, []);
+    assert.deepEqual(call(handler, 'resources/list', {}).result.resources, []);
+    assert.equal(call(handler, 'resources/read', { uri: MCP_UI_RESOURCE_URI }).error.code, -32602);
+    assert.equal(call(handler, 'tools/call', { name: 'tailor_refresh' }).error.code, -32602);
+  }
+  const codex = createMcpHandler({ home: t.home, cwd: t.root, env: t.env });
+  call(codex, 'initialize', { capabilities: appCapabilities });
+  assert.equal(codex.toolDefinitions()[0]._meta['com.google.antigravity/ui'], undefined);
+});
+
 test('mcp tools/call returns structured state and resource/read returns the UI page', () => {
   const t = makeEnv();
   seed(t.home, t.run, t.root);
@@ -155,13 +233,14 @@ test('mcp tools/call returns structured state and resource/read returns the UI p
   assert.equal(refresh.result.structuredContent.counts.events, state.counts.events);
 
   const resources = call(handler, 'resources/list', {}, 3);
-  assert.deepEqual(resources.result.resources.map((resource) => resource.uri), [MCP_UI_RESOURCE_URI]);
+  const uri = open.result._meta.ui.resourceUri;
+  assert.deepEqual(resources.result.resources.map((resource) => resource.uri), [uri]);
   assert.equal(resources.result.resources[0].mimeType, MCP_UI_MIME_TYPE);
 
-  const read = call(handler, 'resources/read', { uri: MCP_UI_RESOURCE_URI }, 4);
+  const read = call(handler, 'resources/read', { uri }, 4);
   const content = read.result.contents[0];
   assert.equal(read.result.contents.length, 1);
-  assert.equal(content.uri, MCP_UI_RESOURCE_URI);
+  assert.equal(content.uri, uri);
   assert.equal(content.mimeType, MCP_UI_MIME_TYPE);
   assert.equal(content._meta['openai/ui'].preferredDisplayMode, 'fullscreen');
   assert.deepEqual(content._meta['openai/ui'].availableDisplayModes, ['fullscreen']);
@@ -176,6 +255,61 @@ test('mcp tools/call returns structured state and resource/read returns the UI p
   const unknownTool = call(handler, 'tools/call', { name: 'tailor.write', arguments: {} }, 6);
   assert.equal(unknownTool.error.code, -32602);
 });
+
+for (const host of ['codex', 'antigravity']) {
+  test(host + ' app bridge toggles a rule, rejects stale writes and refreshes its fallback', async () => {
+    const t = makeEnv();
+    seed(t.home, t.run, t.root);
+    const handler = createMcpHandler({ home: t.home, env: t.env, cwd: t.root, host });
+    call(handler, 'initialize', { capabilities: appCapabilities });
+    const [open, , setter] = handler.toolDefinitions();
+    assert.deepEqual(setter._meta.ui.visibility, ['app']);
+    assert.equal(setter.annotations.readOnlyHint, false);
+    const uri = open._meta.ui.resourceUri;
+    const html = call(handler, 'resources/read', { uri }).result.contents[0].text;
+    const restarted = createMcpHandler({ home: t.home, env: t.env, cwd: t.root, host });
+    call(restarted, 'initialize', { capabilities: appCapabilities });
+    if (host === 'codex') {
+      assert.equal(restarted.toolDefinitions()[0]._meta.ui.resourceUri, uri);
+      const legacy = 'ui://tailor/dashboard/0123456789ab/' + 'a'.repeat(24);
+      assert.equal(call(restarted, 'resources/read', { uri: legacy }).result.contents[0].uri, legacy);
+      assert.equal(call(restarted, 'resources/read', { uri: legacy + '/extra' }).error.code, -32602);
+    } else {
+      assert.notEqual(restarted.toolDefinitions()[0]._meta.ui.resourceUri, uri);
+      assert.equal(call(restarted, 'resources/read', { uri }).error.code, -32602);
+    }
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    let receive;
+    let offline = false;
+    const parent = {
+      postMessage({ id, method, params }) {
+        if (id == null) return;
+        const reply = method === 'ui/initialize' ? { result: {} }
+          : offline ? { result: { isError: true } } : call(host === 'codex' ? restarted : handler, method, params);
+        queueMicrotask(() => receive({ source: parent, data: { ...reply, jsonrpc: '2.0', id } }));
+      },
+    };
+    const window = { parent, addEventListener: (_, handler) => { receive = handler; } };
+    const document = { documentElement: { classList: { add() {} } } };
+    vm.runInNewContext(script, { window, document, setTimeout, clearTimeout });
+    const rule = state => state.rules.find(r => r.id === 'r-0001');
+    const initial = rule(await (await window.__tailorLoadState()).json());
+    const change = { id: initial.id, enabled: false, updated: initial.updated };
+    const invalid = call(handler, 'tools/call', { name: setter.name, arguments: { ...change, capability: 'invalid' } });
+    assert.equal(invalid.error.code, -32602);
+    await assert.rejects(window.__tailorSetRule({ ...change, enabled: 'false' }));
+    const disabled = rule(await window.__tailorSetRule(change));
+    assert.equal(disabled.state, 'disabled');
+    await assert.rejects(window.__tailorSetRule({ ...change, enabled: true, updated: 'stale' }));
+    offline = true;
+    const cached = await window.__tailorLoadState();
+    assert.equal(cached.snapshot, true);
+    assert.equal(rule(await cached.json()).state, 'disabled');
+    offline = false;
+    const restored = await window.__tailorSetRule({ ...change, enabled: true, updated: disabled.updated });
+    assert.equal(rule(restored).state, 'active');
+  });
+}
 
 test('mcp reads are strictly read-only and failures do not leak protocol output', () => {
   const t = makeEnv();
@@ -217,6 +351,33 @@ test('mcp UI page embeds state safely and keeps the web fallback hook', () => {
   assert.ok(html.includes('--host-safe-bottom'));
   assert.ok(html.includes("classList.add('embedded')"));
   assert.ok(!html.includes('</script><script>') || true);
+});
+
+test('MCP dashboard marks cached data after refresh failure and clears the warning on recovery', async () => {
+  const html = buildMcpUiPage({ version: 'initial' });
+  const bridge = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  let receive;
+  let result = { isError: true };
+  const parent = {
+    postMessage({ id, method }) {
+      if (id == null) return;
+      const reply = method === 'ui/initialize' ? {} : result;
+      queueMicrotask(() => receive({ source: parent, data: { jsonrpc: '2.0', id, result: reply } }));
+    },
+  };
+  const window = { parent, addEventListener: (_, handler) => { receive = handler; } };
+  const document = { documentElement: { classList: { add() {} } } };
+  vm.runInNewContext(bridge, { window, document, setTimeout, clearTimeout });
+  const cached = await window.__tailorLoadState();
+  assert.equal(cached.snapshot, true);
+  assert.equal((await cached.json()).version, 'initial');
+  result = { structuredContent: { version: 'fresh' } };
+  const live = await window.__tailorLoadState();
+  assert.equal(live.snapshot, false);
+  result = {};
+  const fallback = await window.__tailorLoadState();
+  assert.equal(fallback.snapshot, true);
+  assert.equal((await fallback.json()).version, 'fresh');
 });
 
 test('mcp stdio transport handles JSON-RPC frames and parse errors', async () => {

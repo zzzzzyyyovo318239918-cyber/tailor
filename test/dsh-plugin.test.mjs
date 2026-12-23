@@ -1,4 +1,6 @@
 import test from 'node:test';
+import vm from 'node:vm';
+import { buildUiState } from '../dist/ui.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -123,6 +125,113 @@ test('host plugin registers a prefix route on webServer through ctx.effect', () 
   assert.equal(typeof calls[0].handler, 'function');
 });
 
+test('DSH overview shortcuts, localized search, reset and keyboard navigation share panel state', async () => {
+  const t = makeEnv();
+  for (const args of [['init'], ['add', 'First', '--category', 'communication'],
+    ['add', 'Second', '--category', 'workflow'], ['disable', 'r-0002']]) {
+    assert.equal(runCli(args, { env: t.env, cwd: t.root }).exitCode, 0);
+  }
+  const data = buildUiState({ home: t.home, env: t.env, cwd: t.root });
+  // Exercise the registered panel with host hooks and element props, without a DOM or React dependency.
+  let panel, effect, cursor, nodes, focus;
+  const slots = [];
+  const React = {
+    useState(initial) {
+      const i = cursor++;
+      if (!(i in slots)) slots[i] = initial;
+      return [slots[i], (v) => { slots[i] = typeof v === 'function' ? v(slots[i]) : v; }];
+    },
+    useEffect(fn) { effect = fn; },
+    useRef: (value) => ({ current: value }),
+    useCallback: (fn) => fn,
+    useMemo: (fn) => fn(),
+    createElement(type, props = {}, ...children) {
+      if (typeof type === 'function') return type(props);
+      const node = { ...props, tag: type, children, focus() { focus = node; } };
+      if (node.ref) {
+        node.ref.current = node;
+        node.querySelectorAll = () => nodes.filter(n => n.role === 'tab');
+      }
+      nodes.push(node);
+      return node;
+    },
+  };
+  const window = { __ModuleLoader__: { load({ factory }) {
+    factory(() => React).apply({ slots: {
+      inject: (_, register) => register(),
+      register: (slot, component) => { if (slot.name === 'main') panel = component; },
+    } });
+  } } };
+  vm.runInNewContext(fs.readFileSync(path.join(PLUGIN_DIR, 'client.js'), 'utf8'), {
+    window, fetch: async () => ({ ok: true, text: async () => JSON.stringify(data) }),
+  });
+  function render() { nodes = []; cursor = 0; panel(); }
+  const ids = () => nodes.filter(n => n.className === 'mono rule-id').map(n => n.children[0]);
+  render();
+  effect();
+  await new Promise(resolve => setImmediate(resolve));
+  render();
+  nodes.filter(n => n.className === 'jump')[1].onClick();
+  render();
+  assert.deepEqual(ids(), ['r-0002']);
+  nodes.find(n => n.tag === 'input').onChange({ target: { value: '沟通' } });
+  render();
+  assert.deepEqual(ids(), []);
+  nodes.find(n => n.children[0] === '清除筛选').onClick();
+  assert.equal(focus.tag, 'input');
+  render();
+  assert.deepEqual(ids(), ['r-0001', 'r-0002']);
+  nodes.find(n => n.tag === 'input').onChange({ target: { value: '流程' } });
+  render();
+  assert.deepEqual(ids(), ['r-0002']);
+  nodes.find(n => n.tabIndex === 0).onKeyDown({ key: 'Home', preventDefault() {} });
+  render();
+  nodes.find(n => n.className === 'jump').onClick();
+  render();
+  assert.deepEqual(ids(), ['r-0001']);
+  assert.equal(focus.id, 'tailor-tab-rules');
+  nodes.find(n => n.tag === 'select' && n.value === 'zh').onChange({ target: { value: 'en' } });
+  render();
+  assert.ok(nodes.some(n => n.children[0] === 'Clear filters'));
+  assert.ok(nodes.some(n => n.children[0] === 'First'));
+  assert.equal(nodes.find(n => n.role === 'switch')['aria-checked'], true);
+  for (const label of ['Overview', 'Rules', 'Growth', 'Health', 'Manual']) {
+    nodes.find(n => n.role === 'tab' && n.children[0] === label).onClick();
+    render();
+    assert.ok(!nodes.some(n => n.children.some(c => typeof c === 'string' && /[\u4e00-\u9fff]/.test(c) && c !== '简体中文')));
+  }
+});
+
+test('DSH rule switch requires local same-origin JSON and returns current state', async () => {
+  const t = makeEnv();
+  for (const args of [['init'], ['add', 'First', '--category', 'communication']]) {
+    assert.equal(runCli(args, { env: t.env, cwd: t.root }).exitCode, 0);
+  }
+  const server = await startHandler({ ...t, cwd: t.root, tailorDir: REPO_DIR });
+  try {
+    const headers = { origin: server.base, 'X-Tailor-Panel': 'rule', 'Content-Type': 'application/json' };
+    const post = (rule, enabled, changes = {}) => fetch(server.base + ROUTE_PREFIX + '/api/rule', {
+      method: 'POST', headers: { ...headers, ...changes },
+      body: JSON.stringify({ id: rule.id, enabled, updated: rule.updated }),
+    });
+    const snapshot = await fetch(server.base + STATE_PATH);
+    const session = snapshot.headers.get('X-Tailor-Session');
+    assert.ok(session);
+    const [rule] = (await snapshot.json()).rules;
+    assert.equal((await post(rule, false, { origin: 'dsh-app://app' })).status, 403);
+    assert.equal((await post(rule, false, { origin: 'https://example.com' })).status, 403);
+    assert.equal((await post(rule, false, { 'X-Tailor-Panel': '' })).status, 403);
+    assert.equal((await post(rule, 'false')).status, 400);
+    const disabled = await (await post(rule, false)).json();
+    assert.equal(disabled.counts.active_rules, 0);
+    assert.equal((await post(disabled.rules[0], true, { origin: 'dsh-app://other' })).status, 403);
+    const enabled = await (await post(disabled.rules[0], true, { origin: 'dsh-app://app', 'X-Tailor-Session': session })).json();
+    assert.equal(enabled.counts.active_rules, 1);
+  } finally {
+    await server.close();
+  }
+});
+
 test('resolvePluginOptions finds the repo build and honors overrides', () => {
   const env = { TAILOR_HOME: path.join(os.tmpdir(), 'tailor-env-home'), TAILOR_DIR: REPO_DIR };
   const options = resolvePluginOptions({}, env, REPO_DIR);
@@ -155,7 +264,7 @@ test('state route serves read-only UI state, health, 405 and 404', async () => {
     assert.equal(stateRes.status, 200);
     assert.match(stateRes.headers.get('content-type'), /^application\/json/);
     const state = await stateRes.json();
-    assert.equal(state.version, '0.2.0');
+    assert.equal(state.version, '0.3.0');
     assert.equal(state.home, t.home);
     assert.equal(state.counts.active_rules, 0);
     assert.equal(state.rules.length, 0);

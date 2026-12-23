@@ -1,6 +1,6 @@
 {
   "name": "tailor",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Make every AI suit you: confirmed, auditable, portable personal rules for AI agents.",
   "type": "module",
   "bin": {
@@ -9,12 +9,20 @@
   "files": [
     "dist",
     "skills",
+    "dsh-plugin",
+    "codex-plugin",
+    "antigravity-plugin",
+    "claude-plugin/.claude-plugin",
+    "claude-plugin/plugins/tailor/.claude-plugin",
+    "claude-plugin/plugins/tailor/hooks",
+    "claude-plugin/plugins/tailor/README.md",
+    "claude-plugin/README.md",
     "README.md",
     "README.zh-CN.md",
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.antigravity.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test test/*.test.mjs",
     "checkpoint": "node scripts/checkpoint.mjs",

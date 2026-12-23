@@ -764,11 +764,17 @@ export function removeCandidate(home: string, id: string): void {
   if (fs.existsSync(file)) fs.rmSync(file, { force: true });
 }
 
+// Panels can switch a rule twice in the same second. Keep revisions distinct.
+function nextRuleRevision(previous: string): string {
+  const last = Date.parse(previous);
+  return new Date(Number.isFinite(last) ? Math.max(Date.now(), last + 1) : Date.now()).toISOString();
+}
+
 export function disableRule(home: string, doc: StoredRule, supersededBy?: string | null): StoredRule {
   const meta: RuleMeta = {
     ...doc.meta,
     state: 'disabled',
-    updated: nowIso(),
+    updated: nextRuleRevision(doc.meta.updated),
     superseded_by: supersededBy ?? doc.meta.superseded_by ?? null,
   };
   return writeRule(home, meta, ruleText(doc));
@@ -778,7 +784,7 @@ export function enableRule(home: string, doc: StoredRule): StoredRule {
   const meta: RuleMeta = {
     ...doc.meta,
     state: 'active',
-    updated: nowIso(),
+    updated: nextRuleRevision(doc.meta.updated),
     superseded_by: null,
   };
   return writeRule(home, meta, ruleText(doc));

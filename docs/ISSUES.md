@@ -6,6 +6,8 @@
 > 2026-12-21：v0.2 成长闭环契约已定稿（`docs/PLAN.md` §11），T-17–T-21 已完成并自验收（见 M5 与 `docs/ACCEPTANCE.md`）；T-15/T-16 后置；v0.2.0 已发布。
 > 2026-12-21：v0.3 只读本地 Web 面板（`tailor ui`）已实现并自验收（M6 T-22–T-24，见 `docs/ACCEPTANCE.md`）；未改版本号，待发布审批。
 > 2026-12-21：v0.3 只读面板扩展完成 DSH 原生面板（T-25，M7）与 Codex 原生面板（T-26，M8，`tailor mcp` + `codex-plugin/`）；均未改版本号，待发布审批。
+> 2026-12-22：v0.3 只读面板扩展新增 Claude Code 原生面板（T-29，M10，`claude-plugin/` + `tailor ui --json`）；未改版本号，待发布审批；真实登录会话中的视觉验收待有 Claude 订阅/登录会话时补测。
+> 2026-12-22：UI 需求基线 v1.1（`docs/UI_REQUIREMENTS.md`、`docs/PLAN.md` §12.8）。T-30 统一安装与宿主 UI 自动匹配通过隔离安装测试，T-31 Claude Desktop 面板滚动/图形视觉收尾通过 Windows 实机验收。
 
 ## 里程碑 M1 — 内核与首胜（W1）
 
@@ -246,12 +248,57 @@
 - 状态：本地实现及自动化验收完成（2026-12-22），见 [调度契约](PLAN.md#126-智能调度的本地预览m9t-27独立于只读面板) 和 [阶段记录](context/history/2026-12.md)。
 - 标签：`area:core, area:cli, priority:P1, size:M`
 - 目标：让用户在发起任务前看清推荐依据、手选档位和投递限制。
-- 范围：零运行时依赖的 `tailor schedule`、可注入客户端的适配层与测试。保留三个只读面板和 Codex settings 入口。
+- 范围：零运行时依赖的 `tailor schedule`、可注入客户端的适配层与测试。保留现有只读面板（Web、DSH、Codex、Claude Code）和 Codex settings 入口。
 - 验收：中英文四档推荐，主任务与可选子任务独立覆盖，新建和续接校验，预览无写入。模拟验证参数、重复操作、失败与未知回执，入队不算执行，不自动重试。
 
 ### T-28 — 面板与真实投递可行性（待范围决策）
 - 依赖：T-27。交互式写入、真实投递及实机验证须分别确认授权。
 - 待办：验证宿主能力、目标可用性、操作标识与回执的可靠关联、跨重启去重和异常恢复。不得以模拟通过代替真实宿主验收。
+
+## 里程碑 M10 — Claude Code 原生面板入口（v0.3 扩展，2026-12-22）
+
+### T-29 — Claude Code 原生面板入口（mods，只读）
+- 状态：实现与离线验证完成（2026-12-22，待发布审批）；真实 Claude Desktop Code 标签页已由用户验证文字版入口与 Pane（截图），图形化后续验证见 T-31。新增 `tailor ui --json`（`src/cli.ts` 的 `cmdUi`：把与 `GET /api/state` 相同的 `UiState` 作为单个 JSON 文档输出后退出，不启动服务、不写文件，不能与 `--port` 组合；`test/ui.test.mjs` 覆盖）；新增 `claude-plugin/`（本地市场 `tailor-local`、插件 `tailor` 0.2.0、`hooks/hooks.json`、`hooks/register.js`、`hooks/graphics.js`、`tests/tailor.test.ts` + 脱敏夹具、`icon.png`、README）。mods 模块在 `session.start` 注册 `/tailor`，在 `ui.render{component:"AbovePrompt"}` 中于输入框上方 band 绘制可见入口按钮 **`7: 打开 Tailor 面板`**（空输入框按 `7` 或点击；宿主问卷占用 band 时隐藏），`command.run` 与入口按钮的 `onPress` 都运行 `tailor ui --json`（Windows 回退 `cmd.exe /d /s /c tailor.cmd ui --json`）并 `$.ui.open` 打开 Pane，`ui.render{component:"Pane"}` 在 Desktop / VS Code（宿主提供 `Svg` 且 `e.surface !== 'terminal'`）用内联 SVG 绘制图形化仪表盘（5 个标签页共 13 块图形，带 `alt` 摘要），终端回退为 `Box`/`Text` 文字行布局；五个标签、规则搜索/过滤、刷新数据与错误重试；只读，不轮询、不写文件、不联网。`claude plugin validate claude-plugin/plugins/tailor` 通过；`claude plugin test`（Claude Code CLI `2.1.355`，临时目录验证）13/13 通过；`npm.cmd run build`、`npm test` 82/82 通过。`claude -p` / Agent SDK / Desktop WSL/SSH 会话不绘制。
+- 标签：`area:cli, area:ui, area:integration, priority:P1, size:M`
+- 依赖：T-22、T-23
+- 目标：让 Claude Code 用户在会话内通过输入框上方的 `7: 打开 Tailor 面板` 入口按钮（或 `/tailor`）打开同一套只读 Tailor 仪表盘，不手动启动本地 Web 服务，不需要重新实现数据与 UI 口径。
+- 范围：`src/cli.ts` 的 `ui --json`、`test/ui.test.mjs`、`claude-plugin/`、README/PLAN/ACCEPTANCE/NOW；不包含写操作、自动刷新轮询、新依赖、前端构建、桌面壳。
+- 验收：`claude plugin validate` 通过；`claude plugin test` 13/13；`npm test` 82/82；真实 Claude Desktop Code 标签页内通过 `7: 打开 Tailor 面板` 或 `/tailor` 打开文字版面板并核对数据（2026-12-22 用户截图已确认）；图形化验收见 T-31。
+
+## 里程碑 M11 — UI 需求基线落地（2026-12-22 起）
+
+### T-30 — 统一安装与宿主 UI 自动匹配
+- 状态：已实现，隔离安装通过，桌面实机验收待补。见 [UI 需求基线](UI_REQUIREMENTS.md) UI-R-11 v1.1 与 [验收记录](ACCEPTANCE.md#t-30-统一安装与宿主匹配)。
+- 标签：`area:cli, area:ui, area:integration, priority:P1, size:L`
+- 依赖：T-25、T-26、T-29
+- 目标：用户只安装一份 Tailor 后，可探测已安装的受支持 agent，并加载与之匹配的只读 UI；无扩展点、未安装或失败时回退 `tailor ui` 通用面板并说明原因。
+- 范围：`tailor install-ui` 统一探测、逐端授权、调用官方管理器、复查登记并提示生效条件。首批 DSH、Claude Code、Codex，Antigravity 后续接入见 T-33。升级、卸载与新增原生宿主另议。
+- 验收：同一安装包，至少一个真实宿主端到端匹配与一个回退路径，重复执行幂等，失败给出可行动原因，未验证宿主不得写成已支持。
+
+### T-31 — Claude Desktop 面板体验收尾：长页滚动与图形视觉（Windows 实机通过）
+- 状态（2026-12-22） Windows Claude Desktop 新会话已验证五页图形与页脚，滚轮可越过「输出」到达「边界」和「项目」。实体触控板未单独验证。见[T-31 验收](ACCEPTANCE.md#t-31-claude-desktop-图形与滚动)。按本次授权未提交，未推送。
+- 标签：`area:ui, area:integration, priority:P1, size:M`
+- 依赖：T-29
+- 目标：满足 [UI 需求基线](UI_REQUIREMENTS.md) UI-R-04（长页面滚动到底）与 UI-R-07（图形化富界面真机确认）。
+- 范围：验证/完善 Claude Desktop（Code 标签页）图形化面板的滚动窗口实现，覆盖五标签「说明书」页的完整滚动；重载插件后确认图形化真实视觉；记录真机证据；不改只读边界、不加依赖、不改其他宿主行为。
+- 验收：真实 Claude Desktop Code 标签页 `/reload-plugins` 或新开会话后打开面板，五标签可切换、图形化正常、「说明书」页可连续滚到底（原卡住位置之后的内容与页脚可见）；`claude plugin validate`、`claude plugin test` 与 Tailor 既有测试通过；证据写入 `docs/ACCEPTANCE.md`，状态更新 `docs/context/NOW.md`，变更做本地 checkpoint（未 push）。
+
+### T-32 — 三端只读面板的总览与规则检索
+
+- 状态：已完成本地实现与离线回归，待三端真机验收。沿用 UI-R-03～10，保留五个标签和单一 UiState。
+- 设计参考：按 [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) 的焦点、对比度与反馈规则组织信息，参考 [Magic UI Bento Grid](https://magicui.design/docs/components/bento-grid) 分组指标，按 [Motion](https://motion.dev/docs/react-accessibility) 的减少动效原则实现原生 CSS 过渡。Claude 使用宿主按钮与静态 SVG，终端保留文字。
+- 验收：从总览分别打开生效与停用规则，按中文分类搜索并清除筛选，刷新后核对数据与复发比例，逐页验证滚动和焦点。结果见 [T-32 验收](ACCEPTANCE.md#t-32-三端面板交互)。
+
+### T-33 — Antigravity App 全页只读插件
+
+- 已通过[隔离安装与 Windows App 2.42.0 实测](ACCEPTANCE.md#t-33-antigravity-app-全页插件)。真机使用官方目录安装，agy 首装受限。
+- 范围见 [计划 §12.9](PLAN.md#129-antigravity-app-只读插件t-33) 和 UI-R-11 v1.2。复用五页与刷新，隔离 Codex 入口，接入统一安装。
+- 验收包括严格校验、本地包安装与复查、重复安装、无图形能力时的隐私保护、缺少管理器时的回退。实机另验 Plugins → Tailor、数据、筛选、刷新和五页滚动。
+
+### T-34 — DSH、Codex、Antigravity 规则开关和双语面板
+
+- 既有和新增规则均可启停，校验旧快照、重复请求和失败处理，刷新后显示持久状态。候选和同步目标保持原样。
+- 五页支持简体中文和 English，保留个人内容。三端分别从原生入口核验开关、键盘操作、语言和滚动。
 
 ## V2 生态线（P2，成长闭环 v0.2 之后）
 

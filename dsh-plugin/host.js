@@ -1,8 +1,8 @@
 /**
- * Host half of the Tailor DSH panel: a read-only JSON route over the same
- * builders as `tailor ui`. It never writes to the Tailor store or sync targets.
+ * Local dashboard reads plus explicit rule state changes from the DSH panel.
  */
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -72,13 +72,44 @@ function sendJson(res, status, value, extra = {}) {
   res.end(body);
 }
 
-/**
- * Create the Node request handler for the DSH webServer prefix route.
- * Only GET is allowed; every response is JSON.
- */
+async function updateRule(req, res, options, session) {
+  const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
+  const { host, origin } = req.headers;
+  const scheme = req.socket.encrypted ? 'https' : 'http';
+  // Desktop forwards custom-protocol requests without a browser HTTP origin.
+  const desktop = !origin || origin === 'null' || origin === 'dsh-app://app';
+  if (!local.includes(req.socket.remoteAddress)) return sendJson(res, 403, { error: 'Local only' });
+  if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host ?? '')) return sendJson(res, 403, { error: 'Host' });
+  if (desktop ? req.headers['x-tailor-session'] !== session : origin !== `${scheme}://${host}`) {
+    return sendJson(res, 403, { error: desktop ? 'Session' : 'Origin' });
+  }
+  if (req.headers['x-tailor-panel'] !== 'rule' || req.headers['content-type'] !== 'application/json') {
+    return sendJson(res, 403, { error: 'Request headers' });
+  }
+  let body = '';
+  req.setEncoding('utf8');
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > 1024) return sendJson(res, 413, { error: 'Request too large.' });
+  }
+  const file = path.join(options.tailorDir, 'dist', 'panel-rule.js');
+  const { setPanelRule } = await import(pathToFileURL(file).href);
+  try {
+    setPanelRule(options.home, JSON.parse(body));
+  } catch (error) {
+    return sendJson(res, 400, { error: error.message });
+  }
+  sendJson(res, 200, await buildState(options));
+}
+
 export function createRouteHandler(options) {
+  const session = randomUUID();
   return async (req, res) => {
     try {
+      if (req.method === 'POST' && req.url === `${ROUTE_PREFIX}/api/rule`) {
+        await updateRule(req, res, options, session);
+        return;
+      }
       if ((req.method ?? 'GET') !== 'GET') {
         sendJson(res, 405, { error: 'Method not allowed.' }, { Allow: 'GET' });
         return;
@@ -101,7 +132,7 @@ export function createRouteHandler(options) {
       }
       if (pathname === STATE_PATH) {
         const state = await buildState(options);
-        sendJson(res, 200, state);
+        sendJson(res, 200, state, { 'X-Tailor-Session': session });
         return;
       }
       sendJson(res, 404, { error: 'Not found.' });

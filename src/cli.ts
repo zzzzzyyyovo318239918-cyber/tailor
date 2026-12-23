@@ -45,6 +45,8 @@ import {
   type StoredRule,
 } from './store.js';
 import { installSkill } from './skill.js';
+import { formatMatches, matchUi, parseHosts, type Match } from './install-ui.js';
+import { createInterface } from 'node:readline/promises';
 import { formatSyncOutput, syncTarget, type SyncResult } from './sync.js';
 import { formatDoctorReport, runDoctor } from './doctor.js';
 import { buildReport, formatReportMarkdown, writeReportFile } from './report.js';
@@ -52,7 +54,7 @@ import { buildProfile, formatProfileMarkdown } from './profile.js';
 import { renderRuleCard } from './card.js';
 import { buildPruneReport, formatPruneMarkdown } from './prune.js';
 import { formatSchedule, previewSchedule } from './schedule.js';
-import { startUiServer, type UiLaunchOptions } from './ui.js';
+import { buildUiState, startUiServer, type UiLaunchOptions } from './ui.js';
 import { startMcpStdio, type McpLaunchOptions } from './mcp.js';
 
 export interface CliEnvironment {
@@ -67,6 +69,7 @@ export interface CliResult {
   /** Present only for commands that launch a long-running server (`ui`, `mcp`). */
   ui?: UiLaunchOptions;
   mcp?: McpLaunchOptions;
+  installUi?: { matches: Match[]; profile: 'desktop' | 'web' };
 }
 
 export interface MainIO extends Partial<CliEnvironment> {
@@ -79,6 +82,7 @@ const HELP_TEXT = `tailor ${VERSION} — make every AI suit you
 Usage:
   tailor init [--git]
   tailor install-skill [--force]
+  tailor install-ui [--dry-run | --apply dsh,claude-code,codex,antigravity] [--dsh-profile desktop|web] [--json]
   tailor import <file> [--scope global|project] [--project <dir>]
   tailor add "<rule>" [--category <cat>] [--scope global|project] [--project <dir>]
              [--source-agent manual|dsh] [--source-quote "<text>"]
@@ -102,7 +106,7 @@ Usage:
   tailor prune [--days <n>] [--json]
   tailor schedule "<task>" [--project <dir> | --thread <uuid>] [--effort <level>]
                   [--child "<subtask>" [--child-effort <level>]] [--json]
-  tailor ui [--port <n>]
+  tailor ui [--port <n>] [--json]
   tailor mcp
 
 Global options:
@@ -128,6 +132,10 @@ are resolved only with --supersede <ids> (disable old rules and record supersede
 --keep-both (record the decision and keep both active). Cross-scope differences are
 priority (project > global), not conflicts.
 
+install-ui detects native panels and asks before installing each one in a terminal.
+--dry-run, --json or redirected input previews only unless --apply names specific hosts.
+Antigravity App 2.34+ uses agy for installation. The Web fallback is "tailor ui --port 0".
+
 correction records a correction.observed event (optionally tied to an active rule); it only
 appends to events.jsonl and never edits rule files. The quote can be positional or --quote.
 prune is read-only: it lists suggestions for high recurrence, stale candidates,
@@ -137,11 +145,13 @@ schedule previews a new thread or a text-only queue message. Levels are auto (de
 low, medium, high and xhigh. Existing thread effort stays unchanged. Nothing is sent.
 ui starts a local read-only web panel bound to 127.0.0.1 (default port 7575). It shows
 rules, growth, prune suggestions, doctor results, and the profile without modifying any
-data. Use --port 0 to pick a free port.
+data. Use --port 0 to pick a free port. --json prints the same read-only state projection
+that the panel serves from /api/state as a single JSON document and exits without starting
+a server; it cannot be combined with --port.
 mcp starts a stdio Model Context Protocol (MCP) server for the Codex plugin / MCP Apps
-host. It exposes the read-only tools tailor.open and tailor.refresh and the UI resource
-ui://tailor/dashboard/<fingerprint>. stdout is reserved for JSON-RPC frames; it never writes to the
-Tailor store.
+host. It exposes tailor.open, tailor.refresh and an app-only tailor.setRule switch.
+Switches update local rules and events. Run sync separately to update targets.
+stdout is reserved for JSON-RPC frames.
 `;
 
 interface Spec {
@@ -383,6 +393,7 @@ function cmdInit(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   lines.push(`Candidates: ${path.join(home, 'candidates')}`);
   lines.push(`Legacy packs: ${path.join(home, 'legacy')}`);
   lines.push('Next: tailor import <file> or tailor add "<rule>"; then tailor sync --target dsh.');
+  lines.push('Native panels: tailor install-ui detects hosts and asks before installation.');
   return { exitCode: 0, stdout: `${lines.join('\n')}\n`, stderr: '' };
 }
 
@@ -1046,6 +1057,13 @@ function cmdUi(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   if (!fs.existsSync(configPath(home))) {
     throw new Error(`Tailor home is not initialized at ${home}. Run "tailor init" first.`);
   }
+  if (args.booleans.json) {
+    if (args.values.port !== undefined) {
+      throw new CliUsageError('--json cannot be combined with --port.');
+    }
+    const state = buildUiState({ home, env: ctx.env, cwd: ctx.cwd });
+    return { exitCode: 0, stdout: JSON.stringify(state) + '\n', stderr: '' };
+  }
   let port = 7575;
   if (args.values.port !== undefined) {
     const raw = args.values.port.trim();
@@ -1079,6 +1097,43 @@ function cmdMcp(args: ParsedArgs, ctx: CliEnvironment): CliResult {
     stderr: '',
     mcp: { home, env: ctx.env, cwd: ctx.cwd },
   };
+}
+
+function cmdInstallUi(parsed: ParsedArgs, ctx: CliEnvironment): CliResult {
+  const apply = parsed.values.apply;
+  const profile = parsed.values['dsh-profile'] ?? 'desktop';
+  if (parsed.positionals.length || (apply !== undefined && parsed.booleans['dry-run'])) {
+    throw new CliUsageError('Use install-ui without positionals. --dry-run and --apply are mutually exclusive.');
+  }
+  if (profile !== 'desktop' && profile !== 'web') throw new CliUsageError('Expected --dsh-profile desktop or web.');
+  const ids = apply === undefined ? undefined : parseHosts(apply);
+  const matches = matchUi(ctx, ids, profile);
+  const failed = ids && matches.some(m => m.status !== 'installed' && m.status !== 'existing');
+  const preview = !ids && !parsed.booleans.json;
+  const result: CliResult = {
+    exitCode: failed ? 1 : 0,
+    stdout: parsed.booleans.json ? jsonLine(matches) :
+      (preview ? 'Panel discovery only. No plugins changed.\n' : '') + formatMatches(matches),
+    stderr: '',
+  };
+  if (preview && !parsed.booleans['dry-run']) result.installUi = { matches, profile };
+  return result;
+}
+
+async function promptInstall(plan: NonNullable<CliResult['installUi']>, ctx: CliEnvironment) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    for (const match of plan.matches) {
+      if (match.status !== 'ready') continue;
+      const answer = await rl.question('Install ' + match.panel + ' through its plugin manager? [y/N] ');
+      if (!/^(y|yes)$/i.test(answer.trim())) continue;
+      const [result] = matchUi(ctx, [match.host], plan.profile);
+      console.log(formatMatches([result]).trimEnd());
+      if (result.status !== 'installed' && result.status !== 'existing') process.exitCode = 1;
+    }
+  } finally {
+    rl.close();
+  }
 }
 
 export function runCli(argv: string[], environment: CliEnvironment): CliResult {
@@ -1116,6 +1171,10 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         parsed = parseArgs(rest, specFor([], ['git']));
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdInit(parsed, ctx);
+        break;
+      case 'install-ui':
+        parsed = parseArgs(rest, { ...specFor(['apply', 'dsh-profile'], ['dry-run', 'json']), strictValues: true });
+        result = cmdInstallUi(parsed, ctx);
         break;
       case 'install-skill':
         parsed = parseArgs(rest, specFor([], ['force']));
@@ -1224,7 +1283,7 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         result = cmdSchedule(parsed, ctx);
         break;
       case 'ui':
-        parsed = parseArgs(rest, specFor(['port'], []));
+        parsed = parseArgs(rest, specFor(['port'], ['json']));
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdUi(parsed, ctx);
         break;
@@ -1255,6 +1314,14 @@ export function main(argv: string[], io: MainIO = {}): number {
   if (result.stderr !== '') {
     const write = io.stderr ?? ((line: string) => console.error(line.replace(/\n$/, '')));
     write(result.stderr);
+  }
+  if (result.installUi && result.installUi.matches.some(m => m.status === 'ready')) {
+    if (process.stdin.isTTY && process.stdout.isTTY && !io.stdout) {
+      void promptInstall(result.installUi, { env: io.env ?? process.env, cwd: io.cwd ?? process.cwd() })
+        .catch(error => { console.error('tailor: ' + error.message); process.exitCode = 1; });
+    } else {
+      (io.stdout ?? console.log)('To install, use --apply with a comma-separated list of approved hosts.');
+    }
   }
   if (result.ui) {
     const writeOut = io.stdout ?? ((line: string) => console.log(line.replace(/\n$/, '')));

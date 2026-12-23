@@ -1,8 +1,8 @@
 {
   "name": "dsh-tailor-panel",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "Tailor read-only dashboard inside DeepSeek Harness.",
+  "description": "Tailor dashboard inside DeepSeek Harness.",
   "type": "module",
   "exports": {
     ".": "./index.js",

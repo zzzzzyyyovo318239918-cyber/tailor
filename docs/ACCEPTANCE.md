@@ -1,8 +1,18 @@
 # Tailor — 验收记录
 
+## T-34 三端开关与双语面板
+
+用户已确认 Codex 的 Open Tailor 加载问题修复。用户随后实测中英文切换、规则停用和恢复，刷新后状态正确。三端 T-34 验收通过。
+
+2026-12-23 Codex 设置页首次打开失败。日志显示资源地址带进程随机后缀，跨进程读取报 Resource not found。改用稳定的构建指纹，兼容旧地址并在刷新时更新开关凭证。安装版启动器分进程回放失败地址及新地址均成功，MCP 测试 12/12。重启后的设置页仍待实测。
+
+2026-12-23 Windows 隔离规则库实测。Antigravity 官方目录副本已核对文件哈希，侧栏中英切换、停用和恢复通过。DSH Desktop 侧栏首次写入返回 403，增加桌面会话校验后重启，英文设置保留，停用、启用、刷新和切回中文通过。DSH 定向测试 7/7。Codex 已安装插件的启动命令实测返回双语资源并能启停。事件日志共三组停用和启用。Codex 设置页仍待人工点击确认。
+
+2026-12-22 本地构建通过。全量测试首次 DSH 随机端口被 fetch 拒绝，重跑 104/104 通过。临时规则库覆盖旧规则、新增规则、过期请求、重复写入和事件失败回滚。DSH 同源路由、模拟组件及两端 MCP 桥接通过。Chrome 使用合成数据验证共用页面英文五页与开关。三端新版尚待实际安装和原生入口验收。
+
 > 每次人工验收 / DSH 实测后追加一条；写清日期、环境、命令、结果、未验证项。
 > 隐私：本文件中的个人规则文本、来源原话与个人绝对路径均已脱敏为示例/占位符；原始验收记录仅保留在本地规则库。
-> 当前阶段：v0.1.0 已发布（2026-12-20/21，T-01–T-14 与 T-06/T-07 人工验收完成）；v0.2.0 已发布（2026-12-21，成长闭环 T-17–T-21）；v0.3 只读本地 Web 面板（`tailor ui`，T-22–T-24）、DSH 原生侧栏面板（`dsh-plugin/`，T-25）与 Codex 原生面板（`codex-plugin/` + `tailor mcp`，T-26）已实现并自验收，待发布审批；T-15/T-16 属 V2 生态线，暂停待用户范围决策。
+> 当前阶段：v0.1.0 已发布（2026-12-20/21，T-01–T-14 与 T-06/T-07 人工验收完成）；v0.2.0 已发布（2026-12-21，成长闭环 T-17–T-21）；v0.3 只读本地 Web 面板（`tailor ui`，T-22–T-24）、DSH 原生侧栏面板（`dsh-plugin/`，T-25）、Codex 原生面板（`codex-plugin/` + `tailor mcp`，T-26）与 Claude Code 原生面板（`claude-plugin/` + `tailor ui --json`，T-29）已实现并自验收/离线验证，待发布审批；T-15/T-16 属 V2 生态线，暂停待用户范围决策。
 
 ## 环境基线（2026-12-19 实测）
 
@@ -195,7 +205,7 @@
 - 真实 Claude Code 会话：当前环境 `claude` 不在 PATH；`tailor sync --target claude-code` 仅完成文件级单测。
 - DSH 当前会话是否“实时热加载”未精确测量；本次观察到同步后当前会话被重新注入该文件，跨会话按 DSH 文档为新会话生效。
 - 非 Windows 平台：未做人工验收。
-- 已实现：`doctor`、`report`、`profile`、`card`（2026-12-20）；v0.2 成长闭环 T-17–T-21（2026-12-21，已发布 v0.2.0）；v0.3 只读本地 Web 面板 T-22–T-24（`tailor ui`）、只读 DSH 原生侧栏面板 T-25（`dsh-plugin/`）与只读 Codex 原生面板 T-26（`codex-plugin/` + `tailor mcp`，2026-12-21，待发布审批）；T-15 / T-16 属 V2 生态线，待范围决策（尚未开始）。
+- 已实现：`doctor`、`report`、`profile`、`card`（2026-12-20）；v0.2 成长闭环 T-17–T-21（2026-12-21，已发布 v0.2.0）；v0.3 只读本地 Web 面板 T-22–T-24（`tailor ui`）、只读 DSH 原生侧栏面板 T-25（`dsh-plugin/`）、只读 Codex 原生面板 T-26（`codex-plugin/` + `tailor mcp`，2026-12-21）与只读 Claude Code 原生面板 T-29（`claude-plugin/` + `tailor ui --json`，2026-12-22），待发布审批；T-15 / T-16 属 V2 生态线，待范围决策（尚未开始）。
 - 只读 Web 面板的无头验收覆盖 HTTP/JSON/脚本语法与只读边界，未做真实浏览器视觉走查；面板无鉴权，必须保持只监听 `127.0.0.1`。DSH 原生面板与 Codex 原生面板均已做窗口级实机点击验证（见下文）；自动测试不覆盖 DSH / Codex 渲染器本身。
 - v0.2 指标局限：纠正复发率依赖 skill/CLI 记录完整度，漏记的纠正不进分母、重复记录会虚增分母，不扫描会话日志、无法估计遗漏率、不代表 AI 遵守率。
 - 项目同步的 Codex / Claude Code 目标仅完成文件级单测与临时项目测试；真实会话待对应 CLI 可用后补测。
@@ -230,3 +240,62 @@
 - 底部适配（2026-12-21 23:49 复核）：Codex 宿主会在全局入口面板底部叠加其聊天输入条；面板在 iframe 内嵌时自动加 `embedded` 类，`.embedded .app` 增加底部安全间距（默认 120px，移动端 112px，可叠加 `--host-safe-bottom` 与 `safe-area-inset-bottom`），页脚不再被输入条遮挡。重新构建后 Codex 按新 `UI_PAGE` 指纹加载新 URI；回到页面底部（End）确认页脚“只读面板 · 不会修改规则……”完整显示在输入条上方。`node --test test/mcp.test.mjs` 7/7、全量 72/72 通过。宿主聊天输入条本身属于 Codex 窗口 UI，跨源 iframe 无法隐藏，只能避让。
 - 入口切换为 settings（2026-12-22 00:12 复核）：用户反馈“Tailor 界面仍有聊天输入条”后，确认该输入条是 Codex `global` entrypoint 主界面的固定宿主 UI（`showComposerInFullWidth` 与远程配置 `KXCj` 不对本地插件开放），跨源 iframe 无法隐藏。因此将 `tailor.open` 的 `_meta["openai/ui"].entrypoints` 改为 `[{type:'settings', searchTerms:['tailor','rules','dashboard']}]` 并移除 `global`；重建并重启 Codex 后，“更多”菜单不再出现 Open Tailor。通过 Codex **插件管理 → Tailor → 打开设置**（插件设置页显示 `Open Tailor` 设置项与「打开设置」按钮）进入 settings 界面：仪表盘显示 `v0.2.0`、7 条生效规则、3 次窗口内纠正、33.3% 复发率、24 条事件，五个标签与 `刷新数据` 正常；按 End 滚到底确认页脚“只读面板 · 不会修改规则……”完整显示，页面底部无任何聊天输入条。`node --test test/mcp.test.mjs` 7/7、全量 72/72 通过。
 - 已知限制：入口位于 Codex **插件管理 → Tailor → 打开设置**（settings 界面），不是侧栏「更多」固定项；需 `tailor.cmd` 在 PATH 且仓库已 `npm run build`；资源 URI 随构建内容变化，升级后首次打开由 Codex 重新读取；自动测试不启动 Codex 渲染器，实机验证通过 CUA 截图完成；Codex 的 `tailor sync --target codex` 仅完成文件级单测（真实 Codex CLI 会话未测）。
+
+### 2026-12-22 — v0.3 Claude Code 原生面板入口（T-29，离线验证）
+
+- 范围：新增 `tailor ui --json`（`src/cli.ts` 的 `cmdUi` + `src/ui.ts` 的 `buildUiState` 复用：把与 `GET /api/state` 相同的只读 `UiState` 以单个 JSON 文档打印后退出 0，不启动服务、不写文件；要求 store 已初始化；不能与 `--port` 组合；帮助文本与 `test/ui.test.mjs` 同步）；新增 `claude-plugin/`（本地 Claude Code 插件市场 `tailor-local`、插件 `tailor` 0.2.0、`.claude-plugin/marketplace.json`、`plugins/tailor/.claude-plugin/plugin.json` + `icon.png`、`hooks/hooks.json`、`hooks/register.js`、`tests/tailor.test.ts` + 脱敏夹具 `tests/fixtures/state.ts`、`README.md` 与 `claude-plugin/README.md`）。只读边界不变：mods 面板只运行 `tailor ui --json` 并渲染宿主 Pane 元素，无写操作、无网络请求、无遥测、无新增依赖、无前端构建；不改 `~/.claude` 配置或插件缓存。
+- 自动化（Tailor）：`npm.cmd run build` 通过；`npm test`（`node --test test/*.test.mjs`）82/82 通过，其中 `test/ui.test.mjs` 覆盖 `ui --json`（输出等于 `buildUiState`、退出码 0、不启动服务、不与 `--port` 组合）。夹具由真实 `ui --json` 输出脱敏生成（用户目录替换为示例占位符、时间固定为示例时间），测试使用 `claude-code/testing` 的 `test` / `expect`、假 `tailor` 进程 stub 与 Pane 绘制树断言，不碰真实 home。
+- 自动化（宿主）：Claude Code CLI `2.1.355` 装到临时目录（未装到全局、未改 PATH/系统设置）后，`claude plugin validate claude-plugin/plugins/tailor` 通过（exit 0；hooks 报告为 `session.start`、`command.run{command=tailor}`、`ui.render{component=Pane}`，调用 `$.command.register`、`$.process.run`、`$.ui.invalidate`、`$.ui.open`、`$.ui.resolve`；目录检查无待处理项）；在 `claude-plugin/plugins/tailor` 下 `claude plugin test` 9/9 通过（0 fail，0.47s）：`/tailor` 命令注册、`command.run` 调用 `['tailor','ui','--json']` 并打开 `{id:'tailor-pane',title:'Tailor',focus:true,closeOnEscape:true}`、terminal 与 desktop 两种 surface 下五个标签渲染、规则页搜索/清空与 scope/category/state 过滤、读取失败（exit 1）显示原因并可在重试后恢复、非法 JSON 报错、Windows `tailor` 启动失败回退 `cmd.exe /d /s /c tailor.cmd ui --json`、两条启动路径都失败时提示缺少 Tailor CLI。测试无需 Claude 账号、登录会话或网络。
+- 安装路径（写入文档，未安装到全局）：本地市场 `<repo>\claude-plugin` 经 `claude plugin marketplace add` 添加后 `claude plugin install tailor@tailor-local` 安装（或 `/plugin` 菜单），单次试用 `claude --plugin-dir "<repo>\claude-plugin\plugins\tailor"`；会话内输入 `/tailor` 打开只读 Pane，按键 `1`–`5` 切换标签、**刷新数据** 重新运行 `tailor ui --json`、**Esc** 把焦点还给输入框。需要 `tailor` 在 PATH；终端 v2.1.287+、Desktop Code 标签页 v2.1.286+、VS Code 扩展聊天面板 v2.1.299+（不拉取 feature flags 时 v2.1.304+）；`claude -p` / Agent SDK 运行 hooks 但不绘制，Desktop WSL/SSH 会话不显示，`disableAllHooks` / `allowManagedModsOnly` 停用 mod。
+- 未验证项：真实登录的 Claude Code 交互会话中的 Pane 视觉渲染——本机没有 Claude 订阅，无法进入可交互会话；以上仅覆盖宿主自带 mods 测试工具链与静态校验，不替代真机视觉验收。真实 `tailor sync --target claude-code` 会话仍仅有文件级夹具。已验证：Tailor 构建与 82/82 测试、宿主 `plugin validate` 与 `plugin test` 9/9。
+
+### 2026-12-22 — T-29 补充：提示符上方可见入口按钮（离线验证）
+
+- 触发：用户反馈“为什么不是像 DSH、Codex 有个进入的按钮”。查 mods 文档与 `claude-code.d.ts` 类型声明：Claude Code 的 mods 没有 DSH 式侧栏条目或 Codex 式 settings entrypoint；入口只有 `/` 命令列表里的自定义命令和 `ui.render` 渲染位。采用最接近的 `{ component: 'AbovePrompt' }`（输入框上方 band 行），按钮 `plain:true` + `hotkey:'7'` 显示为 `7: 打开 Tailor 面板`，旁附 dim 提示 `只读 · 规则 / 成长 / 健康`；`/tailor` 命令与 Pane 内交互不变。
+- 实现：`claude-plugin/plugins/tailor/hooks/register.js` 新增 `ui.render{component:'AbovePrompt'}` hook——`e.props.hasSurvey` 时直接 `next(e)` 让出 band；否则渲染入口 `Button`（`key:'open-tailor'`，`onPress` 先运行 `tailor ui --json` 再 `$.ui.open`），把 `await next(e)`（其它 mod 的行）放进不带尺寸/定位/溢出属性的 `Box` 的 children 以兼容 v2.1.323 之前共享 band 的旧宿主；`$.ui.open` 改为内联在 `command.run` 与 `onPress`，不再抽 helper（宿主 mods loader 静态拒绝把 `$` 传给本文件未声明的 helper：`$ is passed to "openPane", which is not a function declared at the top of this file`）。`claude-plugin/plugins/tailor/tests/tailor.test.ts` 新增 `bandProps` helper 与 2 个测试：band 入口按钮在 terminal/desktop 下渲染（label/hotkey `7`/plain/提示文本），`ui.press({key:'open-tailor'})` 触发 `['tailor','ui','--json']` 并打开 `{id:'tailor-pane',focus:true,closeOnEscape:true}` 且随后 Pane 正常渲染；宿主问卷（`hasSurvey:true`）时无入口且保留其它 mod 的行。
+- 自动化（宿主）：`claude plugin validate .` 通过（hooks 报告 `session.start`、`command.run{command=tailor}`、`ui.render{component=AbovePrompt}`、`ui.render{component=Pane}`）；`claude plugin test` 11/11 通过（0 fail）。Tailor 侧 `npm.cmd run build`、`npm test` 82/82 通过。
+- 未验证：真实登录的 Claude Code 交互会话中 band 入口的视觉渲染与点击/热键（本机无 Claude 订阅，停在离线宿主测试与静态校验）；band 被宿主问卷占用或被用户折叠时不显示入口，`/tailor` 仍可用。未改版本号、未推送。
+
+### 2026-12-22 — T-29 真机验收：Claude Desktop Code 标签页（用户截图）
+
+- 环境：用户 Claude Desktop 自带 Claude Code `2.1.354`，Windows；用户同意后按插件管理流程把本地市场 `<repo>\claude-plugin`（`tailor-local`）与插件 `tailor@tailor-local` 0.2.0 以 user 作用域安装到用户真实 `~/.claude`（`claude plugin marketplace add` + `claude plugin install`；仅备份并追加 `settings.json` 的 `extraKnownMarketplaces` / `enabledPlugins`，原 `env` 未动）。安装前 `~/.claude/settings.json` 备份于 `%TEMP%\tailor-claude-settings-backup-20261222-161158.json`。
+- 现象一（安装前）：用户在 Code 标签页输入 `/tailor`，Claude 回复 “`/tailor` isn't installed in this session …”。原因：此前插件只在临时 `CLAUDE_CONFIG_DIR` 测试，从未装入真实配置。
+- 真机证据（用户截图，2026-12-22 16:13–16:14）：安装并新开会话后，输入框上方出现 **`7: 打开 Tailor 面板`**（旁注 `只读 · 规则 / 成长 / 健康`）；打开后的 Claude 侧面板渲染了实时 `tailor ui --json` 数据：v0.2.0、数据生成 2026-12-22 16:13:18、生效规则 11（全局 10 · 项目 1）、待定候选 0、窗口内纠正 3、复发率 33.3%、事件总数 30；总览、成长快照、健康摘要、同步目标（codex/dsh）与待定候选均有内容；`/tailor` 命令此前报“未安装”的问题不再出现（命令列表/入口由插件提供）。截图见会话附件 `8d509d43…`（文字版）。
+- 结论：文字版 Pane 在真实登录会话中完成视觉与数据验收（不再依赖 Claude 订阅假设，用户用 Desktop 自带 Claude Code）。
+- 后续图形化验收见 T-31，旧版缓存的重载结论已被新会话实测取代。
+
+### 2026-12-22 — T-29 补充：Claude Desktop 图形化 Pane（SVG，离线验证）
+
+- 触发：用户看了文字版 Pane 后问“没有更图形化的吗”。
+- 实现：新增 `claude-plugin/plugins/tailor/hooks/graphics.js`（纯函数内联 SVG 构建器，无 Node API / 无 I/O / 无外部资源）：总览 5 块（关键指标 KPI 卡、成长快照+健康摘要双栏卡、窗口内活动条、规则分类堆叠条、同步目标注入预算进度条），规则 1 块，成长 3 块，健康 3 块，说明书 1 块；每块带 `alt` 摘要。`register.js` 在宿主提供 `Svg` 且 `e.surface !== 'terminal'` 时使用图形布局（卡片底色、`variant` 标签按钮、行内 `Svg` 元素），终端保持原文字布局；图形下方保留口径说明、prune 建议、doctor findings、说明书正文等宿主 `Text`；规则页搜索/状态/分类过滤后图形随之重绘；总览的「查看成长与周报」「查看健康检查」仍可切页。只读边界不变：数据仍来自一次 `tailor ui --json`，无写操作、无网络、无轮询、无新依赖。
+- 自动化（宿主）：Claude Code CLI `2.1.355` 临时配置下 `claude plugin validate claude-plugin/plugins/tailor` 通过；`claude plugin test` 在 `claude-plugin/plugins/tailor` 上运行 **13/13** 通过（新增/更新：terminal 面保持文字断言且无 Svg；desktop 面出现 `Svg` 数量、`alt`、SVG 源码含状态数据（100.0%、生效规则、待定候选、Lead with the conclusion first.、AGENTS.md、医生/四桶/预算/来源等）；desktop 各标签图形与过滤重绘；desktop 标签按钮 `variant`；总览行动按钮切页）。发现宿主 `Svg` 节点会丢弃 `key` prop（`findAll({type:'Svg'})` 的 `alt/source` 可用），测试改为按 `alt` 定位。夹具脱敏未变。
+- Windows Desktop 后续已在 T-31 实测。VS Code 面板、非 Windows 平台未真机验证，终端仍为文字布局。
+
+## T-31 Claude Desktop 图形与滚动
+
+- 2026-12-22，Windows Claude Desktop 的 Code 标签页，Claude Code `2.1.354`，desktop dock。旧会话重载仍引用旧缓存。经插件管理器更新至 `0.2.1` 后，新会话执行 `/tailor`，核对新版缓存使用标记与运行模块哈希。面板显示的 `0.2.0` 来自 CLI。
+- 实机截图核验了五个标签的图形及页脚。说明书从顶部连续下滚、回顶再分步下滚，两次均越过「输出」到达「边界」「项目」和只读页脚，继续下滚未回弹。总览和规则用滚轮到底，规则末条可见，Home 回顶。健康用 End 到底并用 Home 回顶。成长在当前高度直接显示页脚。
+- 规则按 ID 搜索后图表与列表从 11 条同步缩至 1 条，清除筛选恢复 11 条。点击刷新后生成时间更新。原始截图含个人数据，仅现场核对。
+- 两份清单通过 `claude plugin validate`，隔离配置下 `claude plugin test` 14/14。新增 30 条同分类规则、不同视口高度与偏移的布局回归。构建通过，仓库测试 82/82。实体触控板、VS Code、其他平台未实测。
+
+## T-32 三端面板交互
+
+- 2026-12-22 本地构建、类型检查、Node 测试 84/84，Claude 插件校验通过、宿主离线测试 15/15。DSH 用模拟宿主钩子验证总览跳转、中文分类检索、清除和键盘切页。Claude 覆盖 25% 复发弧长、错误图标、筛选切换及既有小面板滚动。
+- 使用合成数据和模拟 MCP Apps 父窗口，在 Chrome 的 320、375、620、1100 px 视口核验五页宽度、页脚可达、规则搜索、焦点、刷新失败的快照提示与恢复。窄屏启用减少动效。另检查 Claude 总览 SVG 独立渲染。
+- 本次未安装或重载宿主插件。以上不代表 DSH、Codex 设置页或 Claude Desktop 新版真机验收，T-31 仅证明此前版本的滚动表现。
+
+## T-30 统一安装与宿主匹配
+
+- 2026-12-22，Windows、Node 24。构建、类型检查通过。`test/install-ui.test.mjs` 10/10，Claude 插件校验及离线测试 15/15。全量测试复跑 94/94。一次运行中已有的 profile 测试两次生成跨秒，Markdown 仅时间戳不同，未改断言。
+- 真实 npm 包离线安装到含空格和中文的临时路径，工作目录在包外。使用隔离的 Tailor 和各宿主配置执行 `tailor install-ui --dsh-profile web --apply dsh,claude-code,codex`，三端首次均为 installed，第二次均为 existing。交互终端验证默认跳过与逐端授权。商店版 Codex 在 PATH 外也可发现。Claude 用户已启用而当前项目未启用时单独提示。
+- DSH Web 配置中的插件链接可加载状态，Claude 所用 `tailor ui --json`、Codex MCP `tailor.open` 和 DSH 读到同一条合成规则。Codex 管理器列出已启用的 Tailor MCP。Antigravity 返回 reserved 并提示 `tailor ui --port 0`，未调用其安装命令。
+- 限制：DSH Desktop 要先启动一次并完全退出，空白桌面配置下已验证相应失败提示。未变更真实用户配置，未从三个桌面宿主入口重新验收。Codex 当前依赖 Windows 的 `tailor.cmd`，其他系统不登记该适配。
+
+## T-33 Antigravity App 全页插件
+
+- 2026-12-22，Windows、Node 24。类型检查、构建、仓库测试 98/98 通过。MCP 与安装器定向测试覆盖入口隔离、无图形能力客户端直接请求、只读快照、管理器失败、已禁用与不同版本保护。
+- 从 `npm pack` 的归档解出插件及独立运行模块。使用官方 `agy` 1.6.2 和临时用户目录，`agy plugin validate --strict` 通过。初始列表为空，包内 CLI 执行 `install-ui --apply antigravity --json` 首次返回 installed，再次返回 existing。管理器列出已启用的 tailor 和 dashboard 服务。
+- 从管理器复制后的目录按插件配置启动 Node stdio 服务，模拟 App 能力协商，核对 global 入口、HTML 资源中的合成规则与刷新后的状态。仅检测到桌面程序时预览提示缺少 agy，不启动桌面程序。
+- Windows Antigravity App 2.42.0 实测通过。真实环境中 agy 创建安装临时目录时被拒绝，退出宿主后仍复现。用户批准改用 [Google 官方目录安装](https://antigravity.google/docs/plugins/#manual-plugin-installation)。只新增 Tailor 插件目录，未改权限或宿主配置。官方严格校验通过，管理器列出已启用的 dashboard，统一安装器复查返回 existing。真实环境中 agy 首装失败的原因未确定。
+- 带点的工具名在此版本显示 0 个可用工具。调整可见性无效。恢复仅面板可见后改用 `tailor_open` 和 `tailor_refresh`，重载后显示两个可用工具，侧栏出现 Tailor。Codex 仍用带点名称。健康页改为挂载状态标签，实测显示正常与漂移，不再显示 DOM 对象字符串。
+- 重启后直接点击左侧 Plugins 下方的独立 Tailor 项。总览数据与 CLI 一致，点击刷新后生成时间更新。验证生效与停用快捷筛选、中文分类搜索、清除还原、键盘切页、总览到成长及健康的快捷跳转。总览、规则、成长、健康、说明书均可滚动到页脚，底部无聊天输入条或遮挡。含个人数据的原始画面仅现场核对。实体触控板及其他平台未测。修复后构建、类型检查、98/98 测试通过。

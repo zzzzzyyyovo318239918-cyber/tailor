@@ -9,6 +9,59 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runCli } from '../dist/cli.js';
 import { buildUiState, startUiServer } from '../dist/ui.js';
+import { UI_PAGE } from '../dist/ui-page.js';
+import vm from 'node:vm';
+
+test('panel switches language across views and saves only explicit rule changes', async () => {
+  const env = makeEnv();
+  seed(env.home, env.run, env.root);
+  const state = buildUiState({ home: env.home, env: env.env, cwd: env.root });
+  const nodes = new Map();
+  class Element {
+    children = [];
+    style = { setProperty() {} };
+    set id(value) { this.name = value; nodes.set(value, this); }
+    get id() { return this.name; }
+    appendChild(child) { this.children.push(child); }
+    removeChild() { this.children.shift(); }
+    get firstChild() { return this.children[0]; }
+    addEventListener(type, handler) { this[type] = handler; }
+    setAttribute(key, value) { this[key] = value; }
+    focus() {}
+  }
+  for (const [, id] of UI_PAGE.matchAll(/ id="([^"]+)"/g)) new Element().id = id;
+  const document = {
+    documentElement: {},
+    getElementById: id => nodes.get(id),
+    createElement: () => new Element(),
+    createTextNode: textContent => ({ textContent }),
+    querySelector: () => new Element(),
+    querySelectorAll: () => [...nodes.values()].filter(node => node.role === 'switch'),
+  };
+  const writes = [];
+  const window = {
+    __tailorLoadState: () => ({ ok: true, json: async () => state }),
+    __tailorSetRule: async change => {
+      writes.push({ ...change });
+      return { ...state, rules: state.rules.map(r => r.id === change.id ? { ...r, state: 'disabled' } : r) };
+    },
+  };
+  vm.runInNewContext(UI_PAGE.split('<script>')[1].split('</script>')[0], { document, window });
+  await new Promise(resolve => setImmediate(resolve));
+  const language = nodes.get('language');
+  language.value = 'en';
+  language.change();
+  for (const tab of ['growth', 'health', 'profile', 'overview', 'rules']) nodes.get('tab-' + tab).click();
+  assert.equal(nodes.get('tab-rules').textContent, 'Rules');
+  assert.equal(writes.length, 0);
+  nodes.get('switch-r-0001').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(writes, [{ id: 'r-0001', enabled: false, updated: state.rules.find(r => r.id === 'r-0001').updated }]);
+  assert.equal(nodes.get('switch-r-0001')['aria-checked'], 'false');
+  language.value = 'zh';
+  language.change();
+  assert.equal(nodes.get('tab-rules').textContent, '规则');
+});
 
 const CLI_PATH = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 
@@ -189,6 +242,46 @@ test('buildUiState combines rules, candidates, legacy, report, prune, doctor, an
   assert.ok(Array.isArray(state.doctor.targets));
 });
 
+test('ui --json prints the read-only state projection and never writes the store', () => {
+  const t = makeEnv();
+  const run = (argv) => t.run(argv);
+
+  const uninit = t.run(['ui', '--json']);
+  assert.equal(uninit.exitCode, 1);
+  assert.match(uninit.stderr, /not initialized/);
+
+  seed(t.home, run, t.root);
+  const before = homeSnapshot(t.home);
+  const res = t.run(['ui', '--json']);
+  assert.equal(res.exitCode, 0, res.stderr);
+  assert.equal(res.ui, undefined);
+  assert.equal(res.stderr, '');
+  assert.equal(res.stdout.endsWith('\n'), true);
+  assert.equal(res.stdout.trim().split('\n').length, 1);
+  const state = JSON.parse(res.stdout);
+  assert.equal(state.home, t.home);
+  assert.ok(Array.isArray(state.rules));
+  assert.ok(Array.isArray(state.candidates));
+  assert.ok(Array.isArray(state.legacy));
+  assert.equal(state.counts.active_rules, 1);
+  assert.equal(state.counts.disabled_rules, 1);
+  assert.equal(state.counts.candidates, 1);
+  assert.equal(state.rules[0].id, 'r-0001');
+  assert.equal(typeof state.doctor.ok, 'boolean');
+  assert.equal(state.profile.totals.active_global_rules, 1);
+  assert.equal(state.report.growth.corrections_total, 1);
+  assert.ok(state.prune && state.prune.thresholds);
+  assert.deepEqual(homeSnapshot(t.home), before);
+
+  const withPort = t.run(['ui', '--json', '--port', '0']);
+  assert.equal(withPort.exitCode, 1);
+  assert.match(withPort.stderr, /--json cannot be combined with --port/);
+
+  const help = t.run(['--help']);
+  assert.match(help.stdout, /tailor ui \[--port <n>\] \[--json\]/);
+  assert.match(help.stdout, /--json prints the same read-only state projection/);
+});
+
 test('ui server serves the read-only dashboard with security headers and host checks', async () => {
   const t = makeEnv();
   const run = (argv) => t.run(argv);
@@ -216,6 +309,8 @@ test('ui server serves the read-only dashboard with security headers and host ch
     assert.doesNotMatch(html, /<link[^>]+href=["']https?:/i);
     assert.doesNotMatch(html, /https?:\/\//);
     assert.match(html, /只读面板/);
+    // The status badge is a DOM node. Passing it as el's text renders [object HTMLSpanElement].
+    assert.match(html, /add\(el\('td'\), statusPill\(tg\.status\)\)/);
 
     const stateRes = await fetch(`${handle.url}/api/state`);
     assert.equal(stateRes.status, 200);

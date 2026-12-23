@@ -1,13 +1,13 @@
 # Tailor for Codex
 
-This folder is a local Codex plugin marketplace that installs the **Tailor** read-only dashboard into the OpenAI Codex desktop app.
+This folder is a local Codex plugin marketplace that installs the **Tailor** dashboard into the OpenAI Codex desktop app.
 
 ## What it does
 
 - Registers the `tailor` MCP server (`tailor mcp`) with Codex.
 - Adds a plugin-settings entry (`Open Tailor`, under **插件管理 → Tailor → 打开设置**) backed by an MCP Apps `settings` entrypoint (`tailor.open`) and the dashboard UI resource. The settings surface has no chat composer.
-- Renders the same read-only dashboard as `tailor ui`: confirmed personal rules, growth metrics, prune suggestions, health checks, and the personal AI manual.
-- Never writes to `~/.tailor`, `AGENTS.md`, or any sync target.
+- Renders the same dashboard as `tailor ui`: confirmed personal rules, growth metrics, prune suggestions, health checks, and the personal AI manual.
+- Use Language to switch between English and 简体中文. Rule switches save locally and record events. Run `tailor sync` separately.
 
 ## Prerequisites
 
@@ -24,7 +24,7 @@ codex plugin marketplace add "<repo>\codex-plugin"
 codex plugin add tailor@tailor-local --json
 ```
 
-Then open the Codex desktop app in **Codex** mode. Go to **插件 / Plugins → 管理 / Manage → Tailor → 打开设置 / Open settings** to open the read-only dashboard in the settings surface. Tailor intentionally does not register a `global` entrypoint: Codex renders global entrypoints in its main surface with a chat composer overlaid at the bottom, which cannot be hidden by a plugin.
+Then open the Codex desktop app in **Codex** mode. Go to **插件 / Plugins → 管理 / Manage → Tailor → 打开设置 / Open settings** to open the dashboard in the settings surface. Tailor intentionally does not register a `global` entrypoint: Codex renders global entrypoints in its main surface with a chat composer overlaid at the bottom, which cannot be hidden by a plugin.
 
 If the entry does not appear, restart the Codex desktop app once and check `codex plugin list` / `codex mcp list` for the Tailor plugin and server. If `codex` is not on `PATH`, use the `codex.exe` bundled with the desktop app (under its `app\resources\` folder) for the two commands above.
 
@@ -45,10 +45,10 @@ Do not hand-edit `~/.codex/config.toml` or the plugin cache; install, enable, an
 '@ | tailor mcp
 ```
 
-The first line of stdout is a JSON-RPC response listing `tailor.open` and `tailor.refresh`. `tailor mcp` writes diagnostics only to stderr.
+The first line of stdout is a JSON-RPC response listing `tailor.open`, `tailor.refresh` and `tailor.setRule`. `tailor mcp` writes diagnostics only to stderr.
 
 ## Notes
 
-- Read-only by design: the MCP server exposes only `tailor.open` / `tailor.refresh` and one inline HTML resource; there are no write tools, no external assets, and no direct network requests from the page.
+- The app-only switch requires a session capability and the rule revision shown in the panel. The page uses no external assets or direct network requests.
 - Codex caches MCP App HTML by resource URI. `MCP_UI_RESOURCE_URI` embeds a fingerprint of the Tailor version, page, and bridge, so rebuilding Tailor automatically invalidates the old cached page.
 - The dashboard data comes from `tailor` on `PATH` resolving the same `~/.tailor` home as the CLI (`TAILOR_HOME` overrides it).
