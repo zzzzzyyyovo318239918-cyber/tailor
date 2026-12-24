@@ -35,6 +35,25 @@ export interface Outcome {
   sameCauseRework: boolean | 'unknown';
 }
 
+const independent = ['task-result', 'independent-acceptance', 'user-feedback', 'intervention-log'] as const;
+export type OutcomeSource = typeof independent[number] | 'self-assessment' | 'silence' | 'tone' |
+  'abandonment' | 'fewer-turns' | 'unknown';
+
+export function independentSource(source: OutcomeSource) {
+  return independent.some(value => value === source);
+}
+
+export function measureOutcome(outcome: Outcome) {
+  fields(outcome, ['interventions', 'sameCauseRework']);
+  const { interventions: events, sameCauseRework } = outcome;
+  valid(typeof sameCauseRework === 'boolean' || sameCauseRework === 'unknown');
+  valid(events === 'unknown' || (Array.isArray(events) && Array.from(events).every(e => interventions.includes(e))));
+  return {
+    avoidable: events === 'unknown' ? null : events.filter(e => e === 'avoidable').length,
+    rework: sameCauseRework === 'unknown' ? null : sameCauseRework,
+  };
+}
+
 function valid(condition: unknown): asserts condition {
   if (!condition) throw new Error('Invalid baseline input or state.');
 }
@@ -145,18 +164,20 @@ export function createBaseline(request: TrialRequest, review: Review, grant: Tri
     return { sequence, reason };
   }
 
-  function complete(sequence: number, outcome: Outcome) {
+  // Legacy observations can establish a baseline, but cannot prove a benefit
+  // without independent provenance recorded before the observation window closes.
+  let unverified = 0;
+  function complete(sequence: number, outcome: Outcome, source?: OutcomeSource) {
     valid(!invalidated && time() < endsAt && Number.isSafeInteger(sequence));
     const entry = entries[sequence - 1];
     valid(entry?.reason === 'matched' && !entry.result);
-    fields(outcome, ['interventions', 'sameCauseRework']);
-    const { interventions: events, sameCauseRework } = outcome;
-    valid(typeof sameCauseRework === 'boolean' || sameCauseRework === 'unknown');
-    valid(events === 'unknown' || (Array.isArray(events) && Array.from(events).every(e => interventions.includes(e))));
-    entry.result = {
-      avoidable: events === 'unknown' ? null : events.filter(e => e === 'avoidable').length,
-      rework: sameCauseRework === 'unknown' ? null : sameCauseRework,
-    };
+    const result = measureOutcome(outcome);
+    if (source !== undefined && !independentSource(source)) {
+      entry.result = { avoidable: null, rework: null };
+    } else {
+      entry.result = result;
+      if (source === undefined) unverified++;
+    }
   }
 
   function summary() {
@@ -182,7 +203,7 @@ export function createBaseline(request: TrialRequest, review: Review, grant: Tri
     const status = invalidated ? 'invalid' : !closed ? 'observing'
       : knownTasks >= 3 && targetSeen ? 'established' : 'pending-verification';
     return {
-      status, knownTasks, targetSeen, tasks: tasks.size, opportunities: matched.length,
+      status, knownTasks, targetSeen, unverified, tasks: tasks.size, opportunities: matched.length,
       interventionsPerTask: [...tasks.values()], rework, missing, unknownRework, unknownInterventions,
       reasons: entries.map(entry => entry.reason),
     } as const;

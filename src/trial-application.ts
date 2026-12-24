@@ -1,10 +1,12 @@
 import { maxWindow, opportunityStream, trialSource, type createBaseline, type Opportunity } from './trial-baseline.js';
 import { checkTrialEligibility, type TrialGrant, type TrialRequest } from './trial-eligibility.js';
+import { checkEffect, judgeEffect, type Attempt, type EffectEvidence } from './trial-effect.js';
 
 type Baseline = ReturnType<typeof createBaseline>;
 type Review = Parameters<typeof checkTrialEligibility>[1];
 type Denial = Extract<ReturnType<typeof checkTrialEligibility>, { eligible: false }>['reason'];
-type Reason = Denial | 'user-stop' | 'negative-feedback' | 'expired' | 'limit' | 'invalid-plan' | 'error';
+type Reason = Denial | 'user-stop' | 'negative-feedback' | 'expired' | 'limit' | 'invalid-plan' | 'error'
+  | 'negative-effect' | 'incomparable';
 type Result = 'success' | 'failure';
 type Run = (method: string) => Result | Promise<Result>;
 interface Controls {
@@ -40,12 +42,14 @@ export function startTrial(baseline: Baseline, read: () => Controls) {
   let endsAt = Math.min(startedAt + maxWindow, initial.grant!.expiresAt);
   const stream = opportunityStream(plan, startedAt);
   const tasks = new Set<string>();
-  let attempts = 0, failures = 0, successes = 0, gaps = 0;
+  const attempts: Attempt[] = [];
+  const before = baseline.summary();
+  let failures = 0, successes = 0, gaps = 0;
   let status: 'active' | 'paused' | 'stopped' = 'active';
   let reason: Reason | null = null;
 
   function counts() {
-    return { attempts, successes, failures, unconfirmed: attempts - successes - failures, gaps };
+    return { attempts: attempts.length, successes, failures, unconfirmed: attempts.length - successes - failures, gaps };
   }
 
   function notice(kind: 'start' | 'pause' | 'end') {
@@ -100,13 +104,25 @@ export function startTrial(baseline: Baseline, read: () => Controls) {
     } as const;
   }
 
+  function effect() {
+    refresh();
+    return judgeEffect(plan.primary, before, attempts, {
+      negative: reason === 'negative-feedback',
+      invalid: source.invalidated() || notices.some(n => n.kind === 'pause') ||
+        (reason !== null && !['user-stop', 'expired', 'limit', 'negative-feedback', 'negative-effect'].includes(reason)),
+      stopped: status === 'stopped',
+      gaps,
+    });
+  }
+
   // A null runner records a matched but unexecuted opportunity. Charge on
   // dispatch, before yielding to the runner. Never retry a failed dispatch.
-  async function apply(input: Opportunity, run: Run | null) {
-    if (attempts >= limit) return 'original';
+  async function apply(input: Opportunity, run: Run | null, verify?: () => EffectEvidence) {
+    if (attempts.length >= limit) return 'original';
     const current = refresh();
     if (!current) return 'original';
-    let dispatched = false;
+    let attempt: Attempt | undefined;
+    let receipt: Result | undefined;
     try {
       // A delayed notification must not take down a newer, valid session.
       if (Number.isSafeInteger(input.startedAt) && input.startedAt < stream.lastStart) return 'late';
@@ -117,35 +133,44 @@ export function startTrial(baseline: Baseline, read: () => Controls) {
       if (prior) return prior;
       if (current.review.evidence.some(row => [row.id, row.taskId, row.originId].some(
         id => id === task || id === originId))) return 'learning-source';
-      if (status !== 'active' || attempts >= limit) return 'original';
+      if (status !== 'active' || attempts.length >= limit) return 'original';
       tasks.add(originId);
       if (run === null) {
         gaps++;
         return 'gap';
       }
       if (typeof run !== 'function') throw new Error('Invalid trial runner.');
-      attempts++;
-      dispatched = true;
+      attempt = { originId };
+      attempts.push(attempt);
       const pending = run(method);
       // The fifth dispatch closes admission even if its receipt never arrives.
-      if (attempts === limit && typeof pending !== 'string') end('limit');
+      if (attempts.length === limit && typeof pending !== 'string') end('limit');
       const result = typeof pending === 'string' ? pending : await pending;
       if (!refresh()) return 'late';
       if (result === 'failure') failures++;
       else if (result === 'success') successes++;
       else throw new Error('Invalid trial result.');
+      receipt = result;
+      // A runner's receipt proves neither benefit nor harm. Check both success
+      // and failure against a separate, synchronous source before the next use.
+      if (verify) {
+        const evidence = checkEffect(verify());
+        if (!refresh()) return result;
+        attempt.evidence = evidence;
+        if (evidence === 'negative-effect' || evidence === 'incomparable') end(evidence);
+      }
       return result;
     } catch {
-      if (status !== 'active' || (dispatched && !refresh())) return 'late';
-      if (dispatched) failures++;
+      if (status !== 'active' || (attempt && !refresh())) return 'late';
+      if (attempt && !receipt) failures++;
       end('error');
-      return dispatched ? 'failure' : 'original';
+      return receipt ?? (attempt ? 'failure' : 'original');
     } finally {
-      if (attempts >= limit) end('limit');
+      if (attempts.length >= limit) end('limit');
     }
   }
 
   return Object.freeze({
-    apply, summary, stop: () => end('user-stop'), negativeFeedback: () => end('negative-feedback'),
+    apply, summary, effect, stop: () => end('user-stop'), negativeFeedback: () => end('negative-feedback'),
   });
 }
