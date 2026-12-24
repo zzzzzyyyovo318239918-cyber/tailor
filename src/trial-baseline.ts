@@ -1,7 +1,7 @@
 import { fields, localId, type Evidence } from './learning-evidence.js';
 import { checkTrialEligibility, type TrialGrant, type TrialRequest } from './trial-eligibility.js';
 
-const maxWindow = 14 * 24 * 60 * 60 * 1000;
+export const maxWindow = 14 * 24 * 60 * 60 * 1000;
 const metrics = ['interventions-per-task', 'same-cause-rework-per-opportunity'] as const;
 const levels = ['low', 'medium', 'high'] as const;
 const interventions = ['avoidable', 'approval', 'collaboration', 'changed-goal', 'interruption'] as const;
@@ -58,6 +58,50 @@ interface Entry {
   result?: { avoidable: number | null; rework: boolean | null };
 }
 
+// Share matching and event identity across phases, but keep their ledgers separate.
+type MatchPlan = Parameters<typeof classify>[1] & { projectId: string };
+export function opportunityStream(plan: MatchPlan, startedAt: number) {
+  const roots = new Map<string, string | null>();
+  const seen = new Set<string>();
+  let lastStart = startedAt;
+
+  function reserve(input: Opportunity, now: number) {
+    fields(input, ['projectId', 'category', 'candidateId', 'complexity', 'criteriaId', 'environmentId',
+      'taskId', 'originId', 'event', 'startedAt', 'context', 'capable', 'authorized']);
+    valid(input.projectId === plan.projectId && Number.isSafeInteger(input.startedAt) &&
+      input.startedAt >= lastStart && input.startedAt <= now);
+    const task = localId(input.taskId);
+    const originId = input.originId === null ? null : localId(input.originId);
+    valid(Number.isSafeInteger(input.event) && input.event > 0);
+    valid(!roots.has(task) || roots.get(task) === originId);
+    if (originId) valid(!roots.has(originId) || roots.get(originId) === originId);
+    const key = (originId ?? task) + '/' + input.event;
+    const match = classify(input, plan);
+    const reason = seen.has(key) ? 'duplicate' : match;
+    // Reserve even excluded events so a retry cannot change their match.
+    lastStart = input.startedAt;
+    roots.set(task, originId);
+    if (originId) roots.set(originId, originId);
+    seen.add(key);
+    return { reason, originId, task } as const;
+  }
+  return { reserve, contains: (id: string) => roots.has(id), get lastStart() { return lastStart; } };
+}
+
+// Only a live baseline can hand off its clock and source exclusions. A copied
+// plan or caller-supplied summary is not evidence that observation finished.
+const sources = new WeakMap<object, {
+  time(): number;
+  invalidated(): boolean;
+  excluded(id: string): 'learning-source' | 'baseline-source' | undefined;
+}>();
+
+export function trialSource(baseline: ReturnType<typeof createBaseline>) {
+  const source = sources.get(baseline);
+  valid(source && baseline.summary().status === 'established');
+  return source;
+}
+
 // One append-only stream per locked plan. The caller supplies live pre-task
 // metadata in arrival order, never a batch of historical outcomes.
 export function createBaseline(request: TrialRequest, review: Review, grant: TrialGrant,
@@ -80,11 +124,9 @@ export function createBaseline(request: TrialRequest, review: Review, grant: Tri
     exclusions: Object.freeze(interventions.slice(1)),
   });
   const historical = new Set(review.evidence.flatMap(row => [row.taskId, row.originId, row.id]));
-  const roots = new Map<string, string | null>();
-  const seen = new Set<string>();
+  const stream = opportunityStream(plan, startedAt);
   const entries: Entry[] = [];
   let last = startedAt;
-  let lastStart = startedAt;
   let invalidated = false;
 
   function time() {
@@ -97,24 +139,8 @@ export function createBaseline(request: TrialRequest, review: Review, grant: Tri
   function register(input: Opportunity) {
     const now = time();
     valid(!invalidated && now < endsAt);
-    fields(input, ['projectId', 'category', 'candidateId', 'complexity', 'criteriaId', 'environmentId',
-      'taskId', 'originId', 'event', 'startedAt', 'context', 'capable', 'authorized']);
-    valid(input.projectId === projectId && Number.isSafeInteger(input.startedAt) &&
-      input.startedAt >= lastStart && input.startedAt <= now);
-    const task = localId(input.taskId);
-    const originId = input.originId === null ? null : localId(input.originId);
-    valid(Number.isSafeInteger(input.event) && input.event > 0);
-    valid(!roots.has(task) || roots.get(task) === originId);
-    if (originId) valid(!roots.has(originId) || roots.get(originId) === originId);
-    const key = (originId ?? task) + '/' + input.event;
-    let reason: Entry['reason'] = classify(input, plan);
-    if (historical.has(task) || (originId && historical.has(originId))) reason = 'learning-source';
-    else if (seen.has(key)) reason = 'duplicate';
-    // Reserve even excluded events so a retry cannot change their match.
-    lastStart = input.startedAt;
-    roots.set(task, originId);
-    if (originId) roots.set(originId, originId);
-    seen.add(key);
+    const { task, originId, reason: match } = stream.reserve(input, now);
+    const reason = historical.has(task) || (originId && historical.has(originId)) ? 'learning-source' : match;
     const sequence = entries.push({ reason, originId });
     return { sequence, reason };
   }
@@ -162,5 +188,12 @@ export function createBaseline(request: TrialRequest, review: Review, grant: Tri
     } as const;
   }
 
-  return Object.freeze({ plan, register, complete, summary, invalidate() { invalidated = true; } });
+  const baseline = Object.freeze({ plan, register, complete, summary, invalidate() { invalidated = true; } });
+  sources.set(baseline, Object.freeze({
+    time,
+    invalidated: () => invalidated,
+    excluded: (id: string) => historical.has(id) ? 'learning-source' as const
+      : stream.contains(id) ? 'baseline-source' as const : undefined,
+  }));
+  return baseline;
 }
