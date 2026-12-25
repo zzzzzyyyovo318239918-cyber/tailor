@@ -78,7 +78,7 @@ L1 [多轮实验](ACCEPTANCE.md#l1-同一模型多轮提取)仅用于合成任�
 
 ## ZHE-12
 
-**动态用户画像是 Tailor 的核心能力。** 为 ZHE-11 的痛点识别和效果验证提供可选场景依据。ZHE-12 独立规划，暂不开发，不采集数据、不建档、不改变规则权限。
+**动态用户画像是 Tailor 的核心能力。** 为 ZHE-11 的痛点识别和效果验证提供可选场景依据。2026-12-25 已按首轮 8/8 实证反推结果落地**最小三维隔离原型**（`communication` / `workflow` / `expertise`，见 [ZHE-12 隔离原型设计](DYNAMIC_PROFILE.md)），独立存于 `~/.tailor-profile/`（`tailor user-profile`），并在 `UiState.dynamic_profile` 与手册标签页预留只读展示槽（`writeEnabled=false`）。未接入正式 `~/.tailor`、未接入宿主技能、未改变规则权限。
 
 ### 七个维度
 

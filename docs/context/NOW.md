@@ -1,10 +1,15 @@
 # 当前任务
 
+## ZHE-12 · 最小三维动态画像隔离原型 + ZHE-11 提取协议校准（已落地，228/228）
+
+- **ZHE-11 提取协议校准（零动冻结内核）**：已更新 [REFLECT.md](../../skills/tailor/REFLECT.md) 与 [PILOT.md](../../skills/tailor/PILOT.md)，覆盖三项首轮偏差：① 区分正常协作与可避免缺上下文摩擦，且不得静默隐藏 `abstain` / `blocked` 事件；② 不读 `~/.tailor/` 但先核对当前会话上下文已加载规则，不确定标 `unknown` 而非兜底 `none`；③ 明确 `effect` 五级判定表避免工程主题偏高标成 `experience`。`src/reflection.ts`、L1/L2/L3 冻结内核**零改动**。未同步至工作区外 `~/.agents/skills/tailor/`。
+- **ZHE-12 最小三维隔离原型**：已新增 `src/dynamic-profile.ts`、`src/dynamic-profile-cli.ts`（CLI `tailor user-profile`）与[说明文档](../DYNAMIC_PROFILE.md)，独立隔离于 `~/.tailor-profile/`（拒绝 `--home` 及与 `~/.tailor`/`~/.tailor-pilot` 重叠），仅定义三维封闭枚举（`communication` / `workflow` / `expertise`）、三态机（`observing` 永不自动升级 / `confirmed` 仅显式确认 / `expired` 停止引用）、防自证拦截（`profile-induced` / `self-rating` / `silence`）、`originId` 去重、同槽冲突暂停与临时项 TTL 失效。
+- **UI 只读预留槽**：`UiState.dynamic_profile` 与手册标签页（`profile`）已预留只读展示槽（`writeEnabled=false`、`grants=[]`），不写入磁盘、不开放 UI 编辑/确认。
+- **验证与盲区**：`npm.cmd run typecheck`、`npm.cmd run build`、`npm.cmd test` 全部通过（**228/228**）。未验证：真实浏览器/四端宿主面板的视觉验收、宿主技能同步后的跨宿主补测（`dsh=0`、`delivery=0`、`explicit-correction=0`）。
+
 ## ZHE-11 · 最小真实只读观察（8/8 已完成，green）
 
 2026-12-25 已在真实 Antigravity 会话完成 **8/8** 只读试点并达 **`green`** 门禁（准确率 `92.3%`、误报率 `7.7%`、漏识别率 `14.3%`、正式规则库零改动），详见[试点方案与首轮实证](../../docs/PILOT.md#首轮实证结果2026-12-2588-antigravity)与[验收记录](../../docs/ACCEPTANCE.md#zhe-11-最小真实只读观察88-实机验收)。`~/.tailor-pilot/` 保留本地数据备查（未清空）。
-
-**下一线程目标**：设计 **ZHE-12 最小三维动态画像**（实证反推自 `communication=4`、`workflow=1`、`expertise=1`）+ **ZHE-11 3 项提取校准**（`collaboration` 反证误杀、对照已有 active 规则、`effect` 风险分级口径）。L1/L2/L3 冻结内核仍保持默认关闭，本轮未改源码、未推送。
 
 ## ZHE-11 · L3 已冻结
 

@@ -12,9 +12,12 @@ Manual closeout protocol for the ZHE-11 Real Read-Only Pilot. Trigger **only** w
 
 ## Step-by-Step Flow (On `试点复盘`)
 
-1. **Extract structured facts**: Following [REFLECT.md](REFLECT.md), build one UTF-8 JSON object `{"facts":[...]}` (closed vocabulary only; use `{"facts":[]}` when nothing observable occurred).
+1. **Extract structured facts**: Following [REFLECT.md](REFLECT.md), build one UTF-8 JSON object `{"facts":[...]}` (closed vocabulary only; use `{"facts":[]}` when nothing observable occurred). Run all three calibration checks from `REFLECT.md` before piping to L1:
+   - Check instructions **already loaded in the current session context** (never read `~/.tailor/` or scan logs) to avoid labeling `execution-gap` items as `rule: "none"`; use `unknown` if uncertain.
+   - Reserve `counter: ["collaboration"]` strictly for ordinary back-and-forth, not avoidable friction from missing context or unaligned preference.
+   - Match `effect` to downstream impact (`internal` for R0 pre-checks/context reads, `reversible` for R1 diagnosis/implementation/tests/investigation, `experience` only for user-visible output/cadence/delivery).
 2. **Run L1 preview (in memory)**: Pipe the facts JSON to `tailor reflect` (no writes, no init).
-3. **Present concise preview**: Summarize at most the top 1–3 findings in 2–3 lines of Chinese (or state `0 条发现`), clearly marked **「未入库、未生效」**.
+3. **Present concise preview**: Summarize at most the top 1–3 actionable findings in 2–3 lines of Chinese (or state `0 条发现`), clearly marked **「未入库、未生效」**. **Do not silently hide `abstain` or `blocked` events**: when L1 returns any `abstain` or `blocked` finding, append one compact line listing the count and trigger reason/gate codes (e.g. `另已过滤/被阻塞 N 条：abstain(collaboration) / blocked(context-no)`) so the user can inspect or mark an `over-filtered` miss if needed.
 4. **One low-friction option-prompt round** (`ask_question` in Antigravity, `ask_user_question` in DSH):
    - For each shown finding (up to 3):
      - Verdict (4-way): **准确** (`accurate`) / **仅限此场景** (`scene-only`) / **不准确** (`inaccurate`) / **暂观察** (`observe`).

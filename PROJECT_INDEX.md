@@ -7,7 +7,7 @@ Tailor 将用户确认的纠正整理成可追溯、可迁移的个人规则。�
 - 四端通过隔离安装。[T-33](docs/ACCEPTANCE.md#t-33-antigravity-app-全页插件) Windows 标准位置 agy 首装及重复验证通过，保留已有异版。DSH 侧栏和 Codex 设置页已通过 [T-32 交互回归](docs/ACCEPTANCE.md#t-32-三端面板交互)。
 - T-34 规则开关和双语界面已通过 [DSH、Antigravity 双端 v0.3.0 实机验收](docs/ACCEPTANCE.md#双端-v030-实机验收)，用户确认 Codex 设置页、规则启停和双语切换通过。开关仅更新本地规则与事件，同步单独执行。
 - [UI 需求基线](docs/UI_REQUIREMENTS.md) §6 记录宿主验证范围。Claude 插件 `0.2.1` 在 Windows Desktop 新会话通过图形与滚动[验收](docs/ACCEPTANCE.md#t-31-claude-desktop-图形与滚动)。
-- **动态用户画像是独立核心能力**，见 [ZHE-12](docs/PLAN.md#zhe-12)。关联 ZHE-11；首轮 8/8 试点中 42.9%（6/14）真实痛点归属画像，集中于 `communication`（4）、`workflow`（1）、`expertise`（1），拟作为最小三维优先设计。画像仅辅助理解场景，不能证明自身正确或代替授权。
+- **动态用户画像是独立核心能力**，见 [ZHE-12](docs/PLAN.md#zhe-12) 与 [隔离原型说明](docs/DYNAMIC_PROFILE.md)。已落地最小三维隔离原型（`communication` / `workflow` / `expertise`，`~/.tailor-profile/`，`tailor user-profile`）及 UI 手册页只读预留槽，ZHE-11 3 项提取偏差校准已落盘于协议文件（零动冻结内核）；回归 `228/228`。未接入正式 `~/.tailor` 或宿主技能，未开放写操作面板。
 - 最后核验日期为 2026-12-25。
 
 ## 按需阅读

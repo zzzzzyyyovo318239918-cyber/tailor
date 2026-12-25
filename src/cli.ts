@@ -58,6 +58,8 @@ import { previewReflection } from './reflection.js';
 import { learningCommand } from './learning-cli.js';
 import { resolvePilotHome } from './pilot.js';
 import { pilotCommand } from './pilot-cli.js';
+import { resolveDynamicProfileHome } from './dynamic-profile.js';
+import { dynamicProfileCommand } from './dynamic-profile-cli.js';
 import { buildUiState, startUiServer, type UiLaunchOptions } from './ui.js';
 import { startMcpStdio, type McpLaunchOptions } from './mcp.js';
 
@@ -111,6 +113,8 @@ Usage:
   tailor prune [--days <n>] [--json]
   tailor reflect
   tailor pilot status|record|list|summary|clear [--pilot-home <dir>] [--json]
+  tailor user-profile status|observe|confirm|expire|list|snapshot|clear [--profile-home <dir>]
+                      [--reason <reason>] [--state <state>] [--dimension <dim>] [--json]
   tailor learning status|enable|disable|record|list|clear --project <uuid> [--json]
   tailor learning show|reject|forget <id> --project <uuid> [--json]
   tailor schedule "<task>" [--project <dir> | --thread <uuid>] [--effort <level>]
@@ -1353,6 +1357,43 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
             error instanceof Error && error.message === 'Pilot data path must stay isolated from Tailor home.'
               ? error.message
               : 'Invalid pilot request or unavailable pilot data.';
+          return {
+            exitCode: 1,
+            stdout: '',
+            stderr: (wantsJson ? JSON.stringify({ error: message }) : message) + '\n',
+          };
+        }
+      }
+      case 'user-profile': {
+        const wantsJson = rest.includes('--json');
+        if (leadingHome !== undefined || rest.includes('--home') || rest.some(arg => arg.startsWith('--home='))) {
+          const message = 'user-profile uses --profile-home or TAILOR_PROFILE_HOME to stay isolated from ~/.tailor.';
+          return {
+            exitCode: 1,
+            stdout: '',
+            stderr: (wantsJson ? JSON.stringify({ error: message }) : message) + '\n',
+          };
+        }
+        try {
+          parsed = parseArgs(rest, {
+            values: ['profile-home', 'reason', 'state', 'dimension'],
+            booleans: ['json'],
+            strictValues: true,
+          });
+          const profileHome = resolveDynamicProfileHome(parsed.values['profile-home'], ctx.env, ctx.cwd);
+          return dynamicProfileCommand(profileHome, ctx.env, ctx.cwd, parsed.positionals, {
+            json: !!parsed.booleans.json,
+            reason: parsed.values.reason,
+            state: parsed.values.state,
+            dimension: parsed.values.dimension,
+            readStdin: environment.readStdin,
+          });
+        } catch (error) {
+          const message =
+            error instanceof Error &&
+            error.message === 'Dynamic profile path must stay isolated from Tailor and pilot homes.'
+              ? error.message
+              : 'Invalid dynamic profile request or unavailable data.';
           return {
             exitCode: 1,
             stdout: '',

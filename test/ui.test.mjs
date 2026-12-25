@@ -395,3 +395,36 @@ test('tailor ui starts from the CLI entry and serves /api/state', async () => {
     await Promise.race([exited, delay(5000)]);
   }
 });
+
+test('buildUiState exposes read-only dynamic_profile reservation without mutating stores', () => {
+  const t = makeEnv();
+  seed(t.home, t.run, t.root);
+  const profileHome = path.join(t.root, 'dynamic-profile-home');
+  const env = { ...t.env, TAILOR_PROFILE_HOME: profileHome };
+
+  const uninit = buildUiState({ home: t.home, env, cwd: t.root });
+  assert.equal(uninit.dynamic_profile.status, 'uninitialized');
+  assert.equal(uninit.dynamic_profile.writeEnabled, false);
+  assert.deepEqual(uninit.dynamic_profile.grants, []);
+  assert.deepEqual(uninit.dynamic_profile.dimensions, ['communication', 'workflow', 'expertise']);
+  assert.equal(fs.existsSync(profileHome), false);
+
+  const obs = runCli(['user-profile', 'observe', '--json'], {
+    env,
+    cwd: t.root,
+    readStdin: () => JSON.stringify({
+      dimension: 'communication',
+      key: 'answer-order',
+      value: 'conclusion-first',
+      scope: 'global',
+      originId: crypto.randomUUID(),
+    }),
+  });
+  assert.equal(obs.exitCode, 0);
+
+  const ready = buildUiState({ home: t.home, env, cwd: t.root });
+  assert.equal(ready.dynamic_profile.status, 'ready');
+  assert.equal(ready.dynamic_profile.writeEnabled, false);
+  assert.equal(ready.dynamic_profile.totals.observing, 1);
+  assert.equal(ready.dynamic_profile.totals.usable, 0);
+});

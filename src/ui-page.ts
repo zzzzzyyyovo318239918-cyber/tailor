@@ -1117,6 +1117,64 @@ export const UI_PAGE = `<!doctype html>
     add(noteCard, el('p', 'scope-note', pr.scope_note));
     view.appendChild(noteCard);
 
+    var dp = state.dynamic_profile;
+    if (dp) {
+      var dpStatusLabel = dp.status === 'ready'
+        ? t('已接入 · 只读', 'Ready · Read-only')
+        : dp.status === 'unavailable'
+          ? t('暂不可用', 'Unavailable')
+          : t('预留槽 · 未初始化', 'Reserved slot · Uninitialized');
+      var dpCard = sectionCard(
+        t('动态用户画像 (ZHE-12 预留)', 'Dynamic User Profile (ZHE-12 Reserved)'),
+        dpStatusLabel
+      );
+      add(dpCard, el(
+        'p',
+        'scope-note',
+        t(
+          '独立隔离于 ~/.tailor-profile/（三维封闭枚举：communication / workflow / expertise，零自由文本，禁止自我验证）。当前面板仅预留只读展示，写入与确认暂不在 UI 中开放。',
+          'Isolated in ~/.tailor-profile/ (3D closed enums: communication / workflow / expertise, zero free text, no self-validation). Read-only reservation only; recording and confirmation are not enabled in the UI.'
+        )
+      ));
+      add(dpCard, statGrid([
+        [t('已确认', 'Confirmed'), dp.totals.confirmed, t('仅显式确认可进入', 'Explicit user confirmation only')],
+        [t('观察中', 'Observing'), dp.totals.observing, t('不自动升级', 'Never auto-promotes')],
+        [t('已失效', 'Expired'), dp.totals.expired, t('停止引用', 'Stopped from use')],
+        [t('冲突暂停', 'Conflicts'), dp.totals.conflicts, t('等待人工核对', 'Paused for review')]
+      ]));
+      var dpEntries = dp.entries || [];
+      if (dpEntries.length === 0) {
+        dpCard.appendChild(empty(t(
+          '尚无动态画像记录。可通过 tailor user-profile observe|confirm 在隔离目录记录。',
+          'No dynamic profile entries yet. Use tailor user-profile observe|confirm against the isolated store.'
+        )));
+      } else {
+        for (var di = 0; di < dpEntries.length; di += 1) {
+          var item = dpEntries[di];
+          var dBox = el('div', 'recurring-item');
+          var dRow = el('div', 'row');
+          var stateTone = item.effectiveState === 'confirmed'
+            ? (item.conflict ? 'warn' : 'ok')
+            : item.effectiveState === 'observing' ? 'accent' : 'muted';
+          add(dRow,
+            el('span', 'mono', item.dimension + '.' + item.key + '=' + item.value),
+            pill(item.effectiveState, stateTone),
+            pill(item.scope, 'muted'),
+            item.conflict ? pill(t('冲突暂停', 'Conflict'), 'warn') : null
+          );
+          add(dBox, dRow, el(
+            'div',
+            'subrow',
+            t('来源：', 'Source: ') + item.sourceKind +
+            ' · ' + t('独立证据：', 'Evidence: ') + item.evidenceCount +
+            ' · ' + t('可引用：', 'Usable: ') + (item.usable ? t('是', 'yes') : t('否', 'no'))
+          ));
+          dpCard.appendChild(dBox);
+        }
+      }
+      view.appendChild(dpCard);
+    }
+
     if (pr.totals.active_global_rules === 0) {
       view.appendChild(empty(t('还没有 active 的全局规则。', 'No active global rules yet.')));
       return;
