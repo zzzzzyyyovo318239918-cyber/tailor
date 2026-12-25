@@ -1,6 +1,6 @@
 ---
 name: tailor
-description: Use when the user says "记下来" (remember this) or "复盘" (retro) to save a personal behavior rule, or at the end of a task where the user clearly corrected the assistant, to propose candidate rules through the Tailor CLI. Also use on any explicit user correction to record a correction event through the CLI, and for a weekly review ("周报") to show the Growth report and prune suggestions. A rule is active only after explicit user confirmation. v0.1 stores behavior rules only, not facts or memories.
+description: Use when the user says "记下来" (remember this), "复盘" (retro), or "试点复盘" (read-only isolated ZHE-11 pilot via PILOT.md) to save a personal behavior rule or run an explicit pilot review, or at the end of a task where the user clearly corrected the assistant, to propose candidate rules through the Tailor CLI. Also use on any explicit user correction to record a correction event through the CLI, and for a weekly review ("周报") to show the Growth report and prune suggestions. A rule is active only after explicit user confirmation. v0.1 stores behavior rules only, not facts or memories.
 ---
 
 # Tailor — capture personal rules
@@ -13,7 +13,7 @@ For an explicitly enabled synthetic L1 evaluation, follow the [closeout protocol
 
 ## ZHE-11 read-only pilot (explicit trigger only)
 
-When the user explicitly says `试点复盘` after a delivered answer, follow [PILOT.md](PILOT.md) instead of the capture steps below. Keep it strictly read-only and isolated via `tailor pilot` (never touch `~/.tailor`, never run `add`/`candidate`/`confirm`/`correction`/`sync`).
+When the user explicitly says `试点复盘` after a delivered answer in Antigravity or DSH, follow [PILOT.md](PILOT.md) instead of the capture steps below. Set `host` to `"antigravity"` or `"dsh"` to match the active host. Keep it strictly read-only and isolated via `tailor pilot` (never touch `~/.tailor`, never run `add`/`candidate`/`confirm`/`correction`/`sync`).
 
 ## Before you start
 

@@ -1,8 +1,8 @@
 # 当前任务
 
-## ZHE-11 · 最小真实只读观察（工具已备，未启用）
+## ZHE-11 · 最小真实只读观察（已就绪，待攒真实样本）
 
-仓库内已新增独立隔离的 `tailor pilot` 命令（[方案](../../docs/PILOT.md)、[DSH 协议](../../skills/tailor/PILOT.md)），仅使用封闭枚举、物理隔离于 `~/.tailor-pilot/`、零修改 L1/L2/L3 冻结内核。**尚未安装更新后的技能到 `~/.agents/skills/tailor`，未启动任何真实任务观察或数据采集**，待用户明确批准后再执行。
+仓库内已新增独立隔离的 `tailor pilot` 命令（[方案](../../docs/PILOT.md)、[试点协议](../../skills/tailor/PILOT.md)），仅使用封闭枚举、物理隔离于 `~/.tailor-pilot/`、零修改 L1/L2/L3 冻结内核。试点宿主支持 **Antigravity（主力）/ DSH（可选）**（按 `host` 字段区分），技能已同步至 `~/.agents/skills/tailor/`，**尚未产生真实任务观察样本**（等待在日常真实任务中显式触发「试点复盘」）。
 
 ## ZHE-11 · L3 已冻结
 
