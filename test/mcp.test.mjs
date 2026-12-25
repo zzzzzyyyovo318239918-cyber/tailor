@@ -161,9 +161,9 @@ test('Antigravity plugin starts from a standalone copy and serves the local dash
   assert.equal(child.status, 0, child.stderr);
   const [, list, launch, page, refresh, write] = child.stdout.trim().split('\n').map(line => JSON.parse(line));
   const [open, helper] = list.result.tools;
-  assert.deepEqual(list.result.tools.map(tool => tool.name), ['tailor_open', 'tailor_refresh', 'tailor_set_rule']);
+  assert.deepEqual(list.result.tools.map(tool => tool.name), ['tailor_open', 'tailor_refresh', 'tailor_set_rule', 'tailor_set_profile']);
   for (const tool of list.result.tools) {
-    assert.equal(tool.annotations.readOnlyHint, tool.name !== 'tailor_set_rule');
+    assert.equal(tool.annotations.readOnlyHint, tool.name !== 'tailor_set_rule' && tool.name !== 'tailor_set_profile');
     assert.equal(tool._meta['openai/ui'], undefined);
   }
   assert.deepEqual(open._meta.ui.visibility, ['app']);
@@ -257,6 +257,58 @@ test('mcp tools/call returns structured state and resource/read returns the UI p
 });
 
 for (const host of ['codex', 'antigravity']) {
+  test(host + ' app bridge updates isolated dynamic profile without touching TAILOR_HOME', async () => {
+    const t = makeEnv();
+    const profileHome = path.join(t.root, 'profile-home');
+    const env = { ...t.env, TAILOR_PROFILE_HOME: profileHome };
+    seed(t.home, t.run, t.root);
+    const beforeTailor = homeSnapshot(t.home);
+    const handler = createMcpHandler({ home: t.home, env, cwd: t.root, host });
+    call(handler, 'initialize', { capabilities: appCapabilities });
+    const [open, , , profileSetter] = handler.toolDefinitions();
+    assert.equal(profileSetter.name, host === 'antigravity' ? 'tailor_set_profile' : 'tailor.setProfile');
+    assert.deepEqual(profileSetter._meta.ui.visibility, ['app']);
+    assert.equal(profileSetter.annotations.readOnlyHint, false);
+    const uri = open._meta.ui.resourceUri;
+    const html = call(handler, 'resources/read', { uri }).result.contents[0].text;
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+    let receive;
+    const parent = {
+      postMessage({ id, method, params }) {
+        if (id == null) return;
+        const reply = method === 'ui/initialize' ? { result: {} } : call(handler, method, params);
+        queueMicrotask(() => receive({ source: parent, data: { ...reply, jsonrpc: '2.0', id } }));
+      },
+    };
+    const window = { parent, addEventListener: (_, fn) => { receive = fn; } };
+    const document = { documentElement: { classList: { add() {} } } };
+    vm.runInNewContext(script, { window, document, setTimeout, clearTimeout });
+
+    await window.__tailorLoadState();
+    const badCap = call(handler, 'tools/call', {
+      name: profileSetter.name,
+      arguments: { action: 'set', dimension: 'communication', key: 'length', value: 'concise', explicitConfirmation: true, capability: 'wrong' },
+    });
+    assert.equal(badCap.error.code, -32602);
+    await assert.rejects(window.__tailorSetProfile({ action: 'set', dimension: 'communication', key: 'length', value: 'concise', explicitConfirmation: false }));
+
+    const afterSet = await window.__tailorSetProfile({
+      action: 'set',
+      dimension: 'communication',
+      key: 'length',
+      value: 'concise',
+      explicitConfirmation: true,
+    });
+    assert.equal(afterSet.dynamic_profile.totals.confirmed, 1);
+    const id = afterSet.dynamic_profile.entries[0].id;
+    const afterRetract = await window.__tailorSetProfile({ action: 'retract', id, explicitConfirmation: true });
+    assert.equal(afterRetract.dynamic_profile.totals.expired, 1);
+    assert.equal(afterRetract.dynamic_profile.entries[0].expireReason, 'user-retracted');
+    const afterConfirm = await window.__tailorSetProfile({ action: 'confirm', id, explicitConfirmation: true });
+    assert.equal(afterConfirm.dynamic_profile.totals.confirmed, 1);
+    assert.deepEqual(homeSnapshot(t.home), beforeTailor);
+  });
+
   test(host + ' app bridge toggles a rule, rejects stale writes and refreshes its fallback', async () => {
     const t = makeEnv();
     seed(t.home, t.run, t.root);

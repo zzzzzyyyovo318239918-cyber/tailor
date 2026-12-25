@@ -78,7 +78,7 @@ L1 [多轮实验](ACCEPTANCE.md#l1-同一模型多轮提取)仅用于合成任�
 
 ## ZHE-12
 
-**动态用户画像是 Tailor 的核心能力。** 为 ZHE-11 的痛点识别和效果验证提供可选场景依据。2026-12-25 已按首轮 8/8 实证反推结果落地**最小三维隔离原型**（`communication` / `workflow` / `expertise`，见 [ZHE-12 隔离原型设计](DYNAMIC_PROFILE.md)），独立存于 `~/.tailor-profile/`（`tailor user-profile`），并在 `UiState.dynamic_profile` 与手册标签页预留只读展示槽（`writeEnabled=false`）。未接入正式 `~/.tailor`、未接入宿主技能、未改变规则权限。
+**动态用户画像是 Tailor 的核心能力。** 为 ZHE-11 的痛点识别和效果验证提供可选场景依据。2026-12-25 已按首轮 8/8 实证反推结果落地**最小三维隔离原型**（`communication` / `workflow` / `expertise`，见 [ZHE-12 隔离原型设计](DYNAMIC_PROFILE.md)），独立存于 `~/.tailor-profile/`（`tailor user-profile`），并在三端完成只读卡片验收。同日经用户拍板定稿三维 18 键 / 54 值中英文展示名，并按 [UI 需求基线 v1.4](UI_REQUIREMENTS.md) 批准在 DSH / Codex / Antigravity 三端「说明书」页开放最小可控的隔离设置界面（仅写 `~/.tailor-profile/`，零自由文本、无 UI 清空全库、Web 与 Claude Code 保持只读）。未接入正式 `~/.tailor`、未接入宿主技能、未改变规则权限。
 
 ### 七个维度
 
@@ -650,6 +650,8 @@ tailor prune [--days 30] [--json]
 ### 12.8 UI 需求基线（2026-12-22 定稿）
 
 **T-34（v1.3，用户确认）** DSH、Codex、Antigravity 原生面板增加中英文选择和逐条规则开关。以下只读限制对这三端仅放开用户显式启停已确认规则及对应事件记录。同步仍单独执行，Web 保持只读。
+
+**ZHE-12 画像设置（v1.4，2026-12-25 用户确认）** DSH、Codex、Antigravity 原生面板「说明书」页额外放行**隔离动态用户画像**（`~/.tailor-profile/dynamic-profile.json`）的最小可控设置：全局三维（18 键 / 54 值，权威词表见 [DYNAMIC_PROFILE.md](DYNAMIC_PROFILE.md)）封闭枚举下拉选择（强制 `explicitConfirmation: true`，自动取代同槽旧值）、单条撤回（`user-retracted`），以及观察中/冲突/已失效条目的显式确认与撤回。零自由文本、无 UI 清空全库、无项目/临时新建表单、不触碰 `~/.tailor/` 正式规则与同步目标、`grants` 恒为 `[]`。Web（`tailor ui`）与 Claude Code 保持只读。
 
 > 一句话：**Tailor 的 UI 必须原生地融入用户正在使用的每个 AI 宿主——打开即见、界面干净、图形化可读、只读可信，并最终做到装一份 Tailor 自动加载与宿主匹配的界面。**
 

@@ -1,12 +1,20 @@
 # 当前任务
 
-## ZHE-12 · 三端只读卡片实机验收完成，待词表评审与 UI 范围审批
+## ZHE-12 · 三维词表定稿与三端隔离画像设置界面已完成（自动化通过，待实机验收）
 
-2026-12-25，代码提交 `7f5c1ae`（`backup/20261225-231033`）补齐 DSH 前端卡片并通过回归 **229/229**；Antigravity 插件已备份并经 `agy plugin install` 原位更新，复核 **20/20** 文件 SHA-256 一致且 `buildUiState` 返回只读 `dynamic_profile`；`~/.tailor-profile/` 保持未初始化（零写入）。用户已人工核验 **DSH / Antigravity / Codex** 三端说明书页只读卡片通过，详见[三端实机验收](../ACCEPTANCE.md#zhe-12-只读画像卡片三端实机验收)与[本月记录](history/2026-12.md#zhe-12-只读画像卡片三端实机验收)。
+2026-12-25，已完成：
+1. **契约先落盘（UI-R-12）**：更新 [DYNAMIC_PROFILE.md](../DYNAMIC_PROFILE.md)、[UI_REQUIREMENTS.md](../UI_REQUIREMENTS.md)（升级至 **v1.4**）、[PLAN.md](../PLAN.md)（ZHE-12 与 §12.8）、[ISSUES.md](../ISSUES.md) 与 [AGENTS.md](../../AGENTS.md)。锁定现有 18 键 / 54 值不变并定稿中英文展示名；获批在 **DSH / Codex / Antigravity** 三端「说明书」页开放隔离 `~/.tailor-profile/` 最小可控设置界面（Web `tailor ui` 与 Claude Code 保持只读）。
+2. **代码实现与自动化回归**：
+   - `src/dynamic-profile.ts`：导出 `DYNAMIC_PROFILE_CATALOG`（1:1 对齐 `PROFILE_ENUM_VALUES` 与 4 组元字段双语名）并注入 `UiState.dynamic_profile.catalog`；新增原子 `setGlobalPreference`（强制 `explicitConfirmation: true`，同槽自动取代旧 `confirmed`/`observing` 条目为 `expired` + `superseded`，同值 `observing` 原地晋升）。
+   - `src/panel-profile.ts`：新增受控写网关（仅放行 `set` / `confirm` / `retract`，服务端解析隔离目录，拒绝路径/作用域/自由文本/清空全库，错误不回显输入）。
+   - `dsh-plugin/host.js` & `dsh-plugin/client.js`：接入 `POST /tailor-dsh/api/profile`（回环 + `Host`/`Origin`/`X-Tailor-Session` + `X-Tailor-Panel: profile` + 1KB 上限）与双语设置界面。
+   - `src/mcp.ts` & `src/ui-page.ts`：接入应用内工具 `tailor.setProfile` / `tailor_set_profile`（`visibility: ['app']` + 会话 `capability` token）与双语设置界面；Web 无 `__tailorSetProfile` 时保持零写控件只读。
+   - 自动化：`typecheck`、`build`（含 `antigravity-plugin/dist/panel-profile.js`）、`node --check dsh-plugin/client.js` 通过；新/改单测全部通过（`test/panel-profile.test.mjs`、`test/dynamic-profile.test.mjs`、`test/dsh-plugin.test.mjs`、`test/mcp.test.mjs`、`test/ui.test.mjs`）。
 
-**下一线程目标**：新开线程，按序推进 ① **三维键值词表评审**（`communication` / `workflow` / `expertise` 增删改与中文展示名，见[隔离原型说明](../DYNAMIC_PROFILE.md)）；② **用户画像设置界面范围审批**（明确新增交互、隔离写边界、覆盖宿主，先更新 `docs/PLAN.md` 与 `docs/UI_REQUIREMENTS.md` 后再实现）。
-
-待定边界：ZHE-11 协议同步到宿主技能目录需另行授权；正式 `~/.tailor/` 零改动；未推送远端。
+**待做 / 未验证边界**：
+- **实机验收待做**：DSH / Codex / Antigravity 三端真实宿主中的「设置 → 刷新 → 撤回 → 再确认」交互与 `~/.tailor-profile/` 落地核验尚未执行；更新本机 Antigravity 安装副本需另行授权后运行 `agy plugin install`。
+- **零正式库触碰**：`~/.tailor/`、`~/.tailor-pilot/` 与各同步目标零修改；本机 `~/.tailor-profile/` 未被本轮自动化写入；未推送远端。
+- **前一阶段基线**：三端只读卡片实机验收见[验收记录](../ACCEPTANCE.md#zhe-12-只读画像卡片三端实机验收)与[本月记录](history/2026-12.md#zhe-12-只读画像卡片三端实机验收)。
 
 ## ZHE-11 · 最小真实只读观察（8/8 已完成，green）
 

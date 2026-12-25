@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import readline from 'node:readline';
 import { createHash, randomBytes } from 'node:crypto';
+import { setPanelProfile } from './panel-profile.js';
 import { setPanelRule } from './panel-rule.js';
 import { VERSION } from './index.js';
 import { configPath } from './store.js';
@@ -91,8 +92,8 @@ function supportsFullPage(capabilities: unknown): boolean {
 // Antigravity rejects dots in tool names. Keep the Codex contract unchanged.
 function toolNames(antigravity: boolean) {
   return antigravity
-    ? { open: 'tailor_open', refresh: 'tailor_refresh', set: 'tailor_set_rule' }
-    : { open: 'tailor.open', refresh: 'tailor.refresh', set: 'tailor.setRule' };
+    ? { open: 'tailor_open', refresh: 'tailor_refresh', set: 'tailor_set_rule', setProfile: 'tailor_set_profile' }
+    : { open: 'tailor.open', refresh: 'tailor.refresh', set: 'tailor.setRule', setProfile: 'tailor.setProfile' };
 }
 
 function dashboardTools(antigravity: boolean, resourceUri: string): Record<string, unknown>[] {
@@ -137,6 +138,27 @@ function dashboardTools(antigravity: boolean, resourceUri: string): Record<strin
           capability: { type: 'string' },
         },
         required: ['id', 'enabled', 'updated', 'capability'],
+        additionalProperties: false,
+      },
+      annotations: { ...readOnly, readOnlyHint: false },
+      _meta: { ui: { visibility: ['app'] } },
+    },
+    {
+      name: names.setProfile,
+      title: 'Set dynamic profile preference',
+      description: 'Update isolated ~/.tailor-profile/ closed-enum preference settings when the user explicitly confirms in the panel.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['set', 'confirm', 'retract'] },
+          dimension: { type: 'string', enum: ['communication', 'workflow', 'expertise'] },
+          key: { type: 'string' },
+          value: { type: 'string' },
+          id: { type: 'string' },
+          explicitConfirmation: { type: 'boolean', const: true },
+          capability: { type: 'string' },
+        },
+        required: ['action', 'explicitConfirmation', 'capability'],
         additionalProperties: false,
       },
       annotations: { ...readOnly, readOnlyHint: false },
@@ -257,6 +279,33 @@ function bridgeScript(stateJson: string, version: string, antigravity = false, c
       return embeddedState;
     });
   };
+  window.__tailorSetProfile = function (change) {
+    var args = {
+      action: change.action,
+      explicitConfirmation: change.explicitConfirmation === true,
+      capability: switchCapability
+    };
+    if (change.action === 'set') {
+      args.dimension = change.dimension;
+      args.key = change.key;
+      args.value = change.value;
+    } else if (change.action === 'confirm' || change.action === 'retract') {
+      args.id = change.id;
+    }
+    return ensureInit().then(function () {
+      return request('tools/call', {
+        name: '${toolNames(antigravity).setProfile}',
+        arguments: args
+      });
+    }).then(function (result) {
+      if (!result || result.isError || !result.structuredContent) {
+        var msg = (result && result.content && result.content[0] && result.content[0].text) || 'Refresh to verify profile status.';
+        throw new Error(msg);
+      }
+      embeddedState = result.structuredContent;
+      return embeddedState;
+    });
+  };
   window.__tailorLoadState = function () {
     return ensureInit().then(function () {
       return request('tools/call', { name: '${toolNames(antigravity).refresh}', arguments: {} });
@@ -346,7 +395,7 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
         if (typeof name !== 'string' || name === '') {
           return errorResponse(id, -32602, 'tools/call requires a tool name.');
         }
-        if (name !== names.open && name !== names.refresh && name !== names.set) {
+        if (name !== names.open && name !== names.refresh && name !== names.set && name !== names.setProfile) {
           return errorResponse(id, -32602, `Unknown tool "${name}".`);
         }
         if (params.arguments !== undefined && !isRecord(params.arguments)) {
@@ -364,6 +413,16 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
               return errorResponse(id, -32602, 'Invalid switch request. Reopen the dashboard.');
             }
             setPanelRule(options.home, { id: args.id, enabled: args.enabled, updated: args.updated });
+          } else if (name === names.setProfile) {
+            const args = params.arguments;
+            if (!capability || !isRecord(args) || args.capability !== capability) {
+              return errorResponse(id, -32602, 'Invalid profile request. Reopen the dashboard.');
+            }
+            const payload: Record<string, unknown> = {};
+            for (const [k, v] of Object.entries(args)) {
+              if (k !== 'capability') payload[k] = v;
+            }
+            setPanelProfile(options.env, options.cwd, payload);
           }
           const state = readState();
           const refreshSession = !antigravity && name === names.refresh;

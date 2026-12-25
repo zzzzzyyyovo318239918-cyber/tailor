@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const ROUTE_PREFIX = '/tailor-dsh';
 export const STATE_PATH = `${ROUTE_PREFIX}/api/state`;
 export const HEALTH_PATH = `${ROUTE_PREFIX}/api/health`;
+export const PROFILE_PATH = `${ROUTE_PREFIX}/api/profile`;
 
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_DIR = path.resolve(PLUGIN_DIR, '..');
@@ -102,12 +103,52 @@ async function updateRule(req, res, options, session) {
   sendJson(res, 200, await buildState(options));
 }
 
+async function updateProfile(req, res, options, session) {
+  const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
+  const { host, origin } = req.headers;
+  const scheme = req.socket.encrypted ? 'https' : 'http';
+  const desktop = !origin || origin === 'null' || origin === 'dsh-app://app';
+  if (!local.includes(req.socket.remoteAddress)) return sendJson(res, 403, { error: 'Local only' });
+  if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host ?? '')) return sendJson(res, 403, { error: 'Host' });
+  if (desktop ? req.headers['x-tailor-session'] !== session : origin !== `${scheme}://${host}`) {
+    return sendJson(res, 403, { error: desktop ? 'Session' : 'Origin' });
+  }
+  if (req.headers['x-tailor-panel'] !== 'profile' || req.headers['content-type'] !== 'application/json') {
+    return sendJson(res, 403, { error: 'Request headers' });
+  }
+  let body = '';
+  req.setEncoding('utf8');
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > 1024) return sendJson(res, 413, { error: 'Request too large.' });
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return sendJson(res, 400, { error: 'Invalid dynamic profile input.' });
+  }
+  const file = path.join(options.tailorDir, 'dist', 'panel-profile.js');
+  const version = fs.statSync(file).mtimeMs;
+  const { setPanelProfile } = await import(`${pathToFileURL(file).href}?build=${version}`);
+  try {
+    setPanelProfile(options.env, options.cwd, parsed);
+  } catch (error) {
+    return sendJson(res, 400, { error: error instanceof Error ? error.message : 'Invalid dynamic profile request.' });
+  }
+  sendJson(res, 200, await buildState(options), { 'X-Tailor-Session': session });
+}
+
 export function createRouteHandler(options) {
   const session = randomUUID();
   return async (req, res) => {
     try {
       if (req.method === 'POST' && req.url === `${ROUTE_PREFIX}/api/rule`) {
         await updateRule(req, res, options, session);
+        return;
+      }
+      if (req.method === 'POST' && req.url === PROFILE_PATH) {
+        await updateProfile(req, res, options, session);
         return;
       }
       if ((req.method ?? 'GET') !== 'GET') {

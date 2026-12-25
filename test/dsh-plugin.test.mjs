@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { runCli } from '../dist/cli.js';
 import {
   HEALTH_PATH,
+  PROFILE_PATH,
   ROUTE_PREFIX,
   STATE_PATH,
   createRouteHandler,
@@ -309,8 +310,8 @@ test('state route reports a friendly error for uninitialized home and missing bu
   }
 });
 
-test('DSH Manual tab renders ZHE-12 dynamic profile card read-only in both languages', async () => {
-  async function mountPanel(data) {
+test('DSH Manual tab renders ZHE-12 bilingual profile settings and calls POST /tailor-dsh/api/profile', async () => {
+  async function mountPanel(data, fetchImpl) {
     let panel, effect, cursor, nodes;
     const slots = [];
     const React = {
@@ -320,7 +321,11 @@ test('DSH Manual tab renders ZHE-12 dynamic profile card read-only in both langu
         return [slots[i], (v) => { slots[i] = typeof v === 'function' ? v(slots[i]) : v; }];
       },
       useEffect(fn) { effect = fn; },
-      useRef: (value) => ({ current: value }),
+      useRef(value) {
+        const i = cursor++;
+        if (!(i in slots)) slots[i] = { current: value };
+        return slots[i];
+      },
       useCallback: (fn) => fn,
       useMemo: (fn) => fn(),
       createElement(type, props = {}, ...children) {
@@ -341,7 +346,13 @@ test('DSH Manual tab renders ZHE-12 dynamic profile card read-only in both langu
       } });
     } } };
     vm.runInNewContext(fs.readFileSync(path.join(PLUGIN_DIR, 'client.js'), 'utf8'), {
-      window, fetch: async () => ({ ok: true, text: async () => JSON.stringify(data) }),
+      window,
+      fetch: fetchImpl ?? (async () => ({
+        ok: true,
+        headers: { get: () => 'sess-1' },
+        text: async () => JSON.stringify(data),
+        json: async () => data,
+      })),
     });
     const render = () => { nodes = []; cursor = 0; panel(); return nodes; };
     render();
@@ -355,45 +366,63 @@ test('DSH Manual tab renders ZHE-12 dynamic profile card read-only in both langu
   }
 
   const t = makeEnv();
-  assert.equal(runCli(['init'], { env: t.env, cwd: t.root }).exitCode, 0);
-  const uninitData = buildUiState({ home: t.home, env: t.env, cwd: t.root });
-  const uninit = await mountPanel(uninitData);
+  const profileHome = path.join(t.root, 'profile-home');
+  const env = { ...t.env, TAILOR_PROFILE_HOME: profileHome };
+  assert.equal(runCli(['init'], { env, cwd: t.root }).exitCode, 0);
+  const uninitData = buildUiState({ home: t.home, env, cwd: t.root });
+  const requests = [];
+  const uninit = await mountPanel(uninitData, async (url, init) => {
+    requests.push({ url, init });
+    return {
+      ok: true,
+      headers: { get: () => 'sess-1' },
+      text: async () => JSON.stringify(uninitData),
+      json: async () => uninitData,
+    };
+  });
   let nodes = uninit.render();
   nodes.find(n => n.role === 'tab' && n.children[0] === '说明书').onClick();
   nodes = uninit.render();
-  assert.ok(hasText(nodes, '动态用户画像 (ZHE-12 预留)'));
-  assert.ok(hasText(nodes, '预留槽 · 未初始化'));
-  assert.ok(hasText(nodes, '尚无动态画像记录。可通过 tailor user-profile observe|confirm 在隔离目录记录。'));
+  assert.ok(hasText(nodes, '动态用户画像 (ZHE-12)'));
+  assert.ok(hasText(nodes, '未初始化 · 设置后自动创建'));
+  assert.ok(hasText(nodes, '沟通偏好'));
+  assert.ok(hasText(nodes, '工作习惯'));
+  assert.ok(hasText(nodes, '解释深度（按领域）'));
   assert.equal(nodes.filter(n => n.role === 'switch').length, 0);
-  const mainNode = nodes.find(n => n.className === 'view' || n.role === 'tabpanel');
-  if (mainNode) {
-    const collectTags = (val, out = []) => {
-      if (!val) return out;
-      if (Array.isArray(val)) { for (const x of val) collectTags(x, out); return out; }
-      if (typeof val === 'object') {
-        if (val.tag === 'button') out.push(val);
-        if (val.children) collectTags(val.children, out);
-      }
-      return out;
-    };
-    assert.equal(collectTags(mainNode).length, 0, 'Manual tab must not expose write buttons');
-  }
 
+  // Trigger a global preference selection and confirm isolated POST header & payload.
+  const orderSelect = nodes.find(n => n.id === 'dp-select-communication-answer-order');
+  assert.ok(orderSelect);
+  orderSelect.onChange({ target: { value: 'conclusion-first' } });
+  await new Promise(resolve => setImmediate(resolve));
+  const postCall = requests.find(r => r.url === PROFILE_PATH);
+  assert.ok(postCall);
+  assert.equal(postCall.init.method, 'POST');
+  assert.equal(postCall.init.headers['X-Tailor-Panel'], 'profile');
+  assert.equal(postCall.init.headers['X-Tailor-Session'], 'sess-1');
+  assert.deepEqual(JSON.parse(postCall.init.body), {
+    action: 'set',
+    dimension: 'communication',
+    key: 'answer-order',
+    value: 'conclusion-first',
+    explicitConfirmation: true,
+  });
+
+  // Switch to EN and assert zero CJK characters leak across the Manual tab.
+  nodes = uninit.render();
   nodes.find(n => n.tag === 'select' && n.value === 'zh').onChange({ target: { value: 'en' } });
   nodes = uninit.render();
-  assert.ok(hasText(nodes, 'Dynamic User Profile (ZHE-12 Reserved)'));
-  assert.ok(hasText(nodes, 'Reserved slot · Uninitialized'));
+  assert.ok(hasText(nodes, 'Dynamic User Profile (ZHE-12)'));
+  assert.ok(hasText(nodes, 'Communication'));
+  assert.ok(hasText(nodes, 'Explanation Depth'));
   assert.ok(!nodes.some(n => n.children.some(c => typeof c === 'string' && /[\u4e00-\u9fff]/.test(c) && c !== '简体中文')));
 
   const readyData = {
     ...uninitData,
     dynamic_profile: {
+      ...uninitData.dynamic_profile,
       status: 'ready',
-      writeEnabled: false,
-      grants: [],
-      dimensions: ['communication', 'workflow', 'expertise'],
-      totals: { total: 2, confirmed: 1, observing: 0, expired: 0, conflicts: 1, usable: 0 },
-      byDimension: uninitData.dynamic_profile.byDimension,
+      totals: { total: 2, confirmed: 1, observing: 1, expired: 0, conflicts: 1, usable: 0 },
       entries: [
         {
           id: 'dp-1',
@@ -402,10 +431,11 @@ test('DSH Manual tab renders ZHE-12 dynamic profile card read-only in both langu
           value: 'conclusion-first',
           scope: 'global',
           effectiveState: 'confirmed',
-          conflict: false,
+          conflict: true,
           sourceKind: 'user-explicit',
           evidenceCount: 1,
-          usable: true,
+          usable: false,
+          expireReason: null,
         },
         {
           id: 'dp-2',
@@ -413,29 +443,80 @@ test('DSH Manual tab renders ZHE-12 dynamic profile card read-only in both langu
           key: 'edit-mode',
           value: 'plan-before-edit',
           scope: 'global',
-          effectiveState: 'confirmed',
-          conflict: true,
+          effectiveState: 'observing',
+          conflict: false,
           sourceKind: 'work-signal',
           evidenceCount: 2,
           usable: false,
+          expireReason: null,
         },
       ],
-      note: 'Isolated ready fixture.',
     },
   };
   const ready = await mountPanel(readyData);
   nodes = ready.render();
   nodes.find(n => n.role === 'tab' && n.children[0] === '说明书').onClick();
   nodes = ready.render();
-  assert.ok(hasText(nodes, '已接入 · 只读'));
-  assert.ok(hasText(nodes, 'communication.answer-order=conclusion-first'));
-  assert.ok(hasText(nodes, 'workflow.edit-mode=plan-before-edit'));
+  assert.ok(hasText(nodes, '已接入 · 隔离设置'));
+  assert.ok(hasText(nodes, '沟通偏好 · 回答顺序：先给结论'));
+  assert.ok(hasText(nodes, '工作习惯 · 修改前节奏：先出方案再改'));
   assert.ok(hasText(nodes, '冲突暂停'));
+  assert.ok(nodes.some(n => n.id === 'dp-confirm-dp-2'));
+  assert.ok(nodes.some(n => n.id === 'dp-expire-dp-2'));
   assert.equal(nodes.filter(n => n.role === 'switch').length, 0);
 
   nodes.find(n => n.tag === 'select' && n.value === 'zh').onChange({ target: { value: 'en' } });
   nodes = ready.render();
-  assert.ok(hasText(nodes, 'Ready · Read-only'));
+  assert.ok(hasText(nodes, 'Ready · Isolated settings'));
   assert.ok(hasText(nodes, 'Conflict'));
   assert.ok(!nodes.some(n => n.children.some(c => typeof c === 'string' && /[\u4e00-\u9fff]/.test(c) && c !== '简体中文')));
+});
+
+test('DSH profile endpoint enforces security guards and writes only to TAILOR_PROFILE_HOME', async () => {
+  const t = makeEnv();
+  const profileHome = path.join(t.root, 'profile-home');
+  const env = { ...t.env, TAILOR_PROFILE_HOME: profileHome };
+  assert.equal(runCli(['init'], { env, cwd: t.root }).exitCode, 0);
+  assert.equal(runCli(['add', 'Untouched formal rule.'], { env, cwd: t.root }).exitCode, 0);
+  const tailorBefore = filesSnapshot(t.home);
+  const server = await startHandler({ home: t.home, env, cwd: t.root, tailorDir: REPO_DIR });
+  try {
+    const snapRes = await fetch(server.base + STATE_PATH);
+    const session = snapRes.headers.get('X-Tailor-Session');
+    assert.ok(session);
+    const headers = { origin: server.base, 'X-Tailor-Panel': 'profile', 'Content-Type': 'application/json' };
+    const post = (body, extraHeaders = {}) => fetch(server.base + PROFILE_PATH, {
+      method: 'POST',
+      headers: { ...headers, ...extraHeaders },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    });
+    const setBody = { action: 'set', dimension: 'communication', key: 'length', value: 'concise', explicitConfirmation: true };
+    assert.equal((await post(setBody, { origin: 'dsh-app://app' })).status, 403);
+    assert.equal((await post(setBody, { origin: 'https://example.com' })).status, 403);
+    assert.equal((await post(setBody, { 'X-Tailor-Panel': 'rule' })).status, 403);
+    assert.equal((await post('x'.repeat(1100))).status, 413);
+    assert.equal((await post({ ...setBody, explicitConfirmation: false })).status, 400);
+    assert.equal((await post('{bad-json')).status, 400);
+
+    const setRes = await post(setBody, { origin: 'dsh-app://app', 'X-Tailor-Session': session });
+    assert.equal(setRes.status, 200);
+    const afterSet = await setRes.json();
+    assert.equal(afterSet.dynamic_profile.totals.confirmed, 1);
+    assert.equal(fs.existsSync(path.join(profileHome, 'dynamic-profile.json')), true);
+    const entryId = afterSet.dynamic_profile.entries[0].id;
+
+    const retractRes = await post({ action: 'retract', id: entryId, explicitConfirmation: true });
+    assert.equal(retractRes.status, 200);
+    const afterRetract = await retractRes.json();
+    assert.equal(afterRetract.dynamic_profile.totals.expired, 1);
+    assert.equal(afterRetract.dynamic_profile.entries[0].expireReason, 'user-retracted');
+
+    const confirmRes = await post({ action: 'confirm', id: entryId, explicitConfirmation: true });
+    assert.equal(confirmRes.status, 200);
+    const afterConfirm = await confirmRes.json();
+    assert.equal(afterConfirm.dynamic_profile.totals.confirmed, 1);
+    assert.deepEqual(filesSnapshot(t.home), tailorBefore);
+  } finally {
+    await server.close();
+  }
 });

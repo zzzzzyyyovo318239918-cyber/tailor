@@ -185,6 +185,24 @@ export const UI_PAGE = `<!doctype html>
   .rule-switch[aria-checked="true"] { background: linear-gradient(180deg, #10b981 0%, #059669 100%); border-color: rgba(52, 211, 153, 0.35); box-shadow: 0 0 12px rgba(16, 185, 129, 0.24); }
   .rule-switch[aria-checked="true"]::before { transform: translateX(18px); }
   .rule-switch:disabled { opacity: .5; cursor: default; }
+  .dp-dim-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+  .dp-dim-card { border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); padding: 11px 12px; min-width: 0; }
+  .dp-dim-title { font-size: 13.5px; font-weight: 650; margin: 0 0 8px; }
+  .dp-slot { display: flex; flex-direction: column; gap: 5px; padding: 7px 0; border-top: 1px solid var(--line); }
+  .dp-slot:first-of-type { border-top: none; padding-top: 2px; }
+  .dp-slot-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; }
+  .dp-slot-label { font-weight: 560; color: var(--ink); }
+  .dp-slot-controls { display: flex; align-items: center; gap: 6px; }
+  .dp-select { flex: 1; min-width: 0; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--panel); color: var(--ink); font: inherit; font-size: 12.5px; padding: 4px 7px; }
+  .dp-select:disabled { opacity: .55; cursor: default; }
+  .dp-btn { border: 1px solid var(--line-strong); border-radius: 7px; background: var(--panel); color: var(--ink); font: inherit; font-size: 12px; padding: 3px 8px; cursor: pointer; white-space: nowrap; }
+  .dp-btn:hover { border-color: var(--accent-line); background: var(--panel-3); }
+  .dp-btn:disabled { opacity: .5; cursor: default; }
+  .dp-btn-primary { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .dp-btn-danger { border-color: var(--warn-line); color: var(--warn); }
+  .dp-feedback { margin: 8px 0 10px; border-radius: 9px; background: var(--warn-soft); color: var(--warn); padding: 7px 10px; font-size: 12.5px; }
+  .dp-actions { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; }
+  @media (max-width: 1040px) { .dp-dim-grid { grid-template-columns: 1fr; } }
   @media (prefers-reduced-motion: no-preference) { .rule-switch { transition: background-color .16s, box-shadow .16s, border-color .16s; } .rule-switch::before { transition: transform .16s cubic-bezier(.22, 1, .36, 1); } }
   #rule-feedback, #snapshot { margin-bottom: 12px; border-radius: 9px; background: var(--warn-soft); color: var(--warn); padding: 8px 12px; font-size: 13px; }
   .error-box { border: 1px solid var(--danger); background: var(--danger-soft); color: var(--danger); border-radius: 11px; padding: 12px 14px; font-size: 13.5px; overflow-wrap: anywhere; }
@@ -300,7 +318,10 @@ export const UI_PAGE = `<!doctype html>
   var filters = { q: '', scope: 'all', category: 'all', state: 'all' };
   var language = document.getElementById('language');
   var writable = typeof window.__tailorSetRule === 'function';
+  var profileWritable = typeof window.__tailorSetProfile === 'function';
   var saving = false;
+  var profileSaving = false;
+  var profileFeedback = '';
   var tabsDef, CATS, CAT_LABELS, ACTIVITY;
   var english = false;
   try { english = localStorage.getItem('tailor.language') === 'en'; } catch (_) {}
@@ -1119,22 +1140,60 @@ export const UI_PAGE = `<!doctype html>
 
     var dp = state.dynamic_profile;
     if (dp) {
+      var cat = dp.catalog || null;
+      var dimMap = {};
+      var keyMap = {};
+      var optMap = {};
+      if (cat && cat.dimensions) {
+        for (var cdi = 0; cdi < cat.dimensions.length; cdi += 1) {
+          var dimObj = cat.dimensions[cdi];
+          dimMap[dimObj.dimension] = t(dimObj.zh, dimObj.en);
+          for (var cki = 0; cki < dimObj.keys.length; cki += 1) {
+            var keyObj = dimObj.keys[cki];
+            keyMap[dimObj.dimension + '.' + keyObj.key] = t(keyObj.zh, keyObj.en);
+            for (var coi = 0; coi < keyObj.options.length; coi += 1) {
+              var optObj = keyObj.options[coi];
+              optMap[dimObj.dimension + '.' + keyObj.key + '=' + optObj.value] = t(optObj.zh, optObj.en);
+            }
+          }
+        }
+      }
+      function dpLabel(map, code, fallback) {
+        if (map && map[code]) return t(map[code].zh, map[code].en);
+        return fallback;
+      }
+      function dpDimLabel(dim) {
+        return dimMap[dim] || dim;
+      }
+      function dpKeyLabel(dim, key) {
+        return keyMap[dim + '.' + key] || key;
+      }
+      function dpValLabel(dim, key, value) {
+        return optMap[dim + '.' + key + '=' + value] || value;
+      }
+
+      var canWriteProfile = profileWritable && dp.status !== 'unavailable';
       var dpStatusLabel = dp.status === 'ready'
-        ? t('已接入 · 只读', 'Ready · Read-only')
+        ? (canWriteProfile ? t('已接入 · 隔离设置', 'Ready · Isolated settings') : t('已接入 · 只读', 'Ready · Read-only'))
         : dp.status === 'unavailable'
           ? t('暂不可用', 'Unavailable')
-          : t('预留槽 · 未初始化', 'Reserved slot · Uninitialized');
+          : (canWriteProfile ? t('未初始化 · 设置后自动创建', 'Uninitialized · Created on save') : t('预留槽 · 未初始化', 'Reserved slot · Uninitialized'));
       var dpCard = sectionCard(
-        t('动态用户画像 (ZHE-12 预留)', 'Dynamic User Profile (ZHE-12 Reserved)'),
+        t('动态用户画像 (ZHE-12)', 'Dynamic User Profile (ZHE-12)'),
         dpStatusLabel
       );
       add(dpCard, el(
         'p',
         'scope-note',
-        t(
-          '独立隔离于 ~/.tailor-profile/（三维封闭枚举：communication / workflow / expertise，零自由文本，禁止自我验证）。当前面板仅预留只读展示，写入与确认暂不在 UI 中开放。',
-          'Isolated in ~/.tailor-profile/ (3D closed enums: communication / workflow / expertise, zero free text, no self-validation). Read-only reservation only; recording and confirmation are not enabled in the UI.'
-        )
+        canWriteProfile
+          ? t(
+              '独立隔离于 ~/.tailor-profile/（三维封闭枚举，零自由文本，禁止自我验证，不触碰正式 ~/.tailor/ 规则库与同步目标）。切换全局选项会自动将同槽旧值标为已失效（被取代）。',
+              'Isolated in ~/.tailor-profile/ (3D closed enums, zero free text, no self-validation; never touches ~/.tailor/ rules or sync targets). Changing a global option automatically marks prior entries in that slot as superseded.'
+            )
+          : t(
+              '独立隔离于 ~/.tailor-profile/（三维封闭枚举，零自由文本，禁止自我验证）。当前面板仅提供只读展示。',
+              'Isolated in ~/.tailor-profile/ (3D closed enums, zero free text, no self-validation). This view is strictly read-only.'
+            )
       ));
       add(dpCard, statGrid([
         [t('已确认', 'Confirmed'), dp.totals.confirmed, t('仅显式确认可进入', 'Explicit user confirmation only')],
@@ -1142,12 +1201,131 @@ export const UI_PAGE = `<!doctype html>
         [t('已失效', 'Expired'), dp.totals.expired, t('停止引用', 'Stopped from use')],
         [t('冲突暂停', 'Conflicts'), dp.totals.conflicts, t('等待人工核对', 'Paused for review')]
       ]));
+
+      if (profileFeedback) {
+        var fb = el('div', 'dp-feedback', profileFeedback);
+        fb.setAttribute('role', 'alert');
+        dpCard.appendChild(fb);
+      }
+
       var dpEntries = dp.entries || [];
+      function runProfileChange(payload) {
+        if (!profileWritable || profileSaving) return;
+        profileSaving = true;
+        profileFeedback = '';
+        render();
+        Promise.resolve(window.__tailorSetProfile(payload)).then(function (next) {
+          state = next;
+          profileSaving = false;
+          render();
+        }, function (err) {
+          profileSaving = false;
+          profileFeedback = t('保存失败：', 'Save failed: ') + (err && err.message ? err.message : t('请刷新后重试。', 'Refresh and try again.'));
+          render();
+        });
+      }
+
+      if (cat && cat.dimensions && cat.dimensions.length > 0) {
+        var dimGrid = el('div', 'dp-dim-grid');
+        for (var dmi = 0; dmi < cat.dimensions.length; dmi += 1) {
+          var dimDef = cat.dimensions[dmi];
+          var dimCard = el('div', 'dp-dim-card');
+          dimCard.appendChild(el('div', 'dp-dim-title', t(dimDef.zh, dimDef.en)));
+          for (var ki = 0; ki < dimDef.keys.length; ki += 1) {
+            var keyDef = dimDef.keys[ki];
+            var slotRows = [];
+            for (var si = 0; si < dpEntries.length; si += 1) {
+              var se = dpEntries[si];
+              if (se.dimension === dimDef.dimension && se.key === keyDef.key && se.scope === 'global' && se.effectiveState !== 'expired') {
+                slotRows.push(se);
+              }
+            }
+            var confirmedRows = [];
+            for (var cr = 0; cr < slotRows.length; cr += 1) {
+              if (slotRows[cr].effectiveState === 'confirmed') confirmedRows.push(slotRows[cr]);
+            }
+            var hasSlotConflict = false;
+            for (var sc = 0; sc < slotRows.length; sc += 1) {
+              if (slotRows[sc].conflict) hasSlotConflict = true;
+            }
+            var activeEntry = !hasSlotConflict && confirmedRows.length === 1 ? confirmedRows[0] : null;
+            var slotBox = el('div', 'dp-slot');
+            var slotHead = el('div', 'dp-slot-head');
+            slotHead.appendChild(el('span', 'dp-slot-label', t(keyDef.zh, keyDef.en)));
+            if (hasSlotConflict) {
+              slotHead.appendChild(pill(t('冲突暂停', 'Conflict'), 'warn'));
+            } else if (activeEntry) {
+              slotHead.appendChild(pill(t('已确认', 'Confirmed'), 'ok'));
+            } else if (slotRows.length > 0) {
+              slotHead.appendChild(pill(t('观察中', 'Observing'), 'accent'));
+            } else {
+              slotHead.appendChild(pill(t('未设置', 'Unset'), 'muted'));
+            }
+            slotBox.appendChild(slotHead);
+
+            var controls = el('div', 'dp-slot-controls');
+            if (canWriteProfile) {
+              var sel = el('select', 'dp-select dp-control');
+              sel.id = 'dp-select-' + dimDef.dimension + '-' + keyDef.key;
+              sel.disabled = profileSaving;
+              sel.setAttribute('aria-label', t(dimDef.zh, dimDef.en) + ' - ' + t(keyDef.zh, keyDef.en));
+              var unsetOpt = el('option', null, t('— 未设置 —', '— Unset —'));
+              unsetOpt.value = '';
+              sel.appendChild(unsetOpt);
+              for (var oi = 0; oi < keyDef.options.length; oi += 1) {
+                var oDef = keyDef.options[oi];
+                var oEl = el('option', null, t(oDef.zh, oDef.en));
+                oEl.value = oDef.value;
+                sel.appendChild(oEl);
+              }
+              sel.value = activeEntry ? activeEntry.value : '';
+              (function (dimName, keyName) {
+                sel.addEventListener('change', function (ev) {
+                  var nextVal = ev && ev.target ? ev.target.value : '';
+                  if (!nextVal) return;
+                  runProfileChange({
+                    action: 'set',
+                    dimension: dimName,
+                    key: keyName,
+                    value: nextVal,
+                    explicitConfirmation: true
+                  });
+                });
+              })(dimDef.dimension, keyDef.key);
+              controls.appendChild(sel);
+              if (activeEntry) {
+                var rBtn = el('button', 'dp-btn dp-btn-danger dp-control', t('撤回', 'Retract'));
+                rBtn.type = 'button';
+                rBtn.id = 'dp-retract-' + dimDef.dimension + '-' + keyDef.key;
+                rBtn.disabled = profileSaving;
+                (function (entryId) {
+                  rBtn.addEventListener('click', function () {
+                    runProfileChange({ action: 'retract', id: entryId, explicitConfirmation: true });
+                  });
+                })(activeEntry.id);
+                controls.appendChild(rBtn);
+              }
+            } else {
+              controls.appendChild(el(
+                'span',
+                'subrow',
+                activeEntry ? dpValLabel(dimDef.dimension, keyDef.key, activeEntry.value) : t('未设置', 'Unset')
+              ));
+            }
+            slotBox.appendChild(controls);
+            dimCard.appendChild(slotBox);
+          }
+          dimGrid.appendChild(dimCard);
+        }
+        dpCard.appendChild(dimGrid);
+      }
+
       if (dpEntries.length === 0) {
-        dpCard.appendChild(empty(t(
-          '尚无动态画像记录。可通过 tailor user-profile observe|confirm 在隔离目录记录。',
-          'No dynamic profile entries yet. Use tailor user-profile observe|confirm against the isolated store.'
-        )));
+        dpCard.appendChild(empty(
+          canWriteProfile
+            ? t('尚无动态画像记录。上方选择任意全局偏好即可显式确认并写入 ~/.tailor-profile/。', 'No dynamic profile entries yet. Pick any global option above to confirm and save to ~/.tailor-profile/.')
+            : t('尚无动态画像记录。可通过 tailor user-profile observe|confirm 在隔离目录记录。', 'No dynamic profile entries yet. Use tailor user-profile observe|confirm against the isolated store.')
+        ));
       } else {
         for (var di = 0; di < dpEntries.length; di += 1) {
           var item = dpEntries[di];
@@ -1157,17 +1335,49 @@ export const UI_PAGE = `<!doctype html>
             ? (item.conflict ? 'warn' : 'ok')
             : item.effectiveState === 'observing' ? 'accent' : 'muted';
           add(dRow,
-            el('span', 'mono', item.dimension + '.' + item.key + '=' + item.value),
-            pill(item.effectiveState, stateTone),
-            pill(item.scope, 'muted'),
+            el('span', null, dpDimLabel(item.dimension) + ' · ' + dpKeyLabel(item.dimension, item.key) + '：' + dpValLabel(item.dimension, item.key, item.value)),
+            pill(dpLabel(cat && cat.states, item.effectiveState, item.effectiveState), stateTone),
+            pill(dpLabel(cat && cat.scopes, item.scope, item.scope), 'muted'),
             item.conflict ? pill(t('冲突暂停', 'Conflict'), 'warn') : null
           );
+          if (canWriteProfile) {
+            var actions = el('span', 'dp-actions');
+            if (item.effectiveState === 'observing' || item.effectiveState === 'expired') {
+              var cBtn = el('button', 'dp-btn dp-btn-primary dp-control', t('确认生效', 'Confirm'));
+              cBtn.type = 'button';
+              cBtn.id = 'dp-confirm-' + item.id;
+              cBtn.disabled = profileSaving;
+              (function (entryId) {
+                cBtn.addEventListener('click', function () {
+                  runProfileChange({ action: 'confirm', id: entryId, explicitConfirmation: true });
+                });
+              })(item.id);
+              actions.appendChild(cBtn);
+            }
+            if (item.effectiveState === 'observing' || item.effectiveState === 'confirmed') {
+              var xBtn = el('button', 'dp-btn dp-btn-danger dp-control', item.effectiveState === 'observing' ? t('忽略', 'Dismiss') : t('撤回', 'Retract'));
+              xBtn.type = 'button';
+              xBtn.id = 'dp-expire-' + item.id;
+              xBtn.disabled = profileSaving;
+              (function (entryId) {
+                xBtn.addEventListener('click', function () {
+                  runProfileChange({ action: 'retract', id: entryId, explicitConfirmation: true });
+                });
+              })(item.id);
+              actions.appendChild(xBtn);
+            }
+            if (actions.children.length > 0) dRow.appendChild(actions);
+          }
+          var reasonText = item.expireReason
+            ? ' · ' + t('原因：', 'Reason: ') + dpLabel(cat && cat.expireReasons, item.expireReason, item.expireReason)
+            : '';
           add(dBox, dRow, el(
             'div',
             'subrow',
-            t('来源：', 'Source: ') + item.sourceKind +
+            t('来源：', 'Source: ') + dpLabel(cat && cat.sourceKinds, item.sourceKind, item.sourceKind) +
             ' · ' + t('独立证据：', 'Evidence: ') + item.evidenceCount +
-            ' · ' + t('可引用：', 'Usable: ') + (item.usable ? t('是', 'yes') : t('否', 'no'))
+            ' · ' + t('可引用：', 'Usable: ') + (item.usable ? t('是', 'yes') : t('否', 'no')) +
+            reasonText
           ));
           dpCard.appendChild(dBox);
         }

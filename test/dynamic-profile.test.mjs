@@ -7,6 +7,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { runCli } from '../dist/cli.js';
 import {
+  DYNAMIC_PROFILE_CATALOG,
+  DYNAMIC_PROFILE_DIMENSIONS,
+  PROFILE_ENUM_VALUES,
   buildDynamicProfileUiSnapshot,
   dynamicProfileStore,
 } from '../dist/dynamic-profile.js';
@@ -281,4 +284,35 @@ test('corrupted store fails closed in UI snapshot and clear leaves Tailor/pilot 
   assert.equal(fs.existsSync(profileHome), false);
   assert.deepEqual(snapshotHashes(tailorHome), beforeTailor);
   assert.deepEqual(snapshotHashes(pilotHome), beforePilot);
+});
+
+test('DYNAMIC_PROFILE_CATALOG matches PROFILE_ENUM_VALUES 1:1 with non-empty zh/en labels', () => {
+  assert.deepEqual(
+    DYNAMIC_PROFILE_CATALOG.dimensions.map(d => d.dimension),
+    [...DYNAMIC_PROFILE_DIMENSIONS],
+  );
+  let totalKeys = 0;
+  let totalValues = 0;
+  for (const dimDef of DYNAMIC_PROFILE_CATALOG.dimensions) {
+    assert.ok(dimDef.zh.trim().length > 0 && dimDef.en.trim().length > 0);
+    const enumKeys = Object.keys(PROFILE_ENUM_VALUES[dimDef.dimension]);
+    assert.deepEqual(dimDef.keys.map(k => k.key), enumKeys);
+    for (const keyDef of dimDef.keys) {
+      totalKeys += 1;
+      assert.ok(keyDef.zh.trim().length > 0 && keyDef.en.trim().length > 0);
+      const enumValues = [...PROFILE_ENUM_VALUES[dimDef.dimension][keyDef.key]];
+      assert.deepEqual(keyDef.options.map(o => o.value), enumValues);
+      for (const optDef of keyDef.options) {
+        totalValues += 1;
+        assert.ok(optDef.zh.trim().length > 0 && optDef.en.trim().length > 0);
+      }
+    }
+  }
+  assert.equal(totalKeys, 18);
+  assert.equal(totalValues, 54);
+  for (const mapName of ['states', 'scopes', 'sourceKinds', 'expireReasons']) {
+    for (const label of Object.values(DYNAMIC_PROFILE_CATALOG[mapName])) {
+      assert.ok(label.zh.trim().length > 0 && label.en.trim().length > 0);
+    }
+  }
 });

@@ -427,4 +427,95 @@ test('buildUiState exposes read-only dynamic_profile reservation without mutatin
   assert.equal(ready.dynamic_profile.writeEnabled, false);
   assert.equal(ready.dynamic_profile.totals.observing, 1);
   assert.equal(ready.dynamic_profile.totals.usable, 0);
+  assert.equal(ready.dynamic_profile.catalog.dimensions.length, 3);
+});
+
+test('UI page keeps Web profile read-only and invokes __tailorSetProfile only when host provides it', async () => {
+  function mountPage(state, setProfile) {
+    const nodes = new Map();
+    const allElements = [];
+    class Element {
+      children = [];
+      style = { setProperty() {} };
+      constructor(tag) { this.tag = tag; allElements.push(this); }
+      set id(value) { this.name = value; nodes.set(value, this); }
+      get id() { return this.name; }
+      appendChild(child) { this.children.push(child); }
+      removeChild() { this.children.shift(); }
+      get firstChild() { return this.children[0]; }
+      addEventListener(type, handler) { this[type] = handler; }
+      setAttribute(key, value) { this[key] = value; }
+      focus() {}
+    }
+    for (const [, id] of UI_PAGE.matchAll(/ id="([^"]+)"/g)) new Element('static').id = id;
+    const document = {
+      documentElement: {},
+      getElementById: id => nodes.get(id),
+      createElement: tag => new Element(tag),
+      createTextNode: textContent => ({ textContent }),
+      querySelector: () => new Element('q'),
+      querySelectorAll: () => [...nodes.values()].filter(node => node.role === 'switch'),
+    };
+    const window = {
+      __tailorLoadState: () => ({ ok: true, json: async () => state }),
+      ...(setProfile ? { __tailorSetProfile: setProfile } : {}),
+    };
+    vm.runInNewContext(UI_PAGE.split('<script>')[1].split('</script>')[0], { document, window });
+    return { nodes, allElements };
+  }
+
+  const t = makeEnv();
+  const profileHome = path.join(t.root, 'profile-home');
+  const env = { ...t.env, TAILOR_PROFILE_HOME: profileHome };
+  seed(t.home, t.run, t.root);
+  const state = buildUiState({ home: t.home, env, cwd: t.root });
+
+  // Web mode: no __tailorSetProfile -> zero profile selects or write buttons.
+  const web = mountPage(state, null);
+  await new Promise(resolve => setImmediate(resolve));
+  web.nodes.get('tab-profile').click();
+  assert.equal(web.allElements.filter(e => typeof e.id === 'string' && e.id.startsWith('dp-select-')).length, 0);
+  assert.equal(web.allElements.filter(e => typeof e.id === 'string' && (e.id.startsWith('dp-retract-') || e.id.startsWith('dp-confirm-'))).length, 0);
+  assert.equal(fs.existsSync(profileHome), false);
+
+  // MCP writable mode: explicit select invokes __tailorSetProfile once.
+  const calls = [];
+  const mcp = mountPage(state, async payload => {
+    calls.push(payload);
+    return {
+      ...state,
+      dynamic_profile: {
+        ...state.dynamic_profile,
+        status: 'ready',
+        totals: { ...state.dynamic_profile.totals, total: 1, confirmed: 1, usable: 1 },
+        entries: [{
+          id: 'dp-1',
+          dimension: payload.dimension,
+          key: payload.key,
+          value: payload.value,
+          scope: 'global',
+          effectiveState: 'confirmed',
+          conflict: false,
+          sourceKind: 'user-explicit',
+          evidenceCount: 0,
+          usable: true,
+          expireReason: null,
+        }],
+      },
+    };
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  mcp.nodes.get('tab-profile').click();
+  const sel = mcp.nodes.get('dp-select-communication-answer-order');
+  assert.ok(sel);
+  sel.change({ target: { value: 'conclusion-first' } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls.map(c => ({ ...c })), [{
+    action: 'set',
+    dimension: 'communication',
+    key: 'answer-order',
+    value: 'conclusion-first',
+    explicitConfirmation: true,
+  }]);
+  assert.ok(mcp.nodes.get('dp-retract-communication-answer-order'));
 });

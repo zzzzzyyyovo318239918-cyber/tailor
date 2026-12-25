@@ -175,11 +175,206 @@ export interface DynamicProfileDimensionCounts {
   conflicts: number;
 }
 
+export interface BilingualLabel {
+  zh: string;
+  en: string;
+}
+
+export interface DynamicProfileOptionCatalog {
+  value: string;
+  zh: string;
+  en: string;
+}
+
+export interface DynamicProfileKeyCatalog {
+  key: string;
+  zh: string;
+  en: string;
+  options: readonly DynamicProfileOptionCatalog[];
+}
+
+export interface DynamicProfileDimensionCatalog {
+  dimension: DynamicProfileDimension;
+  zh: string;
+  en: string;
+  keys: readonly DynamicProfileKeyCatalog[];
+}
+
+export interface DynamicProfileCatalog {
+  dimensions: readonly DynamicProfileDimensionCatalog[];
+  states: Record<DynamicProfileState, BilingualLabel>;
+  scopes: Record<DynamicProfileScope, BilingualLabel>;
+  sourceKinds: Record<DynamicProfileSourceKind, BilingualLabel>;
+  expireReasons: Record<DynamicProfileExpireReason, BilingualLabel>;
+}
+
+const EXPERTISE_DEPTH_OPTIONS: readonly DynamicProfileOptionCatalog[] = [
+  { value: 'high-level', zh: '只讲要点（精简）', en: 'High-level summary' },
+  { value: 'balanced', zh: '适中解释', en: 'Balanced explanation' },
+  { value: 'deep-dive', zh: '深入拆解（含细节）', en: 'Deep dive' },
+];
+
+/** Authoritative bilingual labels matching PROFILE_ENUM_VALUES 1:1. */
+export const DYNAMIC_PROFILE_CATALOG: DynamicProfileCatalog = {
+  dimensions: [
+    {
+      dimension: 'communication',
+      zh: '沟通偏好',
+      en: 'Communication',
+      keys: [
+        {
+          key: 'answer-order',
+          zh: '回答顺序',
+          en: 'Answer order',
+          options: [
+            { value: 'conclusion-first', zh: '先给结论', en: 'Conclusion first' },
+            { value: 'steps-first', zh: '先给步骤', en: 'Steps first' },
+            { value: 'context-first', zh: '先给背景', en: 'Context first' },
+          ],
+        },
+        {
+          key: 'length',
+          zh: '回复篇幅',
+          en: 'Reply length',
+          options: [
+            { value: 'concise', zh: '简洁', en: 'Concise' },
+            { value: 'balanced', zh: '适中', en: 'Balanced' },
+            { value: 'detailed', zh: '详尽', en: 'Detailed' },
+          ],
+        },
+        {
+          key: 'question-format',
+          zh: '提问方式',
+          en: 'Question format',
+          options: [
+            { value: 'options-prompt', zh: '选项弹窗', en: 'Options prompt' },
+            { value: 'plain-text', zh: '纯文本提问', en: 'Plain text' },
+            { value: 'batch-questions', zh: '汇总后批量提问', en: 'Batch questions' },
+          ],
+        },
+        {
+          key: 'terminology',
+          zh: '术语语言',
+          en: 'Terminology language',
+          options: [
+            { value: 'zh-with-en-terms', zh: '中文为主（保留英文术语）', en: 'Chinese with English terms' },
+            { value: 'zh-only', zh: '纯中文', en: 'Chinese only' },
+            { value: 'en-only', zh: '纯英文', en: 'English only' },
+          ],
+        },
+        {
+          key: 'tone',
+          zh: '表达风格',
+          en: 'Expression style',
+          options: [
+            { value: 'direct', zh: '直截了当', en: 'Direct' },
+            { value: 'neutral', zh: '客观中性', en: 'Neutral' },
+            { value: 'guided', zh: '循序引导', en: 'Guided' },
+          ],
+        },
+      ],
+    },
+    {
+      dimension: 'workflow',
+      zh: '工作习惯',
+      en: 'Workflow',
+      keys: [
+        {
+          key: 'edit-mode',
+          zh: '修改前节奏',
+          en: 'Pre-edit rhythm',
+          options: [
+            { value: 'plan-before-edit', zh: '先出方案再改', en: 'Plan before edit' },
+            { value: 'direct-edit', zh: '直接修改', en: 'Direct edit' },
+            { value: 'confirm-before-edit', zh: '改前逐项确认', en: 'Confirm before edit' },
+          ],
+        },
+        {
+          key: 'verify-cadence',
+          zh: '验收节奏',
+          en: 'Verification cadence',
+          options: [
+            { value: 'batch-verify', zh: '阶段汇总验收', en: 'Batch verification' },
+            { value: 'step-verify', zh: '每步即时验收', en: 'Step-by-step verification' },
+            { value: 'minimal-verify', zh: '最小必要验收', en: 'Minimal verification' },
+          ],
+        },
+        {
+          key: 'read-scope',
+          zh: '上下文阅读范围',
+          en: 'Context reading scope',
+          options: [
+            { value: 'minimal-read', zh: '最小按需读取', en: 'Minimal on-demand' },
+            { value: 'targeted-read', zh: '定向读取相关文件', en: 'Targeted files' },
+            { value: 'broad-read', zh: '全面通读上下文', en: 'Broad context' },
+          ],
+        },
+        {
+          key: 'phase-grouping',
+          zh: '阶段与提交划分',
+          en: 'Phase & commit grouping',
+          options: [
+            { value: 'checkpoint-per-phase', zh: '每阶段建 Checkpoint', en: 'Checkpoint per phase' },
+            { value: 'single-commit', zh: '完成后单次提交', en: 'Single commit at end' },
+            { value: 'separate-analysis-action', zh: '先分析对齐再动手', en: 'Separate analysis & action' },
+          ],
+        },
+        {
+          key: 'handoff',
+          zh: '汇报与交接方式',
+          en: 'Handoff & reporting',
+          options: [
+            { value: 'summary-first', zh: '先给结论摘要', en: 'Summary first' },
+            { value: 'diff-first', zh: '先看改动差异', en: 'Diff first' },
+            { value: 'checklist', zh: '按验收清单汇报', en: 'Checklist' },
+          ],
+        },
+      ],
+    },
+    {
+      dimension: 'expertise',
+      zh: '解释深度（按领域）',
+      en: 'Explanation Depth',
+      keys: [
+        { key: 'frontend', zh: '前端与界面', en: 'Frontend & UI', options: EXPERTISE_DEPTH_OPTIONS },
+        { key: 'backend', zh: '后端与服务', en: 'Backend & services', options: EXPERTISE_DEPTH_OPTIONS },
+        { key: 'tooling', zh: '工具链与脚本', en: 'Tooling & scripts', options: EXPERTISE_DEPTH_OPTIONS },
+        { key: 'git', zh: 'Git 与版本控制', en: 'Git & version control', options: EXPERTISE_DEPTH_OPTIONS },
+        { key: 'architecture', zh: '架构与设计', en: 'Architecture & design', options: EXPERTISE_DEPTH_OPTIONS },
+        { key: 'testing', zh: '测试与验收', en: 'Testing & verification', options: EXPERTISE_DEPTH_OPTIONS },
+        { key: 'docs', zh: '文档与写作', en: 'Docs & writing', options: EXPERTISE_DEPTH_OPTIONS },
+        { key: 'general', zh: '通用领域', en: 'General', options: EXPERTISE_DEPTH_OPTIONS },
+      ],
+    },
+  ],
+  states: {
+    confirmed: { zh: '已确认', en: 'Confirmed' },
+    observing: { zh: '观察中', en: 'Observing' },
+    expired: { zh: '已失效', en: 'Expired' },
+  },
+  scopes: {
+    global: { zh: '全局', en: 'Global' },
+    project: { zh: '项目', en: 'Project' },
+    temporary: { zh: '临时', en: 'Temporary' },
+  },
+  sourceKinds: {
+    'user-explicit': { zh: '用户显式设置', en: 'User explicit' },
+    'work-signal': { zh: '工作信号观察', en: 'Work signal' },
+  },
+  expireReasons: {
+    'user-retracted': { zh: '用户撤回', en: 'User retracted' },
+    superseded: { zh: '被新偏好取代', en: 'Superseded' },
+    'condition-gone': { zh: '适用条件消失', en: 'Condition gone' },
+    'ttl-expired': { zh: '临时期限已到', en: 'TTL expired' },
+  },
+};
+
 export interface DynamicProfileUiSnapshot {
   status: 'uninitialized' | 'ready' | 'unavailable';
   writeEnabled: false;
   grants: [];
   dimensions: readonly DynamicProfileDimension[];
+  catalog: DynamicProfileCatalog;
   totals: {
     total: number;
     confirmed: number;
@@ -590,6 +785,7 @@ export function buildEmptyUiSnapshot(
     writeEnabled: false,
     grants: [],
     dimensions: DYNAMIC_PROFILE_DIMENSIONS,
+    catalog: DYNAMIC_PROFILE_CATALOG,
     totals: {
       total: 0,
       confirmed: 0,
@@ -640,6 +836,7 @@ export function summarizeDynamicProfileUi(
     writeEnabled: false,
     grants: [],
     dimensions: DYNAMIC_PROFILE_DIMENSIONS,
+    catalog: DYNAMIC_PROFILE_CATALOG,
     totals: {
       total: projected.length,
       confirmed,
@@ -865,6 +1062,94 @@ export function dynamicProfileStore(
           status: 'confirmed' as const,
           id: entry.id,
           state: entry.state,
+        };
+      });
+    },
+
+    setGlobalPreference(input: unknown, now = Date.now()) {
+      const obj = requireAllowedKeys(input, [
+        'dimension',
+        'key',
+        'value',
+        'explicitConfirmation',
+      ]);
+      if (obj.explicitConfirmation !== true) {
+        throw new ProfileInvalidError();
+      }
+      const { dimension, key, value } = validateDimensionKeyValue(obj.dimension, obj.key, obj.value);
+
+      return mutate(entries => {
+        const slotEntries = entries.filter(
+          e =>
+            e.state !== 'expired' &&
+            e.dimension === dimension &&
+            e.key === key &&
+            e.scope === 'global' &&
+            e.projectId === null,
+        );
+        const matchingConfirmed = slotEntries.find(e => e.state === 'confirmed' && e.value === value);
+        const others = slotEntries.filter(e => e.value !== value);
+        if (matchingConfirmed && others.length === 0) {
+          return {
+            status: 'unchanged' as const,
+            id: matchingConfirmed.id,
+            state: 'confirmed' as const,
+            superseded: [] as string[],
+          };
+        }
+
+        const superseded: string[] = [];
+        for (const other of others) {
+          other.state = 'expired';
+          other.expiredAt = now;
+          other.expireReason = 'superseded';
+          other.updatedAt = now;
+          superseded.push(other.id);
+        }
+
+        const existingMatch = matchingConfirmed ?? slotEntries.find(e => e.value === value);
+        if (existingMatch) {
+          existingMatch.state = 'confirmed';
+          existingMatch.sourceKind = 'user-explicit';
+          existingMatch.confirmedAt = existingMatch.confirmedAt ?? now;
+          existingMatch.expiredAt = null;
+          existingMatch.expireReason = null;
+          existingMatch.updatedAt = now;
+          return {
+            status: 'confirmed' as const,
+            id: existingMatch.id,
+            state: 'confirmed' as const,
+            superseded,
+          };
+        }
+
+        if (entries.length >= DYNAMIC_PROFILE_CAPACITY) {
+          throw new ProfileCapacityError();
+        }
+        const entry: DynamicProfileEntry = {
+          id: randomUUID(),
+          dimension,
+          key,
+          value,
+          scope: 'global',
+          projectId: null,
+          state: 'confirmed',
+          sourceKind: 'user-explicit',
+          originIds: [],
+          evidenceCount: 0,
+          createdAt: now,
+          updatedAt: now,
+          confirmedAt: now,
+          expiredAt: null,
+          expiresAt: null,
+          expireReason: null,
+        };
+        entries.push(entry);
+        return {
+          status: 'confirmed' as const,
+          id: entry.id,
+          state: 'confirmed' as const,
+          superseded,
         };
       });
     },
