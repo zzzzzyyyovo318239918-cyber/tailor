@@ -75,6 +75,7 @@ interface Entry {
   reason: ReturnType<typeof classify> | 'learning-source' | 'duplicate';
   originId: string | null;
   result?: { avoidable: number | null; rework: boolean | null };
+  provenance?: 'independent' | 'non-independent' | 'unverified';
 }
 
 // Share matching and event identity across phases, but keep their ledgers separate.
@@ -114,6 +115,47 @@ const sources = new WeakMap<object, {
   invalidated(): boolean;
   excluded(id: string): 'learning-source' | 'baseline-source' | undefined;
 }>();
+
+export interface BaselineAudit {
+  status: 'invalid' | 'observing' | 'established' | 'pending-verification';
+  registered: number;
+  exclusions: {
+    total: number;
+    byReason: Readonly<Record<string, number>>;
+  };
+  metrics: {
+    interventionsPerTask: {
+      observedTotal: number;
+      completeTaskTotal: number;
+      completeTasks: number;
+      incompleteTasks: number;
+      totalTasks: number;
+    };
+    sameCauseReworkPerOpportunity: {
+      rework: number;
+      knownOpportunities: number;
+      unknownOpportunities: number;
+      missingOpportunities: number;
+      totalOpportunities: number;
+    };
+  };
+  missing: {
+    missingOutcomes: number;
+    unknownInterventions: number;
+    unknownRework: number;
+    unverifiedProvenance: number;
+    nonIndependentSource: number;
+    unevaluatedEntries: number;
+  };
+}
+
+const audits = new WeakMap<object, () => BaselineAudit>();
+
+export function baselineAudit(baseline: ReturnType<typeof createBaseline>) {
+  const read = audits.get(baseline);
+  valid(read);
+  return read();
+}
 
 export function trialSource(baseline: ReturnType<typeof createBaseline>) {
   const source = sources.get(baseline);
@@ -167,6 +209,7 @@ export function createBaseline(request: TrialRequest, review: Review, grant: Tri
   // Legacy observations can establish a baseline, but cannot prove a benefit
   // without independent provenance recorded before the observation window closes.
   let unverified = 0;
+  let nonIndependent = 0;
   function complete(sequence: number, outcome: Outcome, source?: OutcomeSource) {
     valid(!invalidated && time() < endsAt && Number.isSafeInteger(sequence));
     const entry = entries[sequence - 1];
@@ -174,10 +217,95 @@ export function createBaseline(request: TrialRequest, review: Review, grant: Tri
     const result = measureOutcome(outcome);
     if (source !== undefined && !independentSource(source)) {
       entry.result = { avoidable: null, rework: null };
+      entry.provenance = 'non-independent';
+      nonIndependent++;
     } else {
       entry.result = result;
-      if (source === undefined) unverified++;
+      if (source === undefined) {
+        entry.provenance = 'unverified';
+        unverified++;
+      } else {
+        entry.provenance = 'independent';
+      }
     }
+  }
+
+  function audit(): BaselineAudit {
+    const matched = entries.filter(e => e.reason === 'matched');
+    const excluded = new Map<string, number>();
+    for (const entry of entries) {
+      if (entry.reason !== 'matched') excluded.set(entry.reason, (excluded.get(entry.reason) ?? 0) + 1);
+    }
+    const byReason: Record<string, number> = {};
+    for (const key of [...excluded.keys()].sort()) byReason[key] = excluded.get(key)!;
+    const tasks = new Map<string, number | null>();
+    let observedTotal = 0, rework = 0, knownRework = 0;
+    let missing = 0, unknownRework = 0, unknownInterventions = 0, unevaluatedEntries = 0;
+    const incomplete = new Set<string>();
+    for (const { originId, result, provenance } of matched) {
+      const id = originId!;
+      const count = tasks.get(id);
+      if (!result) {
+        missing++;
+        unevaluatedEntries++;
+      } else {
+        if (result.avoidable === null) unknownInterventions++;
+        else observedTotal += result.avoidable;
+        if (result.rework === null) unknownRework++;
+        else {
+          knownRework++;
+          if (result.rework) rework++;
+        }
+        if (result.avoidable === null || result.rework === null || provenance !== 'independent') {
+          unevaluatedEntries++;
+        }
+      }
+      tasks.set(id, count === null || result?.avoidable == null ? null : (count ?? 0) + result.avoidable);
+      if (primary === metrics[0] ? result?.avoidable == null : result?.rework == null) incomplete.add(id);
+    }
+    let completeTasks = 0, completeTaskTotal = 0;
+    for (const count of tasks.values()) {
+      if (count !== null) {
+        completeTasks++;
+        completeTaskTotal += count;
+      }
+    }
+    const knownTasks = tasks.size - incomplete.size;
+    const targetSeen = primary === metrics[0] ? matched.some(e => (e.result?.avoidable ?? 0) > 0) : rework > 0;
+    const status = invalidated ? 'invalid' : last < endsAt ? 'observing'
+      : knownTasks >= 3 && targetSeen ? 'established' : 'pending-verification';
+    return Object.freeze({
+      status,
+      registered: entries.length,
+      exclusions: Object.freeze({
+        total: entries.length - matched.length,
+        byReason: Object.freeze(byReason),
+      }),
+      metrics: Object.freeze({
+        interventionsPerTask: Object.freeze({
+          observedTotal,
+          completeTaskTotal,
+          completeTasks,
+          incompleteTasks: tasks.size - completeTasks,
+          totalTasks: tasks.size,
+        }),
+        sameCauseReworkPerOpportunity: Object.freeze({
+          rework,
+          knownOpportunities: knownRework,
+          unknownOpportunities: unknownRework,
+          missingOpportunities: missing,
+          totalOpportunities: matched.length,
+        }),
+      }),
+      missing: Object.freeze({
+        missingOutcomes: missing,
+        unknownInterventions,
+        unknownRework,
+        unverifiedProvenance: unverified,
+        nonIndependentSource: nonIndependent,
+        unevaluatedEntries,
+      }),
+    });
   }
 
   function summary() {
@@ -210,6 +338,7 @@ export function createBaseline(request: TrialRequest, review: Review, grant: Tri
   }
 
   const baseline = Object.freeze({ plan, register, complete, summary, invalidate() { invalidated = true; } });
+  audits.set(baseline, audit);
   sources.set(baseline, Object.freeze({
     time,
     invalidated: () => invalidated,

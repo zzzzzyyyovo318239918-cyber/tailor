@@ -1,4 +1,4 @@
-import { maxWindow, opportunityStream, trialSource, type createBaseline, type Opportunity } from './trial-baseline.js';
+import { baselineAudit, maxWindow, opportunityStream, trialSource, type BaselineAudit, type createBaseline, type Opportunity } from './trial-baseline.js';
 import { checkTrialEligibility, type TrialGrant, type TrialRequest } from './trial-eligibility.js';
 import { checkEffect, judgeEffect, type Attempt, type EffectEvidence } from './trial-effect.js';
 
@@ -18,6 +18,54 @@ interface Controls {
 const limit = 5;
 const consumed = new WeakSet<Baseline>();
 const occupied = new Set<string>();
+
+type Notice = Readonly<{
+  kind: 'start' | 'pause' | 'end';
+  projectId: string;
+  candidateId: string;
+  category: Baseline['plan']['category'];
+  method: string;
+  startedAt: number;
+  endsAt: number;
+  limit: number;
+  exit: 'stop';
+  reason: Reason | null;
+  attempts: number;
+  successes: number;
+  failures: number;
+  unconfirmed: number;
+  gaps: number;
+  restored: boolean;
+  effect: 'unevaluated';
+}>;
+
+export interface TrialAuditSnapshot {
+  plan: Baseline['plan'];
+  before: BaselineAudit;
+  baselineInvalidated: boolean;
+  status: 'active' | 'paused' | 'stopped';
+  reason: Reason | null;
+  startedAt: number;
+  endsAt: number;
+  limit: number;
+  counts: { attempts: number; successes: number; failures: number; unconfirmed: number; gaps: number };
+  admittedTasks: number;
+  restored: boolean;
+  notices: readonly Notice[];
+  attempts: readonly Readonly<{ originId: string; evidence: Attempt['evidence'] }>[];
+  exclusions: { total: number; byReason: Readonly<Record<string, number>> };
+  notAdmitted: number;
+  lateReceipts: number;
+  verdict: ReturnType<typeof judgeEffect>;
+}
+
+const audits = new WeakMap<object, () => TrialAuditSnapshot>();
+
+export function trialAudit(trial: ReturnType<typeof startTrial>) {
+  const read = audits.get(trial);
+  if (!read) throw new Error('Invalid trial audit source.');
+  return read();
+}
 
 function denial(plan: Baseline['plan'], { request, review, grant }: Controls, now: number) {
   if (request.phase !== 'trial' || request.projectId !== plan.projectId || request.category !== plan.category ||
@@ -43,10 +91,16 @@ export function startTrial(baseline: Baseline, read: () => Controls) {
   const stream = opportunityStream(plan, startedAt);
   const tasks = new Set<string>();
   const attempts: Attempt[] = [];
+  const exclusions = new Map<string, number>();
   const before = baseline.summary();
-  let failures = 0, successes = 0, gaps = 0;
+  const beforeAudit = baselineAudit(baseline);
+  let failures = 0, successes = 0, gaps = 0, notAdmitted = 0, lateReceipts = 0;
   let status: 'active' | 'paused' | 'stopped' = 'active';
   let reason: Reason | null = null;
+
+  function exclude(why: string) {
+    exclusions.set(why, (exclusions.get(why) ?? 0) + 1);
+  }
 
   function counts() {
     return { attempts: attempts.length, successes, failures, unconfirmed: attempts.length - successes - failures, gaps };
@@ -104,8 +158,7 @@ export function startTrial(baseline: Baseline, read: () => Controls) {
     } as const;
   }
 
-  function effect() {
-    refresh();
+  function verdict() {
     return judgeEffect(plan.primary, before, attempts, {
       negative: reason === 'negative-feedback',
       invalid: source.invalidated() || notices.some(n => n.kind === 'pause') ||
@@ -115,25 +168,89 @@ export function startTrial(baseline: Baseline, read: () => Controls) {
     });
   }
 
+  function effect() {
+    refresh();
+    return verdict();
+  }
+
+  function audit(): TrialAuditSnapshot {
+    refresh();
+    const byReason: Record<string, number> = {};
+    let excludedTotal = 0;
+    for (const key of [...exclusions.keys()].sort()) {
+      const count = exclusions.get(key)!;
+      byReason[key] = count;
+      excludedTotal += count;
+    }
+    const baselineInvalidated = source.invalidated() || beforeAudit.status === 'invalid';
+    return Object.freeze({
+      plan,
+      before: baselineInvalidated && beforeAudit.status !== 'invalid'
+        ? Object.freeze({ ...beforeAudit, status: 'invalid' as const }) : beforeAudit,
+      baselineInvalidated,
+      status,
+      reason,
+      startedAt,
+      endsAt,
+      limit,
+      counts: Object.freeze(counts()),
+      admittedTasks: tasks.size,
+      restored: status !== 'active',
+      notices: Object.freeze(notices.slice()),
+      attempts: Object.freeze(attempts.map(attempt => Object.freeze({
+        originId: attempt.originId,
+        evidence: typeof attempt.evidence === 'object' ? Object.freeze({ ...attempt.evidence }) : attempt.evidence,
+      }))),
+      exclusions: Object.freeze({ total: excludedTotal, byReason: Object.freeze(byReason) }),
+      notAdmitted,
+      lateReceipts,
+      verdict: verdict(),
+    });
+  }
+
   // A null runner records a matched but unexecuted opportunity. Charge on
   // dispatch, before yielding to the runner. Never retry a failed dispatch.
   async function apply(input: Opportunity, run: Run | null, verify?: () => EffectEvidence) {
-    if (attempts.length >= limit) return 'original';
+    if (attempts.length >= limit) {
+      notAdmitted++;
+      return 'original';
+    }
     const current = refresh();
-    if (!current) return 'original';
+    if (!current) {
+      notAdmitted++;
+      return 'original';
+    }
     let attempt: Attempt | undefined;
     let receipt: Result | undefined;
     try {
       // A delayed notification must not take down a newer, valid session.
-      if (Number.isSafeInteger(input.startedAt) && input.startedAt < stream.lastStart) return 'late';
+      if (Number.isSafeInteger(input.startedAt) && input.startedAt < stream.lastStart) {
+        exclude('late');
+        return 'late';
+      }
       const { task, originId, reason: match } = stream.reserve(input, current.now);
-      if (match !== 'matched') return match;
-      if (!originId) return 'unknown-origin';
+      if (match !== 'matched') {
+        exclude(match);
+        return match;
+      }
+      if (!originId) {
+        exclude('unknown-origin');
+        return 'unknown-origin';
+      }
       const prior = source.excluded(task) ?? source.excluded(originId);
-      if (prior) return prior;
+      if (prior) {
+        exclude(prior);
+        return prior;
+      }
       if (current.review.evidence.some(row => [row.id, row.taskId, row.originId].some(
-        id => id === task || id === originId))) return 'learning-source';
-      if (status !== 'active' || attempts.length >= limit) return 'original';
+        id => id === task || id === originId))) {
+        exclude('learning-source');
+        return 'learning-source';
+      }
+      if (status !== 'active' || attempts.length >= limit) {
+        notAdmitted++;
+        return 'original';
+      }
       tasks.add(originId);
       if (run === null) {
         gaps++;
@@ -146,7 +263,10 @@ export function startTrial(baseline: Baseline, read: () => Controls) {
       // The fifth dispatch closes admission even if its receipt never arrives.
       if (attempts.length === limit && typeof pending !== 'string') end('limit');
       const result = typeof pending === 'string' ? pending : await pending;
-      if (!refresh()) return 'late';
+      if (!refresh()) {
+        lateReceipts++;
+        return 'late';
+      }
       if (result === 'failure') failures++;
       else if (result === 'success') successes++;
       else throw new Error('Invalid trial result.');
@@ -161,7 +281,10 @@ export function startTrial(baseline: Baseline, read: () => Controls) {
       }
       return result;
     } catch {
-      if (status !== 'active' || (attempt && !refresh())) return 'late';
+      if (status !== 'active' || (attempt && !refresh())) {
+        if (attempt) lateReceipts++;
+        return 'late';
+      }
       if (attempt && !receipt) failures++;
       end('error');
       return receipt ?? (attempt ? 'failure' : 'original');
@@ -170,7 +293,9 @@ export function startTrial(baseline: Baseline, read: () => Controls) {
     }
   }
 
-  return Object.freeze({
+  const trial = Object.freeze({
     apply, summary, effect, stop: () => end('user-stop'), negativeFeedback: () => end('negative-feedback'),
   });
+  audits.set(trial, audit);
+  return trial;
 }
