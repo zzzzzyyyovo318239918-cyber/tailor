@@ -62,8 +62,13 @@ export function learningCommand(home: string, project: string | undefined, args:
     case 'forget':
       requireValid(store.forget(id));
       return output({ id, forgotten: true }, 'Forgot ' + id);
-    case 'clear':
-      return output({ cleared: store.clear() }, 'No learning data for this project.');
+    case 'clear': {
+      const cleared = store.clear();
+      return output(
+        { cleared },
+        cleared ? 'Cleared learning data for this project.' : 'No learning data for this project.',
+      );
+    }
     default:
       throw new Error();
   }

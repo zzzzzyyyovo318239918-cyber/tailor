@@ -569,4 +569,14 @@ test('A1–A4/D2/D4/E1 CLI JSON, source lookup, redaction and restart', t => {
   assert.equal(cli(['list']).groups[0].grade, 'C');
   assert.equal(cli(['clear']).cleared, true);
   assert.ok(!fs.existsSync(root));
+  const emptyPlain = runCli(['--home', home, 'learning', 'clear', '--project', projectId], { env, cwd: home });
+  assert.equal(emptyPlain.exitCode, 0, emptyPlain.stderr);
+  assert.equal(emptyPlain.stdout, 'No learning data for this project.\n');
+  assert.equal(emptyPlain.stderr, '');
+  assert.equal(cli(['enable']).enabled, true);
+  const clearedPlain = runCli(['--home', home, 'learning', 'clear', '--project', projectId], { env, cwd: home });
+  assert.equal(clearedPlain.exitCode, 0, clearedPlain.stderr);
+  assert.equal(clearedPlain.stdout, 'Cleared learning data for this project.\n');
+  assert.equal(clearedPlain.stderr, '');
+  assert.ok(!fs.existsSync(root));
 });
