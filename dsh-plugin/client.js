@@ -311,8 +311,8 @@ window.__ModuleLoader__.load({
           h('div', { className: 'stat-value' + (tone ? ' ' + tone : '') }, value),
           sub ? h('div', { className: 'stat-sub' }, sub) : null);
       }
-      function statGrid(items) {
-        return h('div', { className: 'grid stats-grid' },
+      function statGrid(items, key) {
+        return h('div', { className: 'grid stats-grid', key },
           items.map((it, i) => stat(it[0], it[1], it[2], it[3], i)));
       }
       function card(title, note, children, key) {
@@ -712,6 +712,51 @@ window.__ModuleLoader__.load({
       function ProfileView(props) {
         const data = props.data;
         const pr = data.profile;
+        const dp = data.dynamic_profile;
+        const dpCard = dp
+          ? card(
+              t('动态用户画像 (ZHE-12 预留)', 'Dynamic User Profile (ZHE-12 Reserved)'),
+              dp.status === 'ready'
+                ? t('已接入 · 只读', 'Ready · Read-only')
+                : dp.status === 'unavailable'
+                  ? t('暂不可用', 'Unavailable')
+                  : t('预留槽 · 未初始化', 'Reserved slot · Uninitialized'),
+              [
+                h('p', { className: 'scope-note', key: 'dp-note' },
+                  t(
+                    '独立隔离于 ~/.tailor-profile/（三维封闭枚举：communication / workflow / expertise，零自由文本，禁止自我验证）。当前面板仅预留只读展示，写入与确认暂不在 UI 中开放。',
+                    'Isolated in ~/.tailor-profile/ (3D closed enums: communication / workflow / expertise, zero free text, no self-validation). Read-only reservation only; recording and confirmation are not enabled in the UI.',
+                  )),
+                statGrid([
+                  [t('已确认', 'Confirmed'), dp.totals.confirmed, t('仅显式确认可进入', 'Explicit user confirmation only')],
+                  [t('观察中', 'Observing'), dp.totals.observing, t('不自动升级', 'Never auto-promotes')],
+                  [t('已失效', 'Expired'), dp.totals.expired, t('停止引用', 'Stopped from use')],
+                  [t('冲突暂停', 'Conflicts'), dp.totals.conflicts, t('等待人工核对', 'Paused for review')],
+                ], 'dp-stats'),
+                ...((dp.entries || []).length === 0
+                  ? [empty(t(
+                      '尚无动态画像记录。可通过 tailor user-profile observe|confirm 在隔离目录记录。',
+                      'No dynamic profile entries yet. Use tailor user-profile observe|confirm against the isolated store.',
+                    ), 'dp-empty')]
+                  : (dp.entries || []).map((item, i) => {
+                      const stateTone = item.effectiveState === 'confirmed'
+                        ? (item.conflict ? 'warn' : 'ok')
+                        : item.effectiveState === 'observing' ? 'accent' : 'muted';
+                      return h('div', { className: 'recurring-item', key: 'dp-' + (item.id || i) },
+                        h('div', { className: 'row' },
+                          h('span', { className: 'mono' }, item.dimension + '.' + item.key + '=' + item.value),
+                          pill(item.effectiveState, stateTone),
+                          pill(item.scope, 'muted'),
+                          item.conflict ? pill(t('冲突暂停', 'Conflict'), 'warn') : null),
+                        h('div', { className: 'subrow' },
+                          t('来源：', 'Source: ') + item.sourceKind +
+                          ' · ' + t('独立证据：', 'Evidence: ') + item.evidenceCount +
+                          ' · ' + t('可引用：', 'Usable: ') + (item.usable ? t('是', 'yes') : t('否', 'no'))));
+                    })),
+              ],
+              'dynamic-profile',
+            )
+          : null;
         const cards = [];
         if (pr.totals.active_global_rules > 0) {
           for (const cat of CATS) {
@@ -739,6 +784,7 @@ window.__ModuleLoader__.load({
             [t('候选', 'Candidate'), data.counts.candidates, t('未确认，不进入说明书', 'Pending confirmation')],
           ]),
           card(t('Personal AI Manual（Tailor Profile）', 'Personal AI Manual'), t('只读', 'Read-only'), h('p', { className: 'scope-note' }, pr.scope_note)),
+          dpCard,
           pr.totals.active_global_rules === 0 ? empty(t('还没有 active 的全局规则。', 'No active global rules yet.')) : cards);
       }
 

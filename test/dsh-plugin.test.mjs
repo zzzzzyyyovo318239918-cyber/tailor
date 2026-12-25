@@ -308,3 +308,134 @@ test('state route reports a friendly error for uninitialized home and missing bu
     await missingBuild.close();
   }
 });
+
+test('DSH Manual tab renders ZHE-12 dynamic profile card read-only in both languages', async () => {
+  async function mountPanel(data) {
+    let panel, effect, cursor, nodes;
+    const slots = [];
+    const React = {
+      useState(initial) {
+        const i = cursor++;
+        if (!(i in slots)) slots[i] = initial;
+        return [slots[i], (v) => { slots[i] = typeof v === 'function' ? v(slots[i]) : v; }];
+      },
+      useEffect(fn) { effect = fn; },
+      useRef: (value) => ({ current: value }),
+      useCallback: (fn) => fn,
+      useMemo: (fn) => fn(),
+      createElement(type, props = {}, ...children) {
+        if (typeof type === 'function') return type(props);
+        const node = { ...props, tag: type, children, focus() {} };
+        if (node.ref) {
+          node.ref.current = node;
+          node.querySelectorAll = () => nodes.filter(n => n.role === 'tab');
+        }
+        nodes.push(node);
+        return node;
+      },
+    };
+    const window = { __ModuleLoader__: { load({ factory }) {
+      factory(() => React).apply({ slots: {
+        inject: (_, register) => register(),
+        register: (slot, component) => { if (slot.name === 'main') panel = component; },
+      } });
+    } } };
+    vm.runInNewContext(fs.readFileSync(path.join(PLUGIN_DIR, 'client.js'), 'utf8'), {
+      window, fetch: async () => ({ ok: true, text: async () => JSON.stringify(data) }),
+    });
+    const render = () => { nodes = []; cursor = 0; panel(); return nodes; };
+    render();
+    effect();
+    await new Promise(resolve => setImmediate(resolve));
+    return { render };
+  }
+
+  function hasText(list, text) {
+    return list.some(n => n.children.some(c => c === text));
+  }
+
+  const t = makeEnv();
+  assert.equal(runCli(['init'], { env: t.env, cwd: t.root }).exitCode, 0);
+  const uninitData = buildUiState({ home: t.home, env: t.env, cwd: t.root });
+  const uninit = await mountPanel(uninitData);
+  let nodes = uninit.render();
+  nodes.find(n => n.role === 'tab' && n.children[0] === '说明书').onClick();
+  nodes = uninit.render();
+  assert.ok(hasText(nodes, '动态用户画像 (ZHE-12 预留)'));
+  assert.ok(hasText(nodes, '预留槽 · 未初始化'));
+  assert.ok(hasText(nodes, '尚无动态画像记录。可通过 tailor user-profile observe|confirm 在隔离目录记录。'));
+  assert.equal(nodes.filter(n => n.role === 'switch').length, 0);
+  const mainNode = nodes.find(n => n.className === 'view' || n.role === 'tabpanel');
+  if (mainNode) {
+    const collectTags = (val, out = []) => {
+      if (!val) return out;
+      if (Array.isArray(val)) { for (const x of val) collectTags(x, out); return out; }
+      if (typeof val === 'object') {
+        if (val.tag === 'button') out.push(val);
+        if (val.children) collectTags(val.children, out);
+      }
+      return out;
+    };
+    assert.equal(collectTags(mainNode).length, 0, 'Manual tab must not expose write buttons');
+  }
+
+  nodes.find(n => n.tag === 'select' && n.value === 'zh').onChange({ target: { value: 'en' } });
+  nodes = uninit.render();
+  assert.ok(hasText(nodes, 'Dynamic User Profile (ZHE-12 Reserved)'));
+  assert.ok(hasText(nodes, 'Reserved slot · Uninitialized'));
+  assert.ok(!nodes.some(n => n.children.some(c => typeof c === 'string' && /[\u4e00-\u9fff]/.test(c) && c !== '简体中文')));
+
+  const readyData = {
+    ...uninitData,
+    dynamic_profile: {
+      status: 'ready',
+      writeEnabled: false,
+      grants: [],
+      dimensions: ['communication', 'workflow', 'expertise'],
+      totals: { total: 2, confirmed: 1, observing: 0, expired: 0, conflicts: 1, usable: 0 },
+      byDimension: uninitData.dynamic_profile.byDimension,
+      entries: [
+        {
+          id: 'dp-1',
+          dimension: 'communication',
+          key: 'answer-order',
+          value: 'conclusion-first',
+          scope: 'global',
+          effectiveState: 'confirmed',
+          conflict: false,
+          sourceKind: 'user-explicit',
+          evidenceCount: 1,
+          usable: true,
+        },
+        {
+          id: 'dp-2',
+          dimension: 'workflow',
+          key: 'edit-mode',
+          value: 'plan-before-edit',
+          scope: 'global',
+          effectiveState: 'confirmed',
+          conflict: true,
+          sourceKind: 'work-signal',
+          evidenceCount: 2,
+          usable: false,
+        },
+      ],
+      note: 'Isolated ready fixture.',
+    },
+  };
+  const ready = await mountPanel(readyData);
+  nodes = ready.render();
+  nodes.find(n => n.role === 'tab' && n.children[0] === '说明书').onClick();
+  nodes = ready.render();
+  assert.ok(hasText(nodes, '已接入 · 只读'));
+  assert.ok(hasText(nodes, 'communication.answer-order=conclusion-first'));
+  assert.ok(hasText(nodes, 'workflow.edit-mode=plan-before-edit'));
+  assert.ok(hasText(nodes, '冲突暂停'));
+  assert.equal(nodes.filter(n => n.role === 'switch').length, 0);
+
+  nodes.find(n => n.tag === 'select' && n.value === 'zh').onChange({ target: { value: 'en' } });
+  nodes = ready.render();
+  assert.ok(hasText(nodes, 'Ready · Read-only'));
+  assert.ok(hasText(nodes, 'Conflict'));
+  assert.ok(!nodes.some(n => n.children.some(c => typeof c === 'string' && /[\u4e00-\u9fff]/.test(c) && c !== '简体中文')));
+});
