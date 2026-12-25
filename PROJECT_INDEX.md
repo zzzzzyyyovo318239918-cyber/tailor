@@ -3,11 +3,11 @@
 Tailor 将用户确认的纠正整理成可追溯、可迁移的个人规则。先读 [固定约定](AGENTS.md)，再按任务打开专题。
 
 - 版本以 [package.json](package.json) 和 [CLI 版本常量](src/index.ts) 为准，当前均为 `0.3.0`。包含原生面板、只读 Web 面板和本地调度预览。
-- **ZHE-11 的 L1/L2/L3 已冻结；最小真实只读观察已就绪、待采集真实样本。** L1 [验收与限制](docs/ACCEPTANCE.md#l1-结项)、[L2](docs/LEARNING.md#任务三验收与冻结)、[L3](docs/TRIAL.md#l3-05-评估与审计验收) 保持冻结。新增独立隔离的 `tailor pilot` 与 [只读试点方案](docs/PILOT.md)（Antigravity 主力 / DSH 可选、纯封闭枚举、`~/.tailor-pilot/`），技能已安装至 `~/.agents/skills/tailor/`，尚未采集真实样本。接手读[当前任务](docs/context/NOW.md)和[规划顺序](docs/ISSUES.md#当前规划)。
+- **ZHE-11 的 L1/L2/L3 已冻结；8/8 最小真实只读观察已达 `green`。** L1 [验收与限制](docs/ACCEPTANCE.md#l1-结项)、[L2](docs/LEARNING.md#任务三验收与冻结)、[L3](docs/TRIAL.md#l3-05-评估与审计验收) 保持冻结。2026-12-25 在 Antigravity 完成 [8/8 只读试点](docs/PILOT.md#首轮实证结果2026-12-2588-antigravity)（准确率 92.3%、误报率 7.7%、漏识别率 14.3%、正式库零改动），接手读[当前任务](docs/context/NOW.md)和[规划顺序](docs/ISSUES.md#当前规划)。
 - 四端通过隔离安装。[T-33](docs/ACCEPTANCE.md#t-33-antigravity-app-全页插件) Windows 标准位置 agy 首装及重复验证通过，保留已有异版。DSH 侧栏和 Codex 设置页已通过 [T-32 交互回归](docs/ACCEPTANCE.md#t-32-三端面板交互)。
 - T-34 规则开关和双语界面已通过 [DSH、Antigravity 双端 v0.3.0 实机验收](docs/ACCEPTANCE.md#双端-v030-实机验收)，用户确认 Codex 设置页、规则启停和双语切换通过。开关仅更新本地规则与事件，同步单独执行。
 - [UI 需求基线](docs/UI_REQUIREMENTS.md) §6 记录宿主验证范围。Claude 插件 `0.2.1` 在 Windows Desktop 新会话通过图形与滚动[验收](docs/ACCEPTANCE.md#t-31-claude-desktop-图形与滚动)。
-- **动态用户画像是独立核心能力**，见 [ZHE-12](docs/PLAN.md#zhe-12)。关联 ZHE-11，尚未排期。画像仅辅助理解场景，不能证明自身正确或代替授权。
+- **动态用户画像是独立核心能力**，见 [ZHE-12](docs/PLAN.md#zhe-12)。关联 ZHE-11；首轮 8/8 试点中 42.9%（6/14）真实痛点归属画像，集中于 `communication`（4）、`workflow`（1）、`expertise`（1），拟作为最小三维优先设计。画像仅辅助理解场景，不能证明自身正确或代替授权。
 - 最后核验日期为 2026-12-25。
 
 ## 按需阅读

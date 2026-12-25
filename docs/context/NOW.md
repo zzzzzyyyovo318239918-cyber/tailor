@@ -1,8 +1,10 @@
 # 当前任务
 
-## ZHE-11 · 最小真实只读观察（已就绪，待攒真实样本）
+## ZHE-11 · 最小真实只读观察（8/8 已完成，green）
 
-仓库内已新增独立隔离的 `tailor pilot` 命令（[方案](../../docs/PILOT.md)、[试点协议](../../skills/tailor/PILOT.md)），仅使用封闭枚举、物理隔离于 `~/.tailor-pilot/`、零修改 L1/L2/L3 冻结内核。试点宿主支持 **Antigravity（主力）/ DSH（可选）**（按 `host` 字段区分），技能已同步至 `~/.agents/skills/tailor/`，**尚未产生真实任务观察样本**（等待在日常真实任务中显式触发「试点复盘」）。
+2026-12-25 已在真实 Antigravity 会话完成 **8/8** 只读试点并达 **`green`** 门禁（准确率 `92.3%`、误报率 `7.7%`、漏识别率 `14.3%`、正式规则库零改动），详见[试点方案与首轮实证](../../docs/PILOT.md#首轮实证结果2026-12-2588-antigravity)与[验收记录](../../docs/ACCEPTANCE.md#zhe-11-最小真实只读观察88-实机验收)。`~/.tailor-pilot/` 保留本地数据备查（未清空）。
+
+**下一线程目标**：设计 **ZHE-12 最小三维动态画像**（实证反推自 `communication=4`、`workflow=1`、`expertise=1`）+ **ZHE-11 3 项提取校准**（`collaboration` 反证误杀、对照已有 active 规则、`effect` 风险分级口径）。L1/L2/L3 冻结内核仍保持默认关闭，本轮未改源码、未推送。
 
 ## ZHE-11 · L3 已冻结
 

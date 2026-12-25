@@ -1,6 +1,6 @@
 # ZHE-11 最小真实只读观察（Real Read-Only Pilot）
 
-状态：**仓库内工具与协议已实现并通过隔离合成验证；技能已本地安装至 `~/.agents/skills/tailor/` 以待真实任务触发，5–10 任务观察数据尚未采集**。
+状态：**首轮 8/8 真实只读观察（Antigravity）已于 2026-12-25 完成并达 `green` 门禁，正式规则库零改动；`~/.tailor-pilot/` 保留本地数据备查**。
 
 本试点在不改动已冻结的 L1 / L2 / L3 内核的前提下，以最小风险验证 AI 主动复盘在真实日常任务中的识别准确率、误报率、漏识别率，以及真实痛点在「行为规则（ZHE-11）」与「动态用户画像（ZHE-12 七维）」之间的分布。
 
@@ -61,6 +61,25 @@ tailor pilot clear   [--pilot-home <dir>] [--json]
 - `tailor pilot` 显式拒绝 `--home` 参数，避免误指正式 `~/.tailor`。
 - `record` 采用独占目录锁 `.lock` 与 `.pending` 原子替换；损坏或残留锁时报错退出，不静默覆盖。
 - **回退**：执行 `tailor pilot clear` 删除 `observations.json` 并在目录为空时移除 `~/.tailor-pilot/`，对正式 `~/.tailor`、规则、候选、事件与同步目标零影响。代码侧可直接从本地 backup 标签回退。
+
+## 首轮实证结果（2026-12-25，8/8 Antigravity）
+
+- **门禁与安全**：`readiness=green`、`stopLossAlerts=[]`，正式规则库与事件日志全程零写入；打扰度 `none=7`、`low=1`。
+- **样本与指标**：
+  - 任务：`8/8`（`antigravity=8`、`dsh=0`；`research=5`、`development=1`、`review=1`、`other=1`；`self-review-only=8`）。
+  - 发现：总计 `15` 条，已评 `13` 条（`accurate=12`、`scene-only=0`、`inaccurate=1` [`normal-collaboration`]；`observe=0`、`unreviewed=2`）。
+  - `accuracyRate=92.3%`、`partialAcceptanceRate=0.0%`、`effectiveAcceptanceRate=92.3%`、`falsePositiveRate=7.7%`。
+  - 漏识别：`2` 条（`missRate=14.3%`，全为 `over-filtered`；`extract-missed=0`、`vocab-gap=0`）。
+- **缺口矩阵（14 个真实痛点）**：
+  - **动态画像 `ZHE-12`**：`6`（`42.9%`）— `communication=4`、`workflow=1`、`expertise=1`（其余 4 维均为 `0`）。
+  - **行为规则 `rule`**：`5`（`35.7%`）。
+  - **已有规则漏执行 `execution-gap`**：`3`（`21.4%`）。
+- **3 项机制发现**：
+  1. 全部 2 次 `over-filtered` 漏识别精准对应 2 条被 L1 `abstain` 静默隐藏的 `unreviewed` 事件（`counter: ["collaboration"]` + `context: "no"`）。
+  2. 3 条 `execution-gap` 中有 2 条被宿主标为 `rule: "none"`，说明收尾提取未先对照当前生效规则。
+  3. 15/15 条发现均落在 `R2`（`13`）或 `R3`（`2`），`R0/R1` 为 `0`（部分工程主题 `diagnosis`、`investigation`、`implementation` 的 `effect` 被偏高标成 `experience`）。
+- **样本边界**：单宿主（`antigravity`）、约 75 分钟窗口、`research` 占 5/8、`delivery=0`、`explicit-correction=0`。
+- **下一步**：新开线程设计 **ZHE-12 最小三维动态画像（`communication` / `workflow` / `expertise`）** 与 **ZHE-11 3 项提取校准**（不擅自改动已冻结的 L1/L2/L3 内核，须另行范围确认）。
 
 ## 合成输入示例
 

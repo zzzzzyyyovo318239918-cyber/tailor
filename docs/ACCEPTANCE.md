@@ -1,5 +1,25 @@
 # Tailor — 验收记录
 
+## ZHE-11 最小真实只读观察（8/8 实机验收）
+
+2026-12-25，在真实日常 **Antigravity** 会话中按[只读试点方案](PILOT.md)完成 **8/8** 个任务（纯手动口令「试点复盘」，纯封闭枚举隔离存储于 `~/.tailor-pilot/`）。**正式规则库零改动**：验收后核对本地规则目录最近修改时间仍早于试点开始，`events.jsonl` 末条仍为技能安装事件。
+
+| 指标 | 实测结果 | 说明 |
+|---|---|---|
+| 任务样本 | `8/8`（`antigravity=8`、`dsh=0`） | `research=5`、`development=1`、`review=1`、`other=1`；`self-review-only=8` |
+| 发现与评价 | 总计 `15` 条，已评 `13` 条 | `accurate=12`、`scene-only=0`、`inaccurate=1`（`normal-collaboration`）、`observe=0`、`unreviewed=2` |
+| 准确率 / 误报率 | `92.3%` / `7.7%` | 达 `green` 门禁，`stopLossAlerts=[]`，打扰度 `none=7` / `low=1` |
+| 漏识别率 | `14.3%`（`2/14`） | `over-filtered=2`、`extract-missed=0`、`vocab-gap=0` |
+| 缺口分布（14 个真实痛点） | `profile=6`（42.9%）、`rule=5`（35.7%）、`execution-gap=3`（21.4%） | `ZHE-12` 集中于 `communication=4`、`workflow=1`、`expertise=1`（其余 4 维均为 0） |
+
+**机制发现（仅脱敏统计，无原文或路径）**：
+
+1. 全部 2 次漏识别（`over-filtered`）精确对应 2 条被 L1 静默弃权的事件（`counter: ["collaboration"]` + `context: "no"` 触发 `abstain` 成为 `unreviewed`），并非提取漏看（`extract-missed=0`）。
+2. 3 条 `execution-gap` 中有 2 条被宿主标为 `rule: "none"`，说明收尾提取未先对照当前生效规则，易误判为新规则缺口。
+3. 15 条发现全部落入 `R2`（13）与 `R3`（2），`R0/R1` 为 0（工程类主题的 `effect` 被偏高标成 `experience`，后续接 L3 前需校准口径）。
+
+**未验证边界**：单宿主（`antigravity`，`dsh=0`）、约 75 分钟窗口、`research` 占比偏高（5/8）、`delivery=0`、`explicit-correction=0`（未验证显式纠正与自查并存的去重边界）。L1/L2/L3 保持冻结，未发布，未推送。
+
 ## L1 结项
 
 2026-12-23，ZHE-11 的 L1 本地只读原型通过合成验收，按[冻结范围](PLAN.md#l1-冻结范围)结项。日常宿主默认关闭。未发布，未启动 L2。
