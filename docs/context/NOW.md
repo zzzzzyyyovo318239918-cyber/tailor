@@ -1,11 +1,12 @@
 # 当前任务
 
-## ZHE-12 · 最小三维动态画像隔离原型 + ZHE-11 提取协议校准（已落地，228/228）
+## ZHE-12 · 三维隔离原型已落地，待真实路径验收
 
-- **ZHE-11 提取协议校准（零动冻结内核）**：已更新 [REFLECT.md](../../skills/tailor/REFLECT.md) 与 [PILOT.md](../../skills/tailor/PILOT.md)，覆盖三项首轮偏差：① 区分正常协作与可避免缺上下文摩擦，且不得静默隐藏 `abstain` / `blocked` 事件；② 不读 `~/.tailor/` 但先核对当前会话上下文已加载规则，不确定标 `unknown` 而非兜底 `none`；③ 明确 `effect` 五级判定表避免工程主题偏高标成 `experience`。`src/reflection.ts`、L1/L2/L3 冻结内核**零改动**。未同步至工作区外 `~/.agents/skills/tailor/`。
-- **ZHE-12 最小三维隔离原型**：已新增 `src/dynamic-profile.ts`、`src/dynamic-profile-cli.ts`（CLI `tailor user-profile`）与[说明文档](../DYNAMIC_PROFILE.md)，独立隔离于 `~/.tailor-profile/`（拒绝 `--home` 及与 `~/.tailor`/`~/.tailor-pilot` 重叠），仅定义三维封闭枚举（`communication` / `workflow` / `expertise`）、三态机（`observing` 永不自动升级 / `confirmed` 仅显式确认 / `expired` 停止引用）、防自证拦截（`profile-induced` / `self-rating` / `silence`）、`originId` 去重、同槽冲突暂停与临时项 TTL 失效。
-- **UI 只读预留槽**：`UiState.dynamic_profile` 与手册标签页（`profile`）已预留只读展示槽（`writeEnabled=false`、`grants=[]`），不写入磁盘、不开放 UI 编辑/确认。
-- **验证与盲区**：`npm.cmd run typecheck`、`npm.cmd run build`、`npm.cmd test` 全部通过（**228/228**）。未验证：真实浏览器/四端宿主面板的视觉验收、宿主技能同步后的跨宿主补测（`dsh=0`、`delivery=0`、`explicit-correction=0`）。
+原型与 ZHE-11 协议校准已提交 `413c861`，隔离回归 228/228，见[本月记录](history/2026-12.md#zhe-12-最小三维隔离原型--zhe-11-协议校准)与[隔离回归](../ACCEPTANCE.md#zhe-12-最小三维隔离原型与-zhe-11-协议校准隔离回归)。
+
+**下一线程目标**：用户已选定真实路径验收，在 DSH / Antigravity 面板实际打开说明书页，确认动态画像只读卡片可见、可滚动到底，并截图。先核对宿主面板调用的 `tailor` 是否指向本仓库的最新构建。
+
+待定事项：三维键值词表待用户评审；协议同步到宿主技能目录、UI 内记录或确认写操作均需另行授权。
 
 ## ZHE-11 · 最小真实只读观察（8/8 已完成，green）
 

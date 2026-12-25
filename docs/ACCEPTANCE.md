@@ -1,5 +1,20 @@
 # Tailor — 验收记录
 
+## ZHE-12 最小三维隔离原型与 ZHE-11 协议校准（隔离回归）
+
+2026-12-25，提交 `413c861`（`backup/20261225-205821`）。本节只有隔离回归证据，**不构成真实路径验收**。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| ZHE-11 协议校准 | 仅改 [REFLECT.md](../skills/tailor/REFLECT.md) 与 [PILOT.md](../skills/tailor/PILOT.md)，覆盖首轮 3 项偏差。`src/reflection.ts` 与 L1/L2/L3 冻结内核零改动。未同步到宿主技能目录，真实试点中的校准效果未验证。 |
+| ZHE-12 隔离原型 | [dynamic-profile.test.mjs](../test/dynamic-profile.test.mjs) 6 项覆盖隔离目录、封闭词表与不回显、`observing` 不自动升级、`originId` 去重、防自证拦截、显式确认、冲突暂停、失效与重新确认、TTL、坏档失败关闭和 `clear` 零影响。 |
+| UI 只读预留槽 | [ui.test.mjs](../test/ui.test.mjs) 新增 1 项，校验 `UiState.dynamic_profile` 未初始化时零写入、有数据时只读投影（`writeEnabled=false`、`grants=[]`）。 |
+| 工程回归 | `npm.cmd run typecheck`、`npm.cmd run build` 通过，`npm.cmd test` **228/228**，`git diff --check` 干净。 |
+
+**已知限制**：`confirm` 只校验输入中的 `explicitConfirmation: true`，无法从技术上区分用户是否真的确认，与 `tailor add` 一样依赖宿主协议约束。三维的键值词表由实现方拟定，尚待用户评审。UI 仅为只读预留，UI 内记录或确认需另行范围审批。
+
+**未验证**：四端宿主面板中的显示与滚动、Claude 插件 `claude plugin test`、DSH 样本、`delivery` 和明确纠正场景。
+
 ## ZHE-11 最小真实只读观察（8/8 实机验收）
 
 2026-12-25，在真实日常 **Antigravity** 会话中按[只读试点方案](PILOT.md)完成 **8/8** 个任务（纯手动口令「试点复盘」，纯封闭枚举隔离存储于 `~/.tailor-pilot/`）。**正式规则库零改动**：验收后核对本地规则目录最近修改时间仍早于试点开始，`events.jsonl` 末条仍为技能安装事件。
