@@ -201,8 +201,7 @@ function bridgeScript(stateJson: string, version: string, antigravity = false, c
       '--color-background-tertiary': '--panel-2',
       '--color-text-primary': '--ink',
       '--color-text-secondary': '--muted',
-      '--color-border-primary': '--line',
-      '--color-text-link': '--accent'
+      '--color-border-primary': '--line'
     };
     Object.keys(map).forEach(function (key) {
       if (typeof vars[key] === 'string' && vars[key]) root.style.setProperty(map[key], vars[key]);
