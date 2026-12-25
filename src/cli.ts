@@ -56,6 +56,8 @@ import { buildPruneReport, formatPruneMarkdown } from './prune.js';
 import { formatSchedule, previewSchedule } from './schedule.js';
 import { previewReflection } from './reflection.js';
 import { learningCommand } from './learning-cli.js';
+import { resolvePilotHome } from './pilot.js';
+import { pilotCommand } from './pilot-cli.js';
 import { buildUiState, startUiServer, type UiLaunchOptions } from './ui.js';
 import { startMcpStdio, type McpLaunchOptions } from './mcp.js';
 
@@ -108,6 +110,7 @@ Usage:
                     [--source session|retro] [--project <dir>] [--json]
   tailor prune [--days <n>] [--json]
   tailor reflect
+  tailor pilot status|record|list|summary|clear [--pilot-home <dir>] [--json]
   tailor learning status|enable|disable|record|list|clear --project <uuid> [--json]
   tailor learning show|reject|forget <id> --project <uuid> [--json]
   tailor schedule "<task>" [--project <dir> | --thread <uuid>] [--effort <level>]
@@ -151,6 +154,8 @@ learning is off by default. Pipe one structured observation to record. Proposals
 are inactive. Forget an evidence or rejection ID. Clear removes this project's L2 data.
 reflect previews L1 self-review. Pipe one JSON object with a facts array to stdin.
 It emits JSON only, reads no history or store, and never writes or authorizes actions.
+pilot stores isolated read-only observation verdicts in ~/.tailor-pilot (override with
+--pilot-home or TAILOR_PILOT_HOME). It never reads or writes ~/.tailor or rules.
 schedule previews a new thread or a text-only queue message. Levels are auto (default),
 low, medium, high and xhigh. Existing thread effort stays unchanged. Nothing is sent.
 ui starts a local read-only web panel bound to 127.0.0.1 (default port 7575). It shows
@@ -1329,6 +1334,32 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
       case 'reflect':
         result = cmdReflect(rest, environment);
         break;
+      case 'pilot': {
+        const wantsJson = rest.includes('--json');
+        if (leadingHome !== undefined || rest.includes('--home') || rest.some(arg => arg.startsWith('--home='))) {
+          const message = 'pilot uses --pilot-home or TAILOR_PILOT_HOME to stay isolated from ~/.tailor.';
+          return {
+            exitCode: 1,
+            stdout: '',
+            stderr: (wantsJson ? JSON.stringify({ error: message }) : message) + '\n',
+          };
+        }
+        try {
+          parsed = parseArgs(rest, { values: ['pilot-home'], booleans: ['json'], strictValues: true });
+          const pilotHome = resolvePilotHome(parsed.values['pilot-home'], ctx.env, ctx.cwd);
+          return pilotCommand(pilotHome, ctx.env, ctx.cwd, parsed.positionals, !!parsed.booleans.json, environment.readStdin);
+        } catch (error) {
+          const message =
+            error instanceof Error && error.message === 'Pilot data path must stay isolated from Tailor home.'
+              ? error.message
+              : 'Invalid pilot request or unavailable pilot data.';
+          return {
+            exitCode: 1,
+            stdout: '',
+            stderr: (wantsJson ? JSON.stringify({ error: message }) : message) + '\n',
+          };
+        }
+      }
       case 'schedule':
         parsed = parseArgs(rest, {
           ...specFor(['project', 'thread', 'effort', 'child', 'child-effort'], ['json']),

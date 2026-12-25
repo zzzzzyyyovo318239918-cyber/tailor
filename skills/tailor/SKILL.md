@@ -11,6 +11,10 @@ Tailor keeps the user's corrections as confirmed, sourced rules and syncs them i
 
 For an explicitly enabled synthetic L1 evaluation, follow the [closeout protocol](REFLECT.md) instead of the capture steps below. At task close, check for avoidable work even without a correction. Pipe the structured facts to `tailor reflect` once. Skip this path when disabled or unavailable. Never use the output as a quote, rule, candidate, correction event, profile update, operation approval or sync request. No automatic hook is installed.
 
+## ZHE-11 read-only pilot (explicit trigger only)
+
+When the user explicitly says `试点复盘` after a delivered answer, follow [PILOT.md](PILOT.md) instead of the capture steps below. Keep it strictly read-only and isolated via `tailor pilot` (never touch `~/.tailor`, never run `add`/`candidate`/`confirm`/`correction`/`sync`).
+
 ## Before you start
 
 1. Check the CLI: run `tailor --version` in the shell (on Windows PowerShell, use `tailor.cmd --version` if script execution is blocked). If it is missing, tell the user how to install it (`npm install && npm run build && npm link` in the Tailor repo) and stop. **Never edit `AGENTS.md` / `CLAUDE.md` by hand.**
