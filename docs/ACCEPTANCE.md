@@ -1,5 +1,18 @@
 # Tailor — 验收记录
 
+## ZHE-12 只读画像卡片三端实机验收
+
+2026-12-25，代码提交 `7f5c1ae`（`backup/20261225-231033`）。在隔离回归 `413c861` 基础上补齐 DSH 前端卡片、完成 Antigravity 已安装插件原位更新，并通过用户人工三端实机核验。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| DSH 前端补齐 | [dsh-plugin/client.js](../dsh-plugin/client.js) `ProfileView` 补齐 `动态用户画像 (ZHE-12 预留)` 只读卡片（对齐 `src/ui-page.ts`，中英双语、无写控件）；[test/dsh-plugin.test.mjs](../test/dsh-plugin.test.mjs) 新增双语与未初始化/已接入态单测。`npm.cmd run typecheck`、`npm.cmd run build`、`npm.cmd test` **229/229**、`git diff --check` 通过。 |
+| 宿主安装核对与原位更新 | 全局 `tailor` 与 DSH `dsh-tailor-panel` 通过 Junction 指向仓库最新构建。Antigravity 原副本 `~/.gemini/config/plugins/tailor` 滞后于 `413c861`；先完整备份 19 个文件并记录 SHA-256，退出 Antigravity App 后经官方 `agy plugin install` 原位更新。复核已安装副本与 `antigravity-plugin/` **20/20** 文件（含 `dist/` 14/14，新增 `dist/dynamic-profile.js`）SHA-256 零差异；`agy plugin list --json` 显示 `tailor v0.3.0 / enabled / dashboard`；重启后 `server.mjs` 已切换至新进程。 |
+| 只读与零写入验证 | 直接调用已安装 Antigravity `dist/ui.js` 的 `buildUiState` 返回 `dynamic_profile.status="uninitialized"`、`writeEnabled=false`、`grants=[]`。验收前后 `~/.tailor-profile/` 均不存在（零写入），`~/.tailor/` 零改动。 |
+| 实机核验 | 用户已人工核验 **DSH、Antigravity、Codex** 三端面板说明书页中的 `动态用户画像 (ZHE-12 预留)` 只读卡片，三端均通过。 |
+
+**未验证边界**：Claude Code 面板侧、三维词表评审、向 `~/.tailor-profile/` 写入真实数据、UI 内记录/确认写操作范围审批、ZHE-11 协议同步到宿主技能目录均不在本轮范围内。未推送远端。
+
 ## ZHE-12 最小三维隔离原型与 ZHE-11 协议校准（隔离回归）
 
 2026-12-25，提交 `413c861`（`backup/20261225-205821`）。本节只有隔离回归证据，**不构成真实路径验收**。
