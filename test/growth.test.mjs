@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { runCli } from '../dist/cli.js';
 import { buildReport, formatReportMarkdown, GROWTH_SCOPE_NOTE } from '../dist/report.js';
+import { buildPruneReport } from '../dist/prune.js';
 
 function makeEnv() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tailor-growth-test-'));
@@ -216,4 +217,65 @@ test('report --json and markdown expose the growth block; malformed events do no
   assert.match(md.stdout, /Recurrence rate: 1\/2 = 50\.0%/);
   assert.match(md.stdout, /Previous window: no baseline/);
   assert.match(md.stdout, /skipped 2 unreadable event line\(s\)/);
+});
+
+test('report.growth.prune aligns with buildPruneReport 30-day default window and forwards env/cwd', () => {
+  const t = makeEnv();
+  const customDshHome = path.join(t.root, 'custom-dsh');
+  const otherDshHome = path.join(t.root, 'other-dsh');
+  fs.mkdirSync(customDshHome, { recursive: true });
+  fs.mkdirSync(otherDshHome, { recursive: true });
+  const env = { ...t.env, DSH_HOME: customDshHome };
+  const otherEnv = { ...t.env, DSH_HOME: otherDshHome };
+
+  assert.equal(t.run(['init'], { env }).exitCode, 0);
+  assert.equal(t.run(['add', 'Lead with the conclusion.', '--category', 'communication'], { env }).exitCode, 0); // r-0001
+  assert.equal(t.run(['candidate', 'Mid-age draft.', '--quote', 'fifteen days', '--category', 'output'], { env }).exitCode, 0); // c-0001
+  assert.equal(t.run(['candidate', 'Stale draft.', '--quote', 'thirty-five days', '--category', 'output'], { env }).exitCode, 0); // c-0002
+
+  const setCandidateUpdated = (id, iso) => {
+    const file = path.join(t.home, 'candidates', `${id}.md`);
+    const text = fs.readFileSync(file, 'utf8');
+    fs.writeFileSync(file, text.replace(/^updated: ".*"$/m, `updated: ${JSON.stringify(iso)}`), 'utf8');
+  };
+  const now = new Date('2026-12-20T12:00:00+08:00');
+  const daysAgo = (n) => new Date(now.getTime() - n * 24 * 60 * 60 * 1000).toISOString();
+  setCandidateUpdated('c-0001', daysAgo(15));
+  setCandidateUpdated('c-0002', daysAgo(35));
+
+  seedEvents(t.home, [
+    correction(daysAgo(15), 'repeat one', 'r-0001'),
+    correction(daysAgo(15), 'repeat two', 'r-0001'),
+  ]);
+
+  const legacyPath = path.join(customDshHome, 'AGENTS.md');
+  fs.writeFileSync(legacyPath, '# Legacy\n' + 'x'.repeat(54000) + '\n', 'utf8');
+  assert.equal(t.run(['import', legacyPath], { env }).exitCode, 0);
+
+  const report = buildReport({ home: t.home, days: 7, now, env, cwd: t.root });
+  const prune = buildPruneReport({ home: t.home, now, env, cwd: t.root });
+  assert.equal(report.growth.corrections_total, 0);
+  assert.deepEqual(report.growth.prune, {
+    high_recurrence: prune.high_recurrence.items.length,
+    pending_candidates: prune.pending_candidates.items.length,
+    near_duplicates: prune.near_duplicates.items.length,
+    budget: prune.budget.items.length,
+  });
+  assert.deepEqual(report.growth.prune, {
+    high_recurrence: 1,
+    pending_candidates: 1,
+    near_duplicates: 0,
+    budget: 0,
+  });
+
+  const explicit = buildReport({ home: t.home, days: 7, pruneDays: 7, now, env, cwd: t.root });
+  assert.deepEqual(explicit.growth.prune, {
+    high_recurrence: 0,
+    pending_candidates: 2,
+    near_duplicates: 0,
+    budget: 0,
+  });
+
+  const shiftedEnv = buildReport({ home: t.home, days: 7, now, env: otherEnv, cwd: t.root });
+  assert.equal(shiftedEnv.growth.prune.budget, 1);
 });

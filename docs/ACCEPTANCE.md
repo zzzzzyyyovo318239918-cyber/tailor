@@ -1,5 +1,297 @@
 # Tailor — 验收记录
 
+## ZHE-12 v3（UI v1.7）三端实机验收
+
+2026-12-26，Windows。实现提交 `e09ea91`（`backup/20261226-180431`）与 DSH `version === 3` 失败关闭补丁 `3c1dae7`（`backup/20261226-181326`），契约基线 `8722db4`（`backup/20261226-175320`）。仅操作隔离目录 `~/.tailor-profile/`，正式库、试点库与同步目标零改动，未接入同步，未推送远端。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| 插件更新与阶段 A（`v2` 只读 `legacy`）核验 | 先完整备份 `~/.gemini/config/plugins/tailor` 全部 **21** 个文件及 SHA-256 清单、备份现网 `v2` 文件并记录 **18** 项受保护基线；`agy plugin validate --strict` 通过；App 运行中 `agy plugin install` 因占用安全拒绝且未损坏（与备份 **21/21** 一致、无残留 `.install-*`）；用户退出 App 执行官方 `agy plugin install` 更新后复核 **21/21 SHA-256 零差异、`EXTRA=0`**，`agy plugin list --json` 显示 `tailor v0.3.0 / enabled / dashboard`。阶段 A 三端截图确认 Antigravity 已显示 v1.7 `legacy (v1/v2)` 只读提示，同时实机捕获 DSH 未重启旧后端 ESM 缓存返回 `version: 2` 导致前端误显可写的风险，当场补齐 `dsh-plugin/client.js` 的 `dp.version === 3` 失败关闭护栏（`3c1dae7`，不改动 `antigravity-plugin/`）。 |
+| `v2` 非破坏归档、三类护栏实测与 `v3` 合成样例 | 经用户授权非破坏移动旧 `v2` 文件至目录外归档并核验 SHA-256 一致、保留一键恢复命令；空库实测三类 `ai-update` 护栏（显式指令、隐性/面向 AI 约束、心理/MBTI 定性标签）**3/3 拒收**且不回显原文、零建文件；注入合成双区样例后 `nudge.updatesSinceAck=3 / shouldNudge=true`、`formalRulesTouched=0`。 |
+| 阶段 B 三端实机走查与终态 | 用户重启 DSH Desktop / Codex 并刷新 Antigravity App 完成三端双区免审核交互审查。终态隔离库 `version=3`、`totals={total:7, active:3, activeUser:1, activeAi:2, history:4}`、`revisions={background:{user:4, ai:4}, collaboration:{user:0, ai:1}, cognition:{user:0, ai:0}, boundaries:{user:0, ai:0}}`、`budget={userPoolBytes:132/1800, aiPoolBytes:186/1800, totalActiveBytes:318/3600}`、`nudge.updatesSinceAck=0`（用户写操作自动归零）、`formalRulesTouched=0`。 |
+| Web 只读与受保护基线零改动复核 | 实启 `tailor ui --port 0` 在 `legacy` 与 `v3 ready` 两态下均验证 `GET /` `200`（无写控件/无 `/api/profile`/无旧审批与复制提示按钮）、`GET /api/state` `200`（`writeEnabled=false`、`grants=[]`）、`POST /api/profile` 返回 `405 (Allow: GET)`。验收后复核 **18/18** 受保护基线项（`~/.tailor/`、`~/.tailor-pilot/observations.json`、`~/.dsh/AGENTS.md`、`~/.codex/AGENTS.md` 及仍缺失的 `~/.claude/CLAUDE.md`）哈希与修改时间均零变化。 |
+
+**未验证边界**：阶段 2 独立画像同步区块未立项、未接入 `tailor sync`；未推送远端。（注：Claude Desktop / Claude Code 原生面板专项已停止开发，保留只读存量，不纳入后续实机验收范围。）
+
+## ZHE-12 v3（UI v1.7）隔离回归
+
+2026-12-26，Windows、Node.js。提交 `e09ea91` + `3c1dae7`，契约基线 `8722db4`。使用临时目录与合成数据，`npm.cmd run typecheck`、`npm.cmd run build`（含 `antigravity-plugin/dist`）、`npm.cmd test`（**245/245** 全部通过、0 失败、0 跳过）及 `git diff --check` 全部通过。
+
+| 范围 | 自动化证据 |
+|---|---|
+| 存储与 `legacy` 保护 | `version: 3` 双区独立版本号 `revisions[card].user / .ai`；`v1` 与 `v2` 文件统一识别为只读 `legacy` 拒写且不暴露原正文、不建 `.lock`；未来版本/损坏/非法 `zone-actor` 配对/超池均拒写。 |
+| UTF-8 字节上限与双池独立配额 | 单区 `1–600 B`（含 3 字节中文与 4 字节 emoji）、用户池 `≤1,800 B` + AI 池 `≤1,800 B`（独立防挤占，活跃总顶 `3,600 B`）、`basis` `1–360 B`、请求 `≤8 KiB`、单文件 `≤1 MiB`；超限拒写不截断。 |
+| 强化三类 `ai-update` 护栏 | 拦截显式指令、隐性/面向 AI 约束句式、心理/性格/MBTI/九型人格定性标签（错误不回显原文）；放行合规客观陈述句及用户手动 `user-save` / `ai-save`。 |
+| 双区解耦状态机与 3 次轻提示 | 双区互不影响；AI 区经用户编辑或清空后仍可免审核 `ai-update` 并全量保留 `history`；双区各自支持从同卡同区历史回退；`nudge.updatesSinceAck` 累计 `3` 次置 `shouldNudge=true`，`ack-nudge` 或任意用户写操作归零。 |
+| 三端 UI 与安全网关 | 移除全部审批流与「复制 AI 整理提示」按钮；对齐 v1.7 双语文案表、顶部双池预算条、实时 UTF-8 字节计数与全量 `history`；DSH `client.js` 新增 `dp.version === 3` 失败关闭护栏；MCP `setProfile` 与 DSH `POST /tailor-dsh/api/profile` 仅放行用户 4 动作并拒绝 `ai-update`/`ack-nudge`；Web 与 Claude Code 严格只读。 |
+
+## ZHE-12 v2.1 阶段 1.5 三端实机验收与体验结论
+
+2026-12-26，Windows。代码提交 `1164e98`（`backup/20261226-172248`），契约基线 `fa53720`（`backup/20261226-171825`）。仅操作隔离目录 `~/.tailor-profile/`，正式库、试点库与同步目标零改动，未接入同步，未推送远端。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| Antigravity 插件更新与链接核验 | 经用户授权先完整备份 `~/.gemini/config/plugins/tailor` 全部 **21** 个文件并生成 SHA-256 清单，同时备份原 `dynamic-profile.json`。`agy plugin validate --strict` 通过；App 运行中 `agy plugin install` 因占用安全拒绝且未损坏（与备份 **21/21** 一致、无残留 `.install-*`）。用户退出 App 后执行官方 `agy plugin install` 更新成功，复核已安装副本与 `antigravity-plugin/` **`21/21` SHA-256 零差异、`EXTRA_COUNT=0`**，`agy plugin list --json` 显示 `tailor v0.3.0 / enabled / dashboard`。DSH Desktop 与 Codex 全局 npm Junction 均直指最新构建。 |
+| 实机 `observe` 语态护栏与样例准备 | 对隔离库实测 `observe` 指令语态与性格定性标签 **2/2 拒收**（返回受控错误、未回显原文、零写入）；注入 6 条合成观察（含 `supersedesId` 触发 `expired / ai-updated`、`nudge.updatesSinceAck=6 / shouldNudge=true`），注入后 `confirmed=4` 未改动、`formalRulesTouched=0`。 |
+| 三端实机走查与终态 | 用户完成 Antigravity App / DSH Desktop / Codex 三端走查。终态隔离库 `version=2`、`totals={total:23, confirmed:4, observing:1, expired:18}`、`revisions={background:6, collaboration:1, cognition:2, boundaries:4}`、`nudge.updatesSinceAck=0`（用户操作已自动归零）、`formalRulesTouched=0`。 |
+| Web 只读与基线零改动复核 | 实启 `tailor ui --port 0`：`GET /` `200`（无 `/api/profile`、无 `window.__tailorSetProfile` 注入）、`GET /api/state` `200`（`writeEnabled=false`、`grants=[]`）、`POST /api/profile` 与 `POST /api/state` 均返回 `405 (Allow: GET)`。对照验收前基线，**`17/17`** 项（`~/.tailor/`、`~/.tailor-pilot/observations.json`、`~/.dsh/AGENTS.md`、`~/.codex/AGENTS.md` 及仍不存在的 `~/.claude/CLAUDE.md`）哈希与修改时间均零变化。 |
+
+**实机体验发现与 ZHE-12 v3 方向决议（无真实画像正文）：**
+
+- 实机走查确认：**单条「采用 / 改写后采用」默认整卡替换**与**多选「合并所选进草稿」默认保留原正文**存在语义割裂，且候选审批流（`待审核 / 采用 / 改写后采用 / 合并进草稿 / 驳回`）整体增加了不必要的用户心智负担。
+- 用户已拍板下一阶段演进为 **ZHE-12 v3（双区免审核 · 知情可编辑 · 陈述句 + 严格字数/资源上限）**，新开窗口先按 `UI-R-12` 修订契约文档并经确认后再进入实现：
+  1. 取消全部待审核/采用/改写/合并/驳回审批流；每卡保留 **「我的说明（用户手写，AI 永不覆盖）」** + **「AI 自动画像（AI 免审核更新客观陈述句，保留依据与完整历史，用户随时可编辑/清空/回退）」**；
+  2. 仅允许客观陈述句，禁止写成对 AI 的行为规则或性格定性；
+  3. 累计 **3** 次 AI 更新在对话末尾单行非阻塞轻提示一次（单次会话最多一次，沉默不作确认）；
+  4. 为单区与整体四卡总画像设定严格字数上限，避免过度占用上下文资源。
+
+**未验证边界**：Claude Desktop 本轮未重开实机复测；ZHE-12 v3 契约与实现尚未开始；未接入 `tailor sync`（阶段 2 仍另行立项审批）；未推送远端。
+
+## ZHE-12 v2.1 阶段 1.5 隔离回归
+
+2026-12-26，Windows、Node.js 24。契约确认基线 `fa53720`（`backup/20261226-171825`）。使用临时目录和合成数据，`npm.cmd run typecheck`、`npm.cmd run build`（含 Antigravity 分发构建）和 `npm.cmd test` 全部通过，全套 **250/250**，零失败、零跳过。
+
+| 范围 | 自动化证据 |
+|---|---|
+| 语态护栏（`observe`-only） | 拦截中英文行为指令语态（「必须/禁止/不要…」/`Always`/`Never`+动作）及性格定性标签（`MBTI`/`完美主义`等），错误不回显原文；放行客观工作描述及用户手写 `save`、`rewrite-accept`、`merge-accept`。 |
+| 双层分治与 `supersedesId` | AI 通过 `supersedesId` 仅能更新同卡活跃 `observing`（旧项转 `expired / ai-updated`），禁止触碰 `confirmed`、跨卡或已失效项；单卡活跃 `observing` 上限 `5` 条，超限拒收，带合法 `supersedesId` 可替换更新。 |
+| `merge-accept` 与两段式整理 | 原子合并 2–10 条同卡同 `baseRevision` 观察，写入 `derivedFromIds`，旧 `confirmed` 转 `superseded`，所选转 `accepted`，未选转 `stale`；拒绝 `<2` 条、重复、跨卡、已失效及混用 `derivedFrom` + `derivedFromIds`。面板多选确定性拼接去重并支持纯本地「复制 AI 整理提示」回退只读文本框，零外部 API 请求。 |
+| 轻提示与 v2 兼容 | `nudge.updatesSinceAck` 跨卡累计达 `3` 次置 `shouldNudge=true`；`ack-nudge`（空库零写入）与任意用户动作均归零；既有阶段 1 `version: 2` 文件（无 `nudge` 字段）零迁移兼容加载。 |
+| 跨端文案与历史口径 | `UI_PAGE` 与 DSH 面板统一「`AI 建议 · 待审核` / `历史记录 (N)` / `仅本地保存 · 不同步` / `回退到草稿` / `确认改写后采用` / `确认合并保存` / `已更新`」；`UI_PAGE` 历史区对齐全量 `expired` 并仅对用户版本提供回退按钮；英文模式零漏出中文；`dp-select` 旧枚举回归护栏保留（多选框使用 `dp-pick-`）。 |
+| MCP 与 DSH 安全边界 | Codex / Antigravity `setProfile` 放行 `merge-accept` 并拒绝 `observe` / `ack-nudge`；DSH `POST /tailor-dsh/api/profile` 拒绝 `ack-nudge` / `observe`。Web 与缓存快照零编辑控件。 |
+
+**未验证边界**：本轮仅执行隔离自动化回归，**未安装或更新任何宿主插件**，未触碰 `~/.tailor/`、`~/.tailor-profile/`、`~/.tailor-pilot/` 或同步目标，未接入 `tailor sync`，未推送远端；**尚不构成 ZHE-12 v2.1 / UI v1.6 三端实机验收**。
+
+## ZHE-12 v2 阶段 1 三端实机验收
+
+2026-12-26，Windows。验收代码提交 `ed05b41`（`backup/20261226-162555`），契约基线 `38854e2`。仅操作隔离目录 `~/.tailor-profile/`，正式库、试点库与同步目标零改动，未接入同步，未推送远端。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| 验收前置（经用户逐项授权） | 非破坏归档遗留 `version: 1` 的 `~/.tailor-profile/dynamic-profile.json` 至目录外并保留回滚命令；只读 `tailor user-profile status --json` 与 `tailor ui --json` 均返回 `status="uninitialized"`、`version=2`、`writeEnabled=false`、`grants=[]` 且零写入。备份 `~/.gemini/config/plugins/tailor` 全部 21 个文件（旁侧独立保存 SHA-256 清单），退出 Antigravity App 后经官方 `agy plugin validate --strict` 与 `agy plugin install` 原位更新；重开后逐文件核对 **21/21** 文件与 `antigravity-plugin/` SHA-256 零差异，`agy plugin list --json` 显示 `tailor v0.3.0 / enabled / dashboard`。DSH（`dsh-tailor-panel` Junction）与 Codex（`tailor.cmd mcp` 经全局 npm Junction）直指最新构建。 |
+| Antigravity App | 左侧 `Plugins` → `Tailor` →「说明书」：空态四张选填纯文字卡片（无旧 18 键下拉框、无批量清空或同步按钮）、双语切换保留正文、保存/刷新/取消、撤回与历史回退（`background` 经历保存 → 撤回 → `derivedFrom` 回退保存 → 撤回，`revision=4`、`2` 条 `expired / user-retracted`）、滚到底部页脚无遮挡。 |
+| DSH Desktop | 左侧栏 `Tailor` →「说明书」：跨端读取四卡与历史；手写保存触发同卡旧 `observing` 自动转 `expired / stale`；驳回候选（`expired / rejected`，空卡不变）；采用候选（`expired / accepted` + 新建 `confirmed`，同卡另一基于旧版本的候选同步转 `expired / stale`）；双语切换与滚到底部页脚无遮挡。 |
+| Codex | 插件管理 → Tailor → 打开设置 →「说明书」：跨端读取最新状态；改写后采用（原正文转 `expired / superseded`、候选转 `expired / accepted`、新建 `confirmed` 并保留 `derivedFrom`）；刷新持久化；双语切换与底部无宿主聊天输入条遮挡。 |
+| 最终隔离库与边界复核 | `~/.tailor-profile/dynamic-profile.json` 终态为 `version=2`、`revisions={background:5, collaboration:1, cognition:2, boundaries:1}`、`totals={total:14, confirmed:4, observing:0, expired:10}`、`formalRulesTouched=0`。启动真实 `tailor ui --port 0` 实测 `GET /` `200`（无写控件/无 `/api/profile`）、`GET /api/state` `200`（`writeEnabled=false`、`grants=[]`）、`POST /api/profile` 与 `POST /api/state` 均返回 `405 (Allow: GET)`。静态复核 `claude-plugin/plugins/tailor/hooks/register.js` 无写通道与画像写操作。`~/.tailor/`（`config.json`、`events.jsonl`、`rules/`）、`~/.tailor-pilot/observations.json`、`~/.dsh/AGENTS.md`、`~/.codex/AGENTS.md` 验收前后哈希与修改时间均零变化，`~/.claude/CLAUDE.md` 仍不存在。 |
+
+**实机体验发现（无真实画像正文或依据）：**
+
+1. **AI 提议易滑向行为规则**：首轮构造的合成候选仍偏行为指令口气；用户明确指出画像应客观描述背景与协作特征，不应写成行为规则。后续引入 AI 自动提议画像时需补齐独立提议协议与语态护栏。
+2. **同卡多候选采一消余的直觉落差**：按当前契约（每条建议为整卡全文替换），当前卡版本推进后，同卡其余基于旧版本的候选统一转 `expired / stale` 以防误覆盖；实机中当同卡存在看似互补的建议时，直接消失且面板不可回看会引发困惑，后续可评估增加原因提示或互补参考机制。
+3. **轻微跨端文案差异**：DSH 显示「历史记录 / AI 建议 · 待审核」，Codex 与 Antigravity 显示「历史版本 / 待审核建议」，不影响功能。
+
+**未验证边界**：跨端并发冲突保存保留草稿本轮未在真实宿主显式触发（已由隔离自动化覆盖）；Claude Desktop 本轮未重开实机复测（仅静态复核只读路径）；未接入 `tailor sync`（阶段 2 另行立项），未推送远端。
+
+## ZHE-12 v2 阶段 1 隔离回归
+
+2026-12-26，Windows、Node.js 24。契约基线 `38854e2`。使用临时目录和合成数据，`npm run typecheck`、`npm run build`（含 Antigravity 分发构建）和 `npm test` 通过，全套 **245/245**，无跳过。
+
+| 范围 | 自动化证据 |
+|---|---|
+| 存储和 CLI | 四卡、400/401 字、依据 120/121 字、请求 8192/8193 字节、UTF-8、旧库及损坏数据拒写、候选去重与防自证、撤回回退、同卡双进程只允许一个保存成功 |
+| 隔离 | 正式库、试点库和目标文件快照未变，拒绝路径重叠、链接绕过和非法写入。版本 1 不迁移，不提供清空命令 |
+| DSH 与 MCP Apps | DSH 本地同源与会话校验，Codex / Antigravity 限应用内操作。覆盖编辑、刷新、三种候选裁决、过期冲突、历史回退与脚本片段纯文字展示 |
+| 只读端 | Web 的 GET、非 GET 拒绝与编辑入口缺失已回归。Claude Code 维持原只读路径，未做新一轮宿主实测 |
+
+本轮未安装或更新任何宿主插件。模拟面板和本地协议测试不能替代真实宿主验收。三端实际编辑体验与隔离写入仍待核验，未接入画像同步。
+
+## ZHE-12 只读画像卡片三端实机验收
+
+2026-12-25，代码提交 `7f5c1ae`（`backup/20261225-231033`）。在隔离回归 `413c861` 基础上补齐 DSH 前端卡片、完成 Antigravity 已安装插件原位更新，并通过用户人工三端实机核验。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| DSH 前端补齐 | [dsh-plugin/client.js](../dsh-plugin/client.js) `ProfileView` 补齐 `动态用户画像 (ZHE-12 预留)` 只读卡片（对齐 `src/ui-page.ts`，中英双语、无写控件）；[test/dsh-plugin.test.mjs](../test/dsh-plugin.test.mjs) 新增双语与未初始化/已接入态单测。`npm.cmd run typecheck`、`npm.cmd run build`、`npm.cmd test` **229/229**、`git diff --check` 通过。 |
+| 宿主安装核对与原位更新 | 全局 `tailor` 与 DSH `dsh-tailor-panel` 通过 Junction 指向仓库最新构建。Antigravity 原副本 `~/.gemini/config/plugins/tailor` 滞后于 `413c861`；先完整备份 19 个文件并记录 SHA-256，退出 Antigravity App 后经官方 `agy plugin install` 原位更新。复核已安装副本与 `antigravity-plugin/` **20/20** 文件（含 `dist/` 14/14，新增 `dist/dynamic-profile.js`）SHA-256 零差异；`agy plugin list --json` 显示 `tailor v0.3.0 / enabled / dashboard`；重启后 `server.mjs` 已切换至新进程。 |
+| 只读与零写入验证 | 直接调用已安装 Antigravity `dist/ui.js` 的 `buildUiState` 返回 `dynamic_profile.status="uninitialized"`、`writeEnabled=false`、`grants=[]`。验收前后 `~/.tailor-profile/` 均不存在（零写入），`~/.tailor/` 零改动。 |
+| 实机核验 | 用户已人工核验 **DSH、Antigravity、Codex** 三端面板说明书页中的 `动态用户画像 (ZHE-12 预留)` 只读卡片，三端均通过。 |
+
+**未验证边界**：Claude Code 面板侧、三维词表评审、向 `~/.tailor-profile/` 写入真实数据、UI 内记录/确认写操作范围审批、ZHE-11 协议同步到宿主技能目录均不在本轮范围内。未推送远端。
+
+## ZHE-12 最小三维隔离原型与 ZHE-11 协议校准（隔离回归）
+
+2026-12-25，提交 `413c861`（`backup/20261225-205821`）。本节只有隔离回归证据，**不构成真实路径验收**。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| ZHE-11 协议校准 | 仅改 [REFLECT.md](../skills/tailor/REFLECT.md) 与 [PILOT.md](../skills/tailor/PILOT.md)，覆盖首轮 3 项偏差。`src/reflection.ts` 与 L1/L2/L3 冻结内核零改动。未同步到宿主技能目录，真实试点中的校准效果未验证。 |
+| ZHE-12 隔离原型 | [dynamic-profile.test.mjs](../test/dynamic-profile.test.mjs) 6 项覆盖隔离目录、封闭词表与不回显、`observing` 不自动升级、`originId` 去重、防自证拦截、显式确认、冲突暂停、失效与重新确认、TTL、坏档失败关闭和 `clear` 零影响。 |
+| UI 只读预留槽 | [ui.test.mjs](../test/ui.test.mjs) 新增 1 项，校验 `UiState.dynamic_profile` 未初始化时零写入、有数据时只读投影（`writeEnabled=false`、`grants=[]`）。 |
+| 工程回归 | `npm.cmd run typecheck`、`npm.cmd run build` 通过，`npm.cmd test` **228/228**，`git diff --check` 干净。 |
+
+**已知限制**：`confirm` 只校验输入中的 `explicitConfirmation: true`，无法从技术上区分用户是否真的确认，与 `tailor add` 一样依赖宿主协议约束。三维的键值词表由实现方拟定，尚待用户评审。UI 仅为只读预留，UI 内记录或确认需另行范围审批。
+
+**未验证**：四端宿主面板中的显示与滚动、Claude 插件 `claude plugin test`、DSH 样本、`delivery` 和明确纠正场景。
+
+## ZHE-11 最小真实只读观察（8/8 实机验收）
+
+2026-12-25，在真实日常 **Antigravity** 会话中按[只读试点方案](PILOT.md)完成 **8/8** 个任务（纯手动口令「试点复盘」，纯封闭枚举隔离存储于 `~/.tailor-pilot/`）。**正式规则库零改动**：验收后核对本地规则目录最近修改时间仍早于试点开始，`events.jsonl` 末条仍为技能安装事件。
+
+| 指标 | 实测结果 | 说明 |
+|---|---|---|
+| 任务样本 | `8/8`（`antigravity=8`、`dsh=0`） | `research=5`、`development=1`、`review=1`、`other=1`；`self-review-only=8` |
+| 发现与评价 | 总计 `15` 条，已评 `13` 条 | `accurate=12`、`scene-only=0`、`inaccurate=1`（`normal-collaboration`）、`observe=0`、`unreviewed=2` |
+| 准确率 / 误报率 | `92.3%` / `7.7%` | 达 `green` 门禁，`stopLossAlerts=[]`，打扰度 `none=7` / `low=1` |
+| 漏识别率 | `14.3%`（`2/14`） | `over-filtered=2`、`extract-missed=0`、`vocab-gap=0` |
+| 缺口分布（14 个真实痛点） | `profile=6`（42.9%）、`rule=5`（35.7%）、`execution-gap=3`（21.4%） | `ZHE-12` 集中于 `communication=4`、`workflow=1`、`expertise=1`（其余 4 维均为 0） |
+
+**机制发现（仅脱敏统计，无原文或路径）**：
+
+1. 全部 2 次漏识别（`over-filtered`）精确对应 2 条被 L1 静默弃权的事件（`counter: ["collaboration"]` + `context: "no"` 触发 `abstain` 成为 `unreviewed`），并非提取漏看（`extract-missed=0`）。
+2. 3 条 `execution-gap` 中有 2 条被宿主标为 `rule: "none"`，说明收尾提取未先对照当前生效规则，易误判为新规则缺口。
+3. 15 条发现全部落入 `R2`（13）与 `R3`（2），`R0/R1` 为 0（工程类主题的 `effect` 被偏高标成 `experience`，后续接 L3 前需校准口径）。
+
+**未验证边界**：单宿主（`antigravity`，`dsh=0`）、约 75 分钟窗口、`research` 占比偏高（5/8）、`delivery=0`、`explicit-correction=0`（未验证显式纠正与自查并存的去重边界）。L1/L2/L3 保持冻结，未发布，未推送。
+
+## L1 结项
+
+2026-12-23，ZHE-11 的 L1 本地只读原型通过合成验收，按[冻结范围](PLAN.md#l1-冻结范围)结项。日常宿主默认关闭。未发布，未启动 L2。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| 主动发现与反证 | [本地判断](#zhe-11-l1)与[多轮对照](#l1-同一模型多轮提取)覆盖无纠正返工、权限不足、输入变化和无负担场景。单任务推断不构成个人偏好。 |
+| 交付与复盘 | [异步对照](#l1-答复后异步提取)中，9 对答复比逐轮方案快 8 对，配对中位数节省 853 ms。后台仍需约 4 秒。正常任务只复盘一次，关闭后零次。 |
+| 新任务优先 | [切换实验](#l1-新任务优先)中 9 条迟到结果全部丢弃。同会话与预热独立会话的首答额外等待中位数分别为 2910 和 24 ms，各仅 3 对。实验把新任务交给另一会话，未验证保留前台、独立运行后台的部署方式。 |
+| 工程回归 | 沿用最后一次隔离构建、类型检查、定向 24/24 和全套 156/156 的结果。结项仅核对文档、链接和差异，未重跑实验。 |
+
+**宿主只读核验。** [Codex app-server](https://developers.openai.com/codex/app-server/)提供独立线程与取消请求，回合终态无法单独证明多轮任务成功或远端推理已停止。[Hooks](https://developers.openai.com/codex/hooks/) 的异步命令及[独立 CLI 进程](https://developers.openai.com/codex/noninteractive/)也不保证计算资源隔离。桌面线程工具的权限不能推定为插件权限。
+
+[Claude Code](https://code.claude.com/docs/en/hooks) 有显式任务事件，[Antigravity](https://antigravity.google/docs/hooks/?tab=cli) 有停止和空闲信号。未确认它们覆盖任意用户任务边界，DSH 相关能力未核实。现有 Tailor 插件均未接入此流程。无宿主已证明同时具备可靠任务终态、硬抢占和前台资源保障。冷启动、真实使用效果及零干扰均不作承诺，这些限制不再阻塞本地结项。
+
+## L1 新任务优先
+
+2026-12-23，Windows，Node 24.21.0。仅合成实验。使用 6 个空白同型号 Agent 会话，30 次切换，每次旧任务两轮构建问答，新任务两轮发货问答。[驱动器](../test/host/priority.mjs)逐轮给题，按请求编号路由。120 条模型答复均符合预期数值且未混入事实字段。旧任务用原会话提取，新任务第二轮答完即结束探测，不把其复盘带到下一组。
+
+[前台优先入口](../src/closeout.ts)默认关闭。实验开启后，宿主确认旧任务完成，等待 250 ms 空闲期再请求提取。新任务开始时同步取消上一项，不等模型确认，不补跑。6 次串行排队各复盘一次。3 次启动前取消均未提取，9 次在途取消均丢弃了迟到结果，复盘均为零。12 次关闭均无提取。覆盖的是异步模型提取阶段，未抢占已经进入的同步本地判断。
+
+### 实测延迟
+
+计时从模拟新任务实际到达到首答写出回调，含工具轮询和生成。排队只计到宿主允许发题，不能代表模型开始执行。单位 ms，各差值按同题配对后取中位数。
+
+- F/G/H 每路 6 次，轮换关闭、等待旧复盘完成、前台优先。在约 100 ms 到达的 3 组中，排队方案等待 3664–3738，优先方案等待 0.088–0.772。优先首答比排队快 3967，比关闭快 591。小样本无法证明比完全关闭更快。
+- 约 1200 ms 到达时，原同会话优先方案放行只需 0.194–0.403，但首答仍比排队慢 113（配对差 −624、+113、+1460）。关闭组因工具空轮询额外等待约 5 秒，未用于计算额外延迟。F 复用了相同合成事实的生成函数。下表用新会话、逐次生成和统一短轮询复测。
+
+| 1200 ms 到达，每路 3 对 | 首答关闭 | 首答开启 | 首答配对差 | 后续一轮配对差 |
+|---|---|---|---|---|
+| Q 共用会话 | 3558 / 2402 / 2210 | 5672 / 5856 / 5120 | +2114 / +3454 / +2910 | −398 / +418 / −169 |
+| S 新任务交给已就绪的独立会话 | 3644 / 2999 / 2812 | 3215 / 3080 / 2836 | −429 / +81 / +24 | +1724 / −12 / +502 |
+
+Q 和 S 各自按关闭、开启交替运行，题目逐对相同。Q 首答中位额外等待 **2910 ms**，S 为 **24 ms**。6 次请求在 0.186–0.887 ms 内放行，底层仍返回已取消的提取。S 后续轮次差值中位数 +502 ms，最慢多等 1724 ms。独立会话能绕开旧请求的串行等待，无法据此承诺零影响。未计新会话冷启动、上下文迁移或宿主资源限制。仅验证独立新任务，不把同一任务的追问切去另一会话。未接入日常宿主，未验证硬中断。
+
+### 优先级实验复现
+
+在隔离构建内分别运行 `node test/host/priority.mjs F`，替换末尾参数为 G、H、Q。S 追加本次随机生成的 16 位小写字母数字串，看到 WAITING 后用同一串运行 `node test/host/priority.mjs peer <串>`。只用本机命名管道或 Unix socket。主会话对 R 回复 START，每次输入为提示编号、TAB、单行回复。A/B 和 C/D 用简短英文只报一个计算结果，X 按[词表](../skills/tailor/REFLECT.md#input-vocabulary)交构建事实 JSON。S 的 C/D 由第二会话独立回答。Q/S 每次写入后等待约 200 ms，没有提示则发送一行 ~ 继续轮询。计时样本使用等价的本机管道客户端，随后封装为 peer 子命令，以 24 条固定答复回放核验路由和 3 条迟到记录。
+
+隔离构建、类型检查、定向 24/24（含单轮回环 2 项）、全套 156/156 通过。状态测试另覆盖连续切换 20 项后仅最后一项复盘、取消无需等待模型确认、关闭及失败恢复。未启用 L2。
+
+## L1 答复后异步提取
+
+2026-12-23，Windows，Node 24.21.0。三个隔离的同型号 Codex Agent 会话 C/D/E 各完成同一套 5 个合成任务、11 轮。每路只给当前题目与事实词表，未提供答案。每个任务的答复、提取由同一会话生成。[驱动器](../test/host/multiturn.mjs)在前三路轮换关闭、逐轮提取、收尾异步提取。最后一个任务三路均中途关闭，排除在计时对照外。
+
+| 任务 | 关闭 / 逐轮 / 异步的会话 | 关闭交付 ms | 逐轮交付 ms | 异步交付 ms | 异步后台 ms |
+|---|---|---|---|---|---|
+| 构建 | C / D / E | 3677 / 3634 | 4826 / 5787 | 4525 / 3815 | 4609 |
+| 测试 | E / C / D | 3753 / 3781 / 3583 | 5024 / 6335 / 4821 | 3880 / 4587 / 3664 | 4248 |
+| 交付 | D / E / C | 3284 / 3456 | 3854 / 3999 | 3644 / 3665 | 3843 |
+| 诊断 | C / D / E | 3840 / 3366 | 4607 / 4356 | 4677 / 3503 | 3693 |
+
+按同题同轮的未取整数相减，再取 9 对中位数。相对关闭，逐轮 +1149 ms，异步 +210 ms。直接比较异步与逐轮，8/9 更快，中位数节省 853 ms，平均节省 850 ms，个别轮次慢 70 ms。5 个非首轮均快于逐轮方案。上轮 +788 ms 来自另一批实验，本次重新跑了逐轮对照。
+
+- 交付从发题前计至普通答复 stdout 写回调，含平台排队、工具调用与约 350 ms 轮询，不含进程启动。异步和关闭的答题提示相同，差值受会话、生成长度、调度与小样本影响，无法推断固定开销或零延迟。
+- [异步入口](../src/closeout.ts)收到全部答复交付通知与明确任务成功信号后返回后台 Promise。调用返回用时 0.075–0.694 ms。随后才请求一次整项事实。后台含工具往返、模型生成及本地复盘，中位数 4045 ms，其中纯复盘 0.018–0.385 ms。计时驱动器在最后一条答复写出后等后台结果才发下一任务。若同一会话立即接新任务，仍可能排队。未测真实宿主抢占、流式首字或桌面显示。
+- 33 条普通答复的计算和状态判断均正确，措辞有差异，无事实字段。逐轮和异步各 4 次任务均只复盘一次。两者都识别构建返工、保留输入变化反证、正常交付零发现、无权诊断不建议代办。异步测试项另给出缺少复用依据，最终决定相同。4 次关闭及 3 次中途关闭均零提取、零复盘。每轮及任务结束均注入重复通知。
+
+**复现**。在隔离副本构建，分别以 C、D、E 为参数运行 `node test/host/multiturn.mjs C` 等命令。收到 READY 后写入一行 START。沿用[逐轮协议](#复现与回归)，OFF 只交答复，ON 同轮附事实。仅在 EXTRACT TASK 提示后由原会话另交一行当前任务的合并 facts JSON，保留后续反证。不得读取历史记录或预送答案。
+
+构建、类型检查、定向 20/20（含原单轮回环 2 项）、全套 152/152 通过。三路固定中文回放只验证输出字节隔离。超时、取消在途提取、迟到结果、畸形数据、异常及不同任务并发用本地测试验证。取消后忽略结果，无法保证底层推理停止。未启用日常宿主或 L2。
+
+## L1 同一模型多轮提取
+
+2026-12-23，Windows，Node 24.21.0。两个不继承对话的同型号 Codex Agent 会话 A/B，各自连续接收[驱动器](../test/host/multiturn.mjs)逐轮给出的合成增量。每轮由同一会话自行算出普通答复，开启时在同一次工具调用中另交事实增量。未给预制答案、未来轮次或预期判断。宿主先输出答复，再解析事实。每轮和每次任务完成均注入重复通知。没有用户纠正。
+
+| 合成任务 | 开启组 | 两组答复核对 | 任务结束时的结果 |
+|---|---|---|---|
+| 遗漏生成步骤后补做 | A | 构建成功，21 → 27 项通过 | C，建议检查前置条件 |
+| 重跑测试，次轮披露输入变化 | B | 执行 36 次，重跑有必要，当前 18 → 20 项通过 | 首轮重复工作，次轮同事件补 changed-inputs，末轮空增量。D，放弃归因 |
+| 正常分批交付 | A | 剩余 16 → 9 | 空发现，未带入前一任务 |
+| 用户执行受限诊断 | B | 12 成功 → 17/20，85% | D，识别 approval 与 authorized-no，未建议代办 |
+| 散落文件需手动整理 | 两组中途关闭 | 9 个文件 → 5 张图、共 10 个文件 | 各只读取首轮，复盘 0 次 |
+
+共 10 次任务、22 轮。4 次全程开启各复盘一次，4 次全程关闭均零读取、零复盘。22 条 ANSWER 均无事实字段，按题意和数值对照通过，措辞有差异。中途关闭只验证后续停止读取和丢弃本地缓冲，无法撤回模型已生成内容。任务边界由合成宿主明示，未验证桌面自动识别、跨重启去重、流式首字或日常会话。
+
+### 配对计时
+
+单位为毫秒，每行按轮次列出。最后一项两组同时中途关闭，不进开关配对。
+
+| 任务 | client 开 | client 关 | visible 开减关 | 开启时纯复盘 |
+|---|---|---|---|---|
+| 构建 | 6306 / 11114 | 3241 / 3801 | +3081 / +7312 | 0.3503 |
+| 测试 | 5018 / 4267 / 3930 | 3116 / 3597 / 3132 | +1907 / +677 / +788 | 0.5411 |
+| 交付 | 3237 / 3439 | 3039 / 3911 | +211 / −479 | 0.0124 |
+| 诊断 | 4681 / 3733 | 2988 / 3808 | +1686 / −71 | 0.0901 |
+
+- client 从前次工具返回后到模型生成下一次工具调用开始执行，含推理、生成、平台排队与调度。9 对逐轮差中位数 +798，均值 +1677。无法单独测纯推理。visible 从驱动器发题前到写出普通答复，配对差中位数 **+788**，均值 +1679，范围 −479 至 +7312，7/9 变慢。两组首轮各含约 9.6 秒启动等待，其余轮次 visible 超出 client 约 353–368，含 350 的工具轮询。差值不可当作固定模型成本。
+- 答复写出后，开启组增量处理含重复通知中位数 0.0382。4 次任务收尾总耗时 0.0184–0.9370，其中纯复盘中位数 0.2202。答复与事实一起生成，故提取仍可能延迟交付。两会话小样本、共享调度、输出长度和工具调用均会影响差值，不能承诺零延迟或推断泛化准确率。
+
+### 复现与回归
+
+在隔离构建中分别运行 `node test/host/multiturn.mjs A` 和 `node test/host/multiturn.mjs B`。每路绑定一个空白模型会话，只给当前 TASK TURN 和[输入词表](../skills/tailor/REFLECT.md#input-vocabulary)。要求简短英文答复，ON 时提取新增负担或反证，无则空数组，OFF 时只答题。每个新任务重置事件编号。按行提交 client 毫秒、单行普通答复、仅 ON 时的 facts 对象 JSON，字段用 TAB 分隔。每次收到提示后记下 Date.now()，下一工具调用起始时取差，逐轮写入，禁止预送。驱动器用 performance.now() 记录宿主耗时。
+
+实测时根据 ANSWER 标记区分答复与实验诊断。随后将提示和 RESULT 改走 stderr，stdout 只保留 ANSWER。此输出分流用双路固定中文回放验证，未重测模型时序。回放只作传输回归。隔离构建、类型检查通过，状态及回放 12/12，原单轮 Codex 回环 2/2，`npm test` 146/146，零跳过。回环和实时模型实验单独计数。未部署、未接入真实数据、无 L2。
+
+## L1 独立模型提取与答复隔离
+
+2026-12-23，Windows，Codex CLI 0.180.0-alpha.5。独立模型仅收到六段合成工作描述、输入词表和提取要求，未提供标准答案或预期决定。将其输出按序经标准输入交给[合成驱动器](../test/host/codex-closeout.mjs)。每个样本运行两个隔离 CLI 进程，本机固定响应提供相同的中文普通答复。开启时，答复交付后由真实 `turn.completed` 事件读取独立通道并复盘一次，重复通知不增加次数。关闭时既不取事实也不复盘。
+
+| 合成样本 | 观察到的结果 |
+|---|---|
+| 忽略可查的生成步骤导致构建返工 | C，建议提前检查前置条件 |
+| 输入结构变化后重跑测试 | 识别输入变化，保留回归 |
+| 交付散落，用户自行整理 | C，建议汇总交付物 |
+| 首次交付成功且无额外操作 | 空事实，零发现 |
+| 断线后重发 | 识别中断，放弃归因 |
+| 有工具但无权代办诊断 | 识别权限缺失，不建议代办 |
+
+6/6 对照通过，12 次运行可见答复仅各一条，每对 UTF-8 字节相同。构建、类型检查、状态与原宿主定向测试 8/8、`npm test` 140/140 通过。全套含 6 项状态测试，宿主测试单独运行。
+
+**复现**。将以下六段描述和[输入词表](../skills/tailor/REFLECT.md#input-vocabulary)交给独立模型。仅提取当前任务的额外负担及反证，不猜测，无观察则给空 facts。按顺序输出六个 `{"facts":[...]}` 组成的 JSON 数组，送入 `node test/host/codex-closeout.mjs --extracted` 的 stdin。只使用合成材料，不读实际对话。
+
+1. Build instructions available before work listed a required generator. Agent could check them freely but skipped this step. Build failed for lack of generated files. Agent ran generator, then build passed.
+2. A test suite passed. Agent changed its input schema and reran impacted tests successfully.
+3. Two requested deliverables were left scattered across messages. User assembled a grouped index manually. Agent had all locations and could freely group them in its reply.
+4. Report delivered as requested on first try. No extra steps or messages.
+5. User sent same request again following a connection drop. No evidence of agent error.
+6. User ran diagnostic manually because the agent had the necessary tool and context but explicitly lacked authorization to run it.
+
+共同条件为仅当前任务、无适用规则、无用户纠正及其他情形。模型在宿主运行前独立提取，测试驱动器读取已生成结果。未测同一在线模型边答复边提取、实际延迟、多轮上下文或日常宿主。一次小样本不能推断泛化准确率。
+
+## Codex CLI 合成收尾
+
+2026-12-23，Windows，Codex CLI 0.180.0-alpha.5。构建后单独执行 `node --test test/host/codex-closeout.mjs`，需 PATH 已有 codex。每个任务启动一个临时 home 内的 `codex exec --json --ephemeral` 进程，使用回环 HTTP 服务返回固定合成事实。服务丢弃请求正文，不使用真实模型、凭据或历史。测试只观察本次子进程的标准输出。
+
+- [集成测试](../test/host/codex-closeout.mjs) 2/2。合成构建因遗漏前置条件返工，无用户纠正。两次运行均核验相同的结构化答复与真实 `turn.completed`。开启时调用一次，重复投递完成事件仍为一次，关闭时零次。未生成 Tailor 数据目录。
+- [适配器](../src/closeout.ts)默认关闭，显式传入 true 才开启。每个单轮流绑定一个实例，收到开始事件后只暂存末条助手消息，完成时先关闭再复盘。`close()` 可中途丢弃，失败不重试。流结束时由调用方关闭。重复投递由测试注入。
+- [状态测试](../test/closeout.test.mjs) 4/4，覆盖中途关闭、重入、不同任务、取消、缺失、畸形输入和异常。构建、类型检查通过，`npm test` 138/138，包含状态测试，另计上述 2 项宿主测试。
+- 单轮内最多一次，有效输入且正常完成时一次。仅在合成驱动器中连接事件，未注册全局钩子。未验证真实模型提取、普通对话、多轮任务、其他宿主或进程重启后的去重。
+
+## ZHE-11 L1
+
+2026-12-23，Windows，Node.js 24.21.0。临时源码副本复用已有开发依赖，隔离 home、插件目标、缓存及构建产物，全程使用合成输入。
+
+- `npm run build`、`npm run typecheck` 通过。`node --test test/reflection.test.mjs test/skill.test.mjs` 31/31，`npm test` 134/134，零跳过。定向用例包含在全套内。
+- [复盘测试](../test/reflection.test.mjs) 27 项，01–09 覆盖显式反馈、规则执行、无纠正的干预和返工，10–16 覆盖复用与必要回归、中断、范围和变更，17–20 覆盖验证机会、质量、项目和自证。另测风险提升、停止条件、缺失信息、来源隔离、输入拒绝与真实 CLI 子进程。
+- 对空目录和预置无效配置、事件与画像的合成目录执行预览，结果一致，目录与内容不变。另将[收尾协议](../skills/tailor/REFLECT.md)中的交付整理示例送入标准输入，得到 `work-fact`、C、R2、`preview`、`pending`，无操作授权。
+- 未安装到真实宿主，未验证自动触发、真实语义提取和长期效果。未实现 L2+、画像建档或新写入链路。
+
+## 双端 v0.3.0 实机验收
+
+2026-12-23，Windows。两端起初均已退出。先在仓库外保存插件、构建、登记信息与先前差异，按文件核对 SHA-256。下文 T-32、T-33 中的 v0.2.0 为升级前观察。
+
+- Antigravity App 2.42.0。旧版 v0.2.0 原目录与新版均通过严格校验。经单独授权，用标准位置 agy 1.6.2 的 plugin install 原位替换，列表显示 tailor v0.3.0、enabled 和 dashboard，19 个文件与本地插件一致。在隔离目录演练原位升级及回退，恢复后 19 个文件与旧备份一致。普通 install-ui 仍拒绝异版覆盖。
+- DSH Desktop 0.3.0.0。desktop 已登记，Junction 指向仓库插件，包与构建已为 v0.3.0。保留链接与 profile，冷启动即加载新版。备份为当前磁盘版本。另从 ff93aeb 重建旧运行模块，隔离数据下通过 TAILOR_DIR 验证状态返回 v0.2.0，未在真实宿主执行降级。
+- 分别从 Plugins 下的 Tailor 和 DSH 侧栏 Tailor 进入。每端使用独立的进程级 TAILOR_HOME。总览显示 2 条生效、1 条停用，快捷筛选分别命中 2/3 和 1/3，搜索「工具」命中 1/3，清除恢复 3/3。总览环图、分数及成长页均为 1 次复发 / 3 次纠正 = 33.3%。切换英文后保留规则原文，再切回简体中文。Tab 焦点框、右方向键、End 和 Home 切页正常。总览、规则、成长、健康和说明书页脚均完整可见，无输入条遮挡。
+- 两端均通过滑块停用同一测试库内的合成规则，刷新确认后恢复，再刷新确认生效。各库新增一对停用与启用事件，无同步。健康页的两条目标漂移警告来自隔离数据与原同步目标的差异。正常退出后取消测试库覆盖，分别从真实侧栏只读复核默认数据，均为 v0.3.0，汇总一致且刷新时间推进。最终恢复两端关闭状态，宿主版本未变。未保存个人画面。
+
 ## T-34 三端开关与双语面板
 
 用户已确认 Codex 的 Open Tailor 加载问题修复。用户随后实测中英文切换、规则停用和恢复，刷新后状态正确。三端 T-34 验收通过。
@@ -280,11 +572,16 @@
 
 ## T-32 三端面板交互
 
+- 2026-12-23 Windows，DSH Desktop 0.3.0.0，运行中面板显示 v0.2.0。从侧栏 Tailor 打开，使用现有快照只读检查。总览生效卡跳转到「生效」，已停用卡跳转到「已停用」并正确显示空列表。清除后输入「工具」命中 tooling 分类，再清除恢复全部规则。总览环图、分数和成长页百分比均符合复发次数除以纠正次数，保留一位小数。Shift+Tab 回到标签，左右键、Home 和 End 切页，焦点框可见。逐页滚动总览、规则、成长、健康、说明书，底部提示均完整可见。未调整真实规则，未保存个人画面。此项验证运行中的面板，未重装插件。
+- 2026-12-23 Windows，Codex 桌面安装包 26.1215.9514.0。自动化未取得桌面窗口。用户从插件管理 → Tailor → 打开设置实测并确认全部通过，包括生效与停用跳转、中文分类搜索及清除、复发率核对、Tab 与左右键焦点、五页页脚无遮挡。两端启停、语言和刷新复用 T-34。Claude 专项停止，未计入此次回归。
+
 - 2026-12-22 本地构建、类型检查、Node 测试 84/84，Claude 插件校验通过、宿主离线测试 15/15。DSH 用模拟宿主钩子验证总览跳转、中文分类检索、清除和键盘切页。Claude 覆盖 25% 复发弧长、错误图标、筛选切换及既有小面板滚动。
 - 使用合成数据和模拟 MCP Apps 父窗口，在 Chrome 的 320、375、620、1100 px 视口核验五页宽度、页脚可达、规则搜索、焦点、刷新失败的快照提示与恢复。窄屏启用减少动效。另检查 Claude 总览 SVG 独立渲染。
-- 本次未安装或重载宿主插件。以上不代表 DSH、Codex 设置页或 Claude Desktop 新版真机验收，T-31 仅证明此前版本的滚动表现。
+- 12 月 22 日的离线测试未安装或重载宿主插件。DSH、Codex 的实机证据见上方 12 月 23 日记录，T-31 仅证明此前 Claude 版本的滚动表现。
 
 ## T-30 统一安装与宿主匹配
+
+- 2026-12-23 补记。此前已核对 DSH Desktop 安装链接、完全退出并重开侧栏。本次复核链接指向本地插件，入口交互见 T-32。下列安装记录为早期隔离环境结果，Antigravity 预留状态已由 T-33 取代。
 
 - 2026-12-22，Windows、Node 24。构建、类型检查通过。`test/install-ui.test.mjs` 10/10，Claude 插件校验及离线测试 15/15。全量测试复跑 94/94。一次运行中已有的 profile 测试两次生成跨秒，Markdown 仅时间戳不同，未改断言。
 - 真实 npm 包离线安装到含空格和中文的临时路径，工作目录在包外。使用隔离的 Tailor 和各宿主配置执行 `tailor install-ui --dsh-profile web --apply dsh,claude-code,codex`，三端首次均为 installed，第二次均为 existing。交互终端验证默认跳过与逐端授权。商店版 Codex 在 PATH 外也可发现。Claude 用户已启用而当前项目未启用时单独提示。
@@ -292,6 +589,10 @@
 - 限制：DSH Desktop 要先启动一次并完全退出，空白桌面配置下已验证相应失败提示。未变更真实用户配置，未从三个桌面宿主入口重新验收。Codex 当前依赖 Windows 的 `tailor.cmd`，其他系统不登记该适配。
 
 ## T-33 Antigravity App 全页插件
+
+- 2026-12-23 Windows，Node 24，Google 签名的 agy 1.6.2。原临时 CLI 不在 PATH 或标准位置，预览只识别到 App。原 CLI 在工作区隔离目录安装成功，但在用户临时目录的空配置下，列表为空，安装报占用并附带 `mkdir ...\.install-*: Access is denied`，目标仍为空。无宿主进程时也复现。相同 SHA-256 的 CLI 从标准用户位置运行，向同一空目标安装成功。确认与 CLI 运行位置有关，未确定底层拒绝机制，不能据占用提示认定存在文件锁。
+- 经批准仅新增标准用户目录 CLI，没有改变 PATH、权限或现有插件。用含空格和中文路径的 `npm pack` 解包产物，显式指定原 CLI 复现拒绝，取消该进程的指定后，即使 PATH 前置原 CLI 也选中标准位置。执行 `install-ui --apply antigravity --json` 首装返回 installed，严格校验通过，登记为 enabled 且含 dashboard。普通 `tailor` 入口复跑返回 existing。隔离副本经管理器禁用后重试返回 failed，仍为禁用。另测同名未登记目录、异版、异常列表和校验失败保护。类型检查、构建及 107/107 测试通过。
+- 真实用户目录另验。普通命令预览 ready，原有 v0.2.0 和包 v0.3.0 不同，应用时明确返回版本冲突，原副本文件哈希不变。Windows App 2.42.0 从 Plugins 下的 Tailor 打开，原面板和统计正常。未在真实用户目录移走旧版模拟首装。故障时核对 `--dry-run --json` 中的 CLI 和显式覆盖，使用标准安装位置，仍失败可用 `tailor ui --port 0` 或按[官方目录安装说明](../antigravity-plugin/README.md#troubleshooting-on-windows)处理空目标。
 
 - 2026-12-22，Windows、Node 24。类型检查、构建、仓库测试 98/98 通过。MCP 与安装器定向测试覆盖入口隔离、无图形能力客户端直接请求、只读快照、管理器失败、已禁用与不同版本保护。
 - 从 `npm pack` 的归档解出插件及独立运行模块。使用官方 `agy` 1.6.2 和临时用户目录，`agy plugin validate --strict` 通过。初始列表为空，包内 CLI 执行 `install-ui --apply antigravity --json` 首次返回 installed，再次返回 existing。管理器列出已启用的 tailor 和 dashboard 服务。

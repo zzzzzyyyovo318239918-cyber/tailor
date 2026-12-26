@@ -74,13 +74,18 @@ export function findHost(host: Host, env: NodeJS.ProcessEnv): string | undefined
     if (!path.isAbsolute(override) || !executable(override)) throw new Error('Invalid absolute CLI path for ' + name + '.');
     return override;
   }
+  const local = env.LOCALAPPDATA;
+  // A portable agy on PATH can list plugins yet fail to create .install-*
+  // in the user profile. Prefer the Windows installer location unless pinned.
+  if (host === 'antigravity' && process.platform === 'win32' && local && path.isAbsolute(local)) {
+    const file = path.join(local, 'agy/bin/agy.exe');
+    if (executable(file)) return file;
+  }
   const found = onPath(name, env);
   if (found) return found;
-  const local = env.LOCALAPPDATA;
   if (host === 'antigravity') {
-    const base = process.platform === 'win32' ? local : env.HOME;
-    if (base && path.isAbsolute(base)) {
-      const file = path.join(base, process.platform === 'win32' ? 'agy/bin/agy.exe' : '.local/bin/agy');
+    if (process.platform !== 'win32' && env.HOME && path.isAbsolute(env.HOME)) {
+      const file = path.join(env.HOME, '.local/bin/agy');
       if (executable(file)) return file;
     }
     return;
@@ -134,7 +139,9 @@ export const runManager: Runner = (file, args, ctx) => {
   });
   if (child.error || child.status !== 0) {
     const detail = child.error?.message ?? (child.stderr || child.stdout || '').trim().split(/\r?\n/).at(-1);
-    throw new Error('Plugin manager failed: ' + (detail || 'exit ' + child.status).slice(0, 400));
+    // Keep the underlying filesystem error even after a long manager preamble.
+    const reason = detail || 'exit ' + child.status;
+    throw new Error('Plugin manager failed: ' + (reason.length > 400 ? reason.slice(0, 157) + '...' + reason.slice(-240) : reason));
   }
   return child.stdout;
 };

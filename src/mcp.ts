@@ -1,6 +1,14 @@
 import fs from 'node:fs';
 import readline from 'node:readline';
 import { createHash, randomBytes } from 'node:crypto';
+import {
+  DYNAMIC_PROFILE_CARDS,
+  DYNAMIC_PROFILE_MAX_INPUT_BYTES,
+  DYNAMIC_PROFILE_MAX_ZONE_BYTES,
+  DYNAMIC_PROFILE_PANEL_ACTIONS,
+  PROFILE_CONFLICT,
+} from './dynamic-profile.js';
+import { setPanelProfile } from './panel-profile.js';
 import { setPanelRule } from './panel-rule.js';
 import { VERSION } from './index.js';
 import { configPath } from './store.js';
@@ -8,6 +16,7 @@ import { buildUiState, type UiState } from './ui.js';
 import { UI_PAGE } from './ui-page.js';
 
 export const MCP_SERVER_NAME = 'tailor';
+const profileFailure = 'Refresh and review the profile card before trying again.';
 // Codex caches MCP App HTML per resource URI. Fingerprint the page template and
 // bridge so a rebuilt dashboard gets a fresh URI and is re-read by hosts.
 export const MCP_UI_RESOURCE_URI = `ui://tailor/dashboard/${createHash('sha256')
@@ -91,8 +100,8 @@ function supportsFullPage(capabilities: unknown): boolean {
 // Antigravity rejects dots in tool names. Keep the Codex contract unchanged.
 function toolNames(antigravity: boolean) {
   return antigravity
-    ? { open: 'tailor_open', refresh: 'tailor_refresh', set: 'tailor_set_rule' }
-    : { open: 'tailor.open', refresh: 'tailor.refresh', set: 'tailor.setRule' };
+    ? { open: 'tailor_open', refresh: 'tailor_refresh', set: 'tailor_set_rule', setProfile: 'tailor_set_profile' }
+    : { open: 'tailor.open', refresh: 'tailor.refresh', set: 'tailor.setRule', setProfile: 'tailor.setProfile' };
 }
 
 function dashboardTools(antigravity: boolean, resourceUri: string): Record<string, unknown>[] {
@@ -137,6 +146,28 @@ function dashboardTools(antigravity: boolean, resourceUri: string): Record<strin
           capability: { type: 'string' },
         },
         required: ['id', 'enabled', 'updated', 'capability'],
+        additionalProperties: false,
+      },
+      annotations: { ...readOnly, readOnlyHint: false },
+      _meta: { ui: { visibility: ['app'] } },
+    },
+    {
+      name: names.setProfile,
+      title: 'Edit or clear a profile zone',
+      description: 'Save, restore, or clear one zone (My notes or AI auto-profile) on an isolated profile card after explicit user confirmation.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: [...DYNAMIC_PROFILE_PANEL_ACTIONS] },
+          card: { type: 'string', enum: DYNAMIC_PROFILE_CARDS },
+          baseRevision: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+          text: { type: 'string', minLength: 1, maxLength: DYNAMIC_PROFILE_MAX_ZONE_BYTES },
+          id: { type: 'string' },
+          restoreId: { type: 'string' },
+          explicitConfirmation: { type: 'boolean', const: true },
+          capability: { type: 'string' },
+        },
+        required: ['action', 'card', 'baseRevision', 'explicitConfirmation', 'capability'],
         additionalProperties: false,
       },
       annotations: { ...readOnly, readOnlyHint: false },
@@ -201,8 +232,7 @@ function bridgeScript(stateJson: string, version: string, antigravity = false, c
       '--color-background-tertiary': '--panel-2',
       '--color-text-primary': '--ink',
       '--color-text-secondary': '--muted',
-      '--color-border-primary': '--line',
-      '--color-text-link': '--accent'
+      '--color-border-primary': '--line'
     };
     Object.keys(map).forEach(function (key) {
       if (typeof vars[key] === 'string' && vars[key]) root.style.setProperty(map[key], vars[key]);
@@ -212,7 +242,7 @@ function bridgeScript(stateJson: string, version: string, antigravity = false, c
     if (initialized) return Promise.resolve();
     if (initPromise) return initPromise;
     initPromise = request('ui/initialize', {
-      appInfo: { name: 'tailor-dashboard', version: '${version}' },
+      appInfo: { name: 'tailor-dashboard', version: ${jsonForScript(version)} },
       appCapabilities: { tools: { listChanged: false }, availableDisplayModes: ['fullscreen'] },
       protocolVersion: '${antigravity ? '2026-01-26' : '2025-06-18'}'
     }).then(function (result) {
@@ -256,6 +286,31 @@ function bridgeScript(stateJson: string, version: string, antigravity = false, c
       if (!result || result.isError || !result.structuredContent) throw new Error('Refresh to verify rule status.');
       embeddedState = result.structuredContent;
       return embeddedState;
+    });
+  };
+  window.__tailorSetProfile = function (change) {
+    var failure = ${jsonForScript(profileFailure)};
+    var conflict = ${jsonForScript(PROFILE_CONFLICT)};
+    if (!switchCapability || !change || change.explicitConfirmation !== true) {
+      return Promise.reject(new Error(failure));
+    }
+    // Keep unknown fields intact so the server can reject the entire request.
+    var args = Object.assign(Object.create(null), change, { capability: switchCapability });
+    return ensureInit().then(function () {
+      return request('tools/call', {
+        name: '${toolNames(antigravity).setProfile}',
+        arguments: args
+      });
+    }).then(function (result) {
+      if (!result || result.isError || !result.structuredContent) {
+        var msg = result && result.content && result.content[0] && result.content[0].text;
+        throw new Error(msg === 'Tailor error: ' + conflict ? conflict : failure);
+      }
+      embeddedState = result.structuredContent;
+      return embeddedState;
+    }, function () {
+      // Host diagnostics may include arguments. Never reflect them into the page.
+      throw new Error(failure);
     });
   };
   window.__tailorLoadState = function () {
@@ -318,6 +373,7 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
     const params = isRecord(message.params) ? message.params : {};
     switch (method) {
       case 'initialize': {
+        capability = undefined;
         dashboard = !antigravity || supportsFullPage(params.capabilities);
         const requested = typeof params.protocolVersion === 'string' ? params.protocolVersion : '';
         const supported = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -333,7 +389,7 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
             serverInfo: { name: MCP_SERVER_NAME, version },
             instructions: antigravity
               ? (dashboard ? 'Open the Tailor dashboard from Plugins.' : fallback)
-              : 'Open and refresh are read-only. Only the dashboard rule switches change stored rule status.',
+              : 'Open and refresh are read-only. The dashboard supports rule switches and user-confirmed profile card actions.',
           },
         };
       }
@@ -347,7 +403,7 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
         if (typeof name !== 'string' || name === '') {
           return errorResponse(id, -32602, 'tools/call requires a tool name.');
         }
-        if (name !== names.open && name !== names.refresh && name !== names.set) {
+        if (name !== names.open && name !== names.refresh && name !== names.set && name !== names.setProfile) {
           return errorResponse(id, -32602, `Unknown tool "${name}".`);
         }
         if (params.arguments !== undefined && !isRecord(params.arguments)) {
@@ -365,6 +421,16 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
               return errorResponse(id, -32602, 'Invalid switch request. Reopen the dashboard.');
             }
             setPanelRule(options.home, { id: args.id, enabled: args.enabled, updated: args.updated });
+          } else if (name === names.setProfile) {
+            const args = params.arguments;
+            if (!capability || !isRecord(args) || args.capability !== capability) {
+              return errorResponse(id, -32602, 'Invalid profile request. Reopen the dashboard.');
+            }
+            if (Buffer.byteLength(JSON.stringify(args)) > DYNAMIC_PROFILE_MAX_INPUT_BYTES) {
+              return errorResponse(id, -32602, 'Profile request too large.');
+            }
+            const { capability: _, ...payload } = args;
+            setPanelProfile(options.env, options.cwd, payload, Date.now(), options.home);
           }
           const state = readState();
           const refreshSession = !antigravity && name === names.refresh;
@@ -380,7 +446,9 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
             },
           };
         } catch (error) {
-          const text = error instanceof Error ? error.message : String(error);
+          const text = name === names.setProfile
+            ? (error instanceof Error && error.message === PROFILE_CONFLICT ? PROFILE_CONFLICT : profileFailure)
+            : error instanceof Error ? error.message : String(error);
           return {
             jsonrpc: '2.0',
             id,
@@ -477,17 +545,20 @@ export function startMcpStdio(options: McpStdioOptions): Promise<void> {
   const output = options.output ?? process.stdout;
   const handler = createMcpHandler(options);
   return new Promise((resolve) => {
-    const rl = readline.createInterface({ input, crlfDelay: Infinity });
+    // Preserve each byte until the frame is complete. readline's default UTF-8
+    // replacement decoding would silently change malformed profile text.
+    const rl = readline.createInterface({ input: input.setEncoding('latin1'), crlfDelay: Infinity });
+    const utf8 = new TextDecoder('utf-8', { fatal: true });
     let closed = false;
     const write = (value: unknown): void => {
       const json = JSON.stringify(value);
       output.write(`${json}\n`);
     };
     rl.on('line', (line: string) => {
-      const trimmed = line.trim();
-      if (trimmed === '') return;
       let message: unknown;
       try {
+        const trimmed = utf8.decode(Buffer.from(line, 'latin1')).trim();
+        if (trimmed === '') return;
         message = JSON.parse(trimmed);
       } catch {
         write(errorResponse(null, -32700, 'Parse error'));

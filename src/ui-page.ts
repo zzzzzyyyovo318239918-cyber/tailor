@@ -7,22 +7,31 @@ export const UI_PAGE = `<!doctype html>
 <style>
   :root {
     color-scheme: light dark;
-    --bg: light-dark(#f3f5f8, #0e141a);
-    --panel: light-dark(#ffffff, #161e26);
-    --panel-2: light-dark(#f8fafc, #1b242e);
-    --ink: light-dark(#18222e, #e7eef5);
-    --muted: light-dark(#5d6b7a, #9dafc0);
-    --line: light-dark(#e3e9f0, #283541);
-    --accent: light-dark(#0f6b5a, #63d3b9);
-    --accent-soft: light-dark(#e2f3ee, #163a33);
-    --ok: light-dark(#1a7f4b, #83dfac);
-    --ok-soft: light-dark(#e3f5ea, #173a26);
-    --warn: light-dark(#8a5a00, #f0c26d);
-    --warn-soft: light-dark(#fdf1da, #3a2f1a);
-    --danger: light-dark(#a33a3a, #f09b9b);
-    --danger-soft: light-dark(#fcebea, #3d2222);
-    --muted-soft: light-dark(#eef1f5, #202b36);
-    --shadow: 0 2px 4px rgba(16, 24, 40, 0.035);
+    --bg: light-dark(#f6f8fa, #090d12);
+    --panel: light-dark(#ffffff, #0f151d);
+    --panel-2: light-dark(#f1f5f9, #151d27);
+    --panel-3: light-dark(#e9eef5, #1c2633);
+    --ink: light-dark(#111827, #eef2f6);
+    --muted: light-dark(#5b6878, #8696a9);
+    --line: light-dark(rgba(15, 23, 42, 0.10), rgba(255, 255, 255, 0.085));
+    --line-strong: light-dark(rgba(15, 23, 42, 0.17), rgba(255, 255, 255, 0.15));
+    --spec: light-dark(inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.045));
+    --accent: light-dark(#0a7c62, #34d399);
+    --accent-strong: light-dark(#0d6e58, #10b981);
+    --accent-soft: light-dark(rgba(10, 124, 98, 0.10), rgba(16, 185, 129, 0.13));
+    --accent-line: light-dark(rgba(10, 124, 98, 0.36), rgba(52, 211, 153, 0.38));
+    --ok: light-dark(#0d7a4f, #6ee7b7);
+    --ok-soft: light-dark(rgba(13, 122, 79, 0.10), rgba(16, 185, 129, 0.12));
+    --ok-line: light-dark(rgba(13, 122, 79, 0.22), rgba(52, 211, 153, 0.24));
+    --warn: light-dark(#9a5d00, #fcd34d);
+    --warn-soft: light-dark(rgba(217, 119, 6, 0.10), rgba(245, 158, 11, 0.12));
+    --warn-line: light-dark(rgba(217, 119, 6, 0.24), rgba(251, 191, 36, 0.24));
+    --danger: light-dark(#b42338, #fda4af);
+    --danger-soft: light-dark(rgba(225, 29, 72, 0.09), rgba(244, 63, 94, 0.12));
+    --danger-line: light-dark(rgba(225, 29, 72, 0.22), rgba(251, 113, 133, 0.24));
+    --muted-soft: light-dark(rgba(100, 116, 139, 0.10), rgba(148, 163, 184, 0.10));
+    --muted-line: light-dark(rgba(100, 116, 139, 0.18), rgba(148, 163, 184, 0.16));
+    --shadow: light-dark(0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(0, 0, 0, 0.28));
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
@@ -35,42 +44,49 @@ export const UI_PAGE = `<!doctype html>
   .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, "SFMono-Regular", monospace; font-size: 0.92em; }
   .app { max-width: 1220px; margin: 0 auto; padding: 22px 20px 28px; }
   .embedded .app { padding-bottom: calc(max(120px, var(--host-safe-bottom, 0px)) + env(safe-area-inset-bottom, 0px)); }
-  .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; justify-content: space-between; margin-bottom: 16px; }
+  .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; justify-content: space-between; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
   .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .logo {
-    width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
-    background: #106957; color: #fff; font-weight: 800; font-size: 20px;
-    box-shadow: var(--shadow); letter-spacing: 0.5px;
+    width: 38px; height: 38px; border-radius: 10px; overflow: hidden; display: grid; place-items: center; flex: none;
+    box-shadow: light-dark(0 2px 8px rgba(9, 59, 49, 0.22), 0 4px 14px rgba(0, 0, 0, 0.38)), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   }
-  .brand-name { font-size: 20px; font-weight: 750; letter-spacing: 0.2px; }
-  .brand-sub { color: var(--muted); font-size: 12.5px; }
+  .logo svg { display: block; width: 100%; height: 100%; }
+  .brand-name { font-size: 19px; font-weight: 720; letter-spacing: -0.01em; line-height: 1.2; }
+  .brand-sub { color: var(--muted); font-size: 12px; margin-top: 1px; }
   .topbar-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .chip {
     display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px;
-    background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 12px;
+    background: var(--panel); border: 1px solid var(--line); box-shadow: var(--spec); color: var(--muted); font-size: 12px;
   }
   .btn {
-    border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 9px;
-    padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer;
+    border: 1px solid var(--line-strong); background: var(--panel); color: var(--ink); border-radius: 9px;
+    padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; box-shadow: var(--spec);
   }
-  .btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .btn:hover { border-color: var(--accent-line); background: var(--panel-2); }
   .btn:focus-visible, .tab:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .btn-link { border: none; background: none; color: var(--accent); padding: 0; cursor: pointer; font: inherit; font-size: 13px; }
   .btn-link:hover { text-decoration: underline; }
-  .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); margin-bottom: 18px; box-shadow: var(--shadow); }
+  .tabs {
+    display: flex; gap: 4px; overflow-x: auto; padding: 4px; border: 1px solid var(--line); border-radius: 11px;
+    background: var(--panel); margin-bottom: 18px; box-shadow: var(--shadow), var(--spec); width: fit-content; max-width: 100%;
+  }
   .tab {
-    flex: 0 0 auto; border: none; background: none; color: var(--muted); font: inherit; font-size: 14px;
-    padding: 7px 15px; border-radius: 8px; cursor: pointer; white-space: nowrap;
+    position: relative; flex: 0 0 auto; border: 1px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 13.5px;
+    padding: 6px 15px; border-radius: 8px; cursor: pointer; white-space: nowrap;
   }
   .tab:hover { color: var(--ink); background: var(--panel-2); }
-  .tab.active { color: var(--accent); background: var(--accent-soft); font-weight: 650; }
+  .tab.active {
+    color: var(--ink); background: var(--panel-3); border-color: var(--line-strong); font-weight: 650;
+    box-shadow: var(--spec), 0 1px 2px rgba(0, 0, 0, 0.18);
+  }
+  .tab.active::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; border-radius: 999px; background: var(--accent); }
   .view { min-height: 62vh; }
   .grid { display: grid; gap: 12px; }
   .stats-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-bottom: 14px; }
   .cols-2 { margin-bottom: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .stat {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 13px; box-shadow: var(--shadow);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 13px; box-shadow: var(--shadow), var(--spec);
     min-width: 0;
   }
   .stat-label { color: var(--muted); font-size: 12px; }
@@ -81,7 +97,7 @@ export const UI_PAGE = `<!doctype html>
   .stat-sub { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
   .card {
     background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 15px;
-    box-shadow: var(--shadow); margin-bottom: 14px; min-width: 0;
+    box-shadow: var(--shadow), var(--spec); margin-bottom: 14px; min-width: 0;
   }
   .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 12px; margin-bottom: 10px; flex-wrap: wrap; }
   .card-title { font-size: 14.5px; font-weight: 700; margin: 0; }
@@ -90,16 +106,22 @@ export const UI_PAGE = `<!doctype html>
   h3.subhead { font-size: 13px; font-weight: 700; margin: 14px 0 7px; color: var(--ink); }
   h3.subhead:first-child { margin-top: 0; }
   .pill {
-    display: inline-flex; align-items: center; padding: 1.5px 8px; border-radius: 999px; font-size: 11.5px;
-    background: var(--muted-soft); color: var(--muted); white-space: nowrap; line-height: 1.5;
+    display: inline-flex; align-items: center; padding: 1.5px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500;
+    background: var(--muted-soft); color: var(--muted); border: 1px solid var(--muted-line); white-space: nowrap; line-height: 1.5;
   }
-  .pill-ok { background: var(--ok-soft); color: var(--ok); }
-  .pill-warn { background: var(--warn-soft); color: var(--warn); }
-  .pill-danger { background: var(--danger-soft); color: var(--danger); }
-  .pill-accent { background: var(--accent-soft); color: var(--accent); }
-  .pill-muted { background: var(--muted-soft); color: var(--muted); }
-  .pill-cat { background: var(--accent-soft); color: var(--accent); }
-  .pill-scope { background: var(--muted-soft); color: var(--muted); }
+  .pill-ok { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-line); }
+  .pill-warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-line); }
+  .pill-danger { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-line); }
+  .pill-accent { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-line); }
+  .pill-muted { background: var(--muted-soft); color: var(--muted); border-color: var(--muted-line); }
+  .pill-cat { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-line); }
+  .pill-cat-communication { background: light-dark(rgba(2, 132, 199, 0.09), rgba(56, 189, 248, 0.11)); color: light-dark(#0369a1, #7dd3fc); border-color: light-dark(rgba(2, 132, 199, 0.22), rgba(56, 189, 248, 0.24)); }
+  .pill-cat-workflow { background: light-dark(rgba(5, 150, 105, 0.09), rgba(16, 185, 129, 0.11)); color: light-dark(#047857, #6ee7b7); border-color: light-dark(rgba(5, 150, 105, 0.22), rgba(16, 185, 129, 0.24)); }
+  .pill-cat-output { background: light-dark(rgba(124, 58, 237, 0.09), rgba(167, 139, 250, 0.12)); color: light-dark(#6d28d9, #c4b5fd); border-color: light-dark(rgba(124, 58, 237, 0.22), rgba(167, 139, 250, 0.24)); }
+  .pill-cat-boundary { background: light-dark(rgba(217, 119, 6, 0.10), rgba(245, 158, 11, 0.11)); color: light-dark(#b45309, #fcd34d); border-color: light-dark(rgba(217, 119, 6, 0.24), rgba(245, 158, 11, 0.24)); }
+  .pill-cat-tooling { background: light-dark(rgba(79, 70, 229, 0.09), rgba(129, 140, 248, 0.12)); color: light-dark(#4338ca, #a5b4fc); border-color: light-dark(rgba(79, 70, 229, 0.22), rgba(129, 140, 248, 0.24)); }
+  .pill-cat-project { background: light-dark(rgba(225, 29, 72, 0.08), rgba(251, 113, 133, 0.11)); color: light-dark(#be123c, #fda4af); border-color: light-dark(rgba(225, 29, 72, 0.22), rgba(251, 113, 133, 0.24)); }
+  .pill-scope { background: var(--muted-soft); color: var(--muted); border-color: var(--muted-line); }
   .empty { color: var(--muted); font-size: 13px; padding: 10px 2px; }
   .table-wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -116,11 +138,13 @@ export const UI_PAGE = `<!doctype html>
     border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px;
     padding: 6px 8px; font: inherit; font-size: 13px; max-width: 180px;
   }
-  .rule-list { display: flex; flex-direction: column; gap: 8px; }
-  .rule-card { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 11px 13px; box-shadow: var(--shadow); }
-  .rule-top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 5px; }
+  .rule-list { display: flex; flex-direction: column; gap: 9px; }
+  .rule-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 13px 15px; box-shadow: var(--shadow), var(--spec); transition: border-color 150ms ease, background-color 150ms ease; }
+  .rule-card:hover { border-color: var(--line-strong); }
+  .rule-top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
   .rule-id { font-weight: 650; color: var(--muted); margin-right: 2px; }
-  .rule-text { margin: 0 0 6px; font-size: 14.5px; line-height: 1.55; overflow-wrap: anywhere; }
+  .rule-text { margin: 0 0 8px; font-size: 14.5px; font-weight: 550; line-height: 1.55; overflow-wrap: anywhere; letter-spacing: -0.005em; }
+  .rule-quote { margin: 0 0 9px; padding: 6px 10px; border-left: 2.5px solid var(--accent-line); background: light-dark(rgba(15, 23, 42, 0.035), rgba(255, 255, 255, 0.04)); border-radius: 0 7px 7px 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
   .rule-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 11.8px; }
   .rule-meta span { overflow-wrap: anywhere; }
   .kv { display: grid; grid-template-columns: minmax(110px, 38%) 1fr; gap: 4px 10px; font-size: 13px; }
@@ -131,7 +155,7 @@ export const UI_PAGE = `<!doctype html>
   .finding .msg { flex: 1 1 260px; overflow-wrap: anywhere; }
   .finding .where { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
   .bar { height: 6px; border-radius: 4px; background: var(--muted-soft); overflow: hidden; min-width: 70px; margin-top: 3px; }
-  .bar > span { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+  .bar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent-strong), var(--accent)); border-radius: 4px; }
   .bar > span.warn { background: var(--warn); }
   .bar > span.danger { background: var(--danger); }
   .subrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
@@ -156,12 +180,40 @@ export const UI_PAGE = `<!doctype html>
   .footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; color: var(--muted); font-size: 11.5px; margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--line); }
   .footer .mono { overflow-wrap: anywhere; }
   .language { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
-  .rule-switch { margin-inline-start: auto; width: 44px; height: 26px; padding: 3px; border-radius: 16px; border: 0; background: #707986; cursor: pointer; }
-  .rule-switch::before { content: ""; display: block; width: 20px; height: 20px; border-radius: 50%; background: white; }
-  .rule-switch[aria-checked="true"] { background: #0b8469; }
+  .rule-switch { margin-inline-start: auto; width: 42px; height: 24px; padding: 3px; border-radius: 999px; corner-shape: round; border: 1px solid light-dark(rgba(15, 23, 42, 0.12), rgba(255, 255, 255, 0.08)); background: light-dark(#94a3b8, #2b3646); cursor: pointer; flex: none; }
+  .rule-switch::before { content: ""; display: block; width: 16px; height: 16px; border-radius: 50%; corner-shape: round; background: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28); }
+  .rule-switch[aria-checked="true"] { background: linear-gradient(180deg, #10b981 0%, #059669 100%); border-color: rgba(52, 211, 153, 0.35); box-shadow: 0 0 12px rgba(16, 185, 129, 0.24); }
   .rule-switch[aria-checked="true"]::before { transform: translateX(18px); }
   .rule-switch:disabled { opacity: .5; cursor: default; }
-  @media (prefers-reduced-motion: no-preference) { .rule-switch::before { transition: transform .15s; } }
+  .dp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  @container (max-width: 760px) { .dp-grid { grid-template-columns: 1fr; } }
+  .dp-card { min-width: 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: 11px; padding: 14px; }
+  .dp-card h3 { font-size: 15px; margin: 0 auto 0 0; }
+  .dp-card .card-note { margin: 5px 0; line-height: 1.55; }
+  .dp-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 9px 0; font-size: 14px; }
+  .dp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+  .dp-actions .card-note { margin-inline-start: auto; }
+  .dp-btn { min-height: 34px; padding: 5px 11px; }
+  .dp-btn:disabled { opacity: .55; cursor: default; }
+  .dp-primary { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .dp-editor { width: 100%; font: inherit; font-size: 14px; padding: 9px; border-radius: 8px; background: var(--panel); color: var(--ink); border: 1px solid var(--line-strong); resize: vertical; }
+  .dp-editor:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .dp-zone { border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; background: var(--panel); margin-top: 10px; }
+  .dp-zone-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .dp-zone-title { font-size: 13px; font-weight: 650; }
+  .dp-zone-meta { margin-inline-start: auto; display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .dp-budget { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 10px 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+  @container (max-width: 640px) { .dp-budget { grid-template-columns: 1fr; } }
+  .dp-budget-item { min-width: 0; }
+  .dp-budget-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); }
+  .dp-budget-row strong { color: var(--ink); font-weight: 650; }
+  .dp-history { margin-top: 12px; font-size: 13px; }
+  .dp-history summary { cursor: pointer; color: var(--muted); }
+  .dp-history-item { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+  .dp-history-item .dp-actions { margin-top: 6px; }
+  .dp-count-invalid { color: var(--danger); }
+  .dp-feedback { margin: 8px 0 10px; border-radius: 9px; background: var(--warn-soft); color: var(--warn); padding: 7px 10px; font-size: 12.5px; }
+  @media (prefers-reduced-motion: no-preference) { .rule-switch { transition: background-color .16s, box-shadow .16s, border-color .16s; } .rule-switch::before { transition: transform .16s cubic-bezier(.22, 1, .36, 1); } }
   #rule-feedback, #snapshot { margin-bottom: 12px; border-radius: 9px; background: var(--warn-soft); color: var(--warn); padding: 8px 12px; font-size: 13px; }
   .error-box { border: 1px solid var(--danger); background: var(--danger-soft); color: var(--danger); border-radius: 11px; padding: 12px 14px; font-size: 13.5px; overflow-wrap: anywhere; }
   .loading { color: var(--muted); font-size: 13.5px; padding: 18px 2px; }
@@ -181,7 +233,7 @@ export const UI_PAGE = `<!doctype html>
   }
   .app { container-type: inline-size; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .summary { display: grid; grid-template-columns: 1.12fr 1fr 1fr; gap: 12px; margin-bottom: 14px; }
-  .metrics { display: grid; grid-template-columns: 1fr 1fr; align-items: center; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); min-width: 0; }
+  .metrics { display: grid; grid-template-columns: 1fr 1fr; align-items: center; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow), var(--spec); min-width: 0; }
   .metrics .stat { border: none; background: transparent; box-shadow: none; padding: 12px; }
   .metrics .stat + .stat { border-left: 1px solid var(--line); border-radius: 0; }
   .jump { display: grid; text-align: left; cursor: pointer; border: 0; background: transparent; font: inherit; color: inherit; border-radius: 12px; padding: 14px; height: 100%; align-content: center; }
@@ -192,8 +244,8 @@ export const UI_PAGE = `<!doctype html>
   .metrics .stat-value { font-size: 26px; margin: 3px 0; }
   .metrics .stat-sub, .metrics .stat-label { font-size: 12px; }
   .pulse { grid-template-columns: auto 1fr; gap: 14px; padding: 12px 16px; }
-  .rate-ring { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; color: var(--accent); background: conic-gradient(currentColor var(--rate), var(--line) 0); }
-  .rate-ring strong { display: grid; place-items: center; width: 62px; height: 62px; background: var(--panel); border-radius: 50%; font-size: 14px; }
+  .rate-ring { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; corner-shape: round; color: var(--accent); background: conic-gradient(currentColor var(--rate), var(--line) 0); }
+  .rate-ring strong { display: grid; place-items: center; width: 62px; height: 62px; background: var(--panel); color: var(--ink); border-radius: 50%; corner-shape: round; font-size: 14px; font-weight: 700; }
   .rate-ring.warn { color: var(--warn); }
   .rate-ring.danger { color: var(--danger); }
   .comparison { display: grid; grid-template-columns: auto minmax(20px, 1fr) auto; align-items: center; gap: 10px; font-size: 13px; margin: 8px 0; }
@@ -204,10 +256,9 @@ export const UI_PAGE = `<!doctype html>
   .cols-2 .btn-link { margin-top: 10px; min-height: 32px; font-weight: 600; }
   .cols-2 .kv { margin: 8px 0; grid-template-columns: minmax(80px, 26%) 1fr; row-gap: 9px; }
   .activity-cell .bar { min-width: 0; height: 4px; margin-top: 8px; }
-  .rule-card.is-disabled { background: var(--panel-2); }
+  .rule-card.is-disabled { background: var(--panel-2); opacity: 0.84; }
   .rule-top .pill { white-space: normal; max-width: 100%; }
   .btn, .tab, .toolbar select, .toolbar input { min-height: 36px; }
-  .tab.active { box-shadow: inset 0 -2px var(--accent); }
   @container (max-width: 940px) {
     .summary { grid-template-columns: 1fr 1fr; }
     .shortcuts { grid-column: 1 / -1; }
@@ -245,7 +296,7 @@ export const UI_PAGE = `<!doctype html>
 <div class="app">
   <header class="topbar">
     <div class="brand">
-      <div class="logo" aria-hidden="true">T</div>
+      <div class="logo" aria-hidden="true"><svg viewBox="0 0 64 64" width="38" height="38" aria-hidden="true"><defs><linearGradient id="tailor-mark-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#107a64"/><stop offset="100%" stop-color="#093b31"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#tailor-mark-bg)"/><rect x="0.75" y="0.75" width="62.5" height="62.5" rx="14.25" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.5"/><path d="M14 21 L19 16 L45 16 L50 21 L50 26 L36.5 26 L36.5 47 L27.5 47 L27.5 26 L14 26 Z" fill="#f8fafc"/><path d="M19 42 L45 20" fill="none" stroke="#34d399" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="4.5 3.5"/><circle cx="46" cy="19" r="3.4" fill="#6ee7b7" stroke="#093b31" stroke-width="1.5"/></svg></div>
       <div>
         <div class="brand-name">Tailor</div>
         <div class="brand-sub" id="subtitle">个人 AI 规则 · 只读</div>
@@ -277,7 +328,11 @@ export const UI_PAGE = `<!doctype html>
   var filters = { q: '', scope: 'all', category: 'all', state: 'all' };
   var language = document.getElementById('language');
   var writable = typeof window.__tailorSetRule === 'function';
+  var profileWritable = typeof window.__tailorSetProfile === 'function';
   var saving = false;
+  var profileSaving = false;
+  var profileFeedback = '';
+  var profileDrafts = Object.create(null);
   var tabsDef, CATS, CAT_LABELS, ACTIVITY;
   var english = false;
   try { english = localStorage.getItem('tailor.language') === 'en'; } catch (_) {}
@@ -298,7 +353,7 @@ export const UI_PAGE = `<!doctype html>
       : t('只读面板 · 通过 CLI 或 DSH skill 修改规则。', 'Read-only dashboard. Use the CLI or DSH skill to change rules.');
     document.getElementById('tabs').setAttribute('aria-label', t('视图', 'Views'));
     var refresh = document.getElementById('refresh');
-    refresh.textContent = refresh.disabled && !saving ? t('刷新中…', 'Refreshing…') : t('刷新数据', 'Refresh');
+    refresh.textContent = refresh.disabled && !saving && !profileSaving ? t('刷新中…', 'Refreshing…') : t('刷新数据', 'Refresh');
     var snapshot = document.getElementById('snapshot');
     if (!snapshot.hidden) snapshot.textContent = t('未能刷新，当前显示上次快照。请点击「刷新数据」重试。', 'Refresh failed. Showing the last snapshot. Select Refresh to try again.');
     tabsDef = [
@@ -370,6 +425,11 @@ export const UI_PAGE = `<!doctype html>
     return el('span', 'pill pill-' + (kind || 'muted'), text);
   }
 
+  function catPill(cat, label) {
+    var known = CATS.indexOf(cat) >= 0 ? ' pill-cat-' + cat : '';
+    return el('span', 'pill pill-cat' + known, label);
+  }
+
   function button(text, onClick, cls) {
     var b = el('button', 'btn' + (cls ? ' ' + cls : ''), text);
     b.type = 'button';
@@ -424,6 +484,15 @@ export const UI_PAGE = `<!doctype html>
     var parts = [];
     parts.push((src.kind === 'correction' ? t('纠正', 'Correction') : t('手工', 'Manual')) + ' / ' + (src.agent || 'manual'));
     if (src.quote) parts.push(t('原话：「', 'Quote “') + src.quote + t('」', '”'));
+    if (src.at) parts.push(fmtTime(src.at));
+    if (src.project) parts.push(t('项目 ', 'Project ') + src.project);
+    return parts.join(' · ');
+  }
+
+  function sourceMeta(src) {
+    if (!src) return '';
+    var parts = [];
+    parts.push((src.kind === 'correction' ? t('纠正', 'Correction') : t('手工', 'Manual')) + ' / ' + (src.agent || 'manual'));
     if (src.at) parts.push(fmtTime(src.at));
     if (src.project) parts.push(t('项目 ', 'Project ') + src.project);
     return parts.join(' · ');
@@ -648,7 +717,7 @@ export const UI_PAGE = `<!doctype html>
     add(head,
       el('span', 'mono', c.id),
       statePill(c.state),
-      pill(catName(c.category), 'cat'),
+      catPill(c.category, catName(c.category)),
       pill(scopeText(c.scope, c.project_path), 'scope'),
       c.conflicts.length > 0 ? pill(t('冲突 ', 'Conflicts ') + c.conflicts.join(', '), 'danger') : null
     );
@@ -792,7 +861,7 @@ export const UI_PAGE = `<!doctype html>
     add(top,
       el('span', 'mono rule-id', r.id),
       statePill(r.state),
-      pill(categoryLabel(r.category), 'cat'),
+      catPill(r.category, categoryLabel(r.category)),
       pill(scopeText(r.scope, r.project_path), 'scope')
     );
     if (writable) {
@@ -806,8 +875,11 @@ export const UI_PAGE = `<!doctype html>
       top.appendChild(control);
     }
     add(card, top, el('p', 'rule-text', r.text));
+    if (r.source && r.source.quote) {
+      card.appendChild(el('div', 'rule-quote', t('「', '“') + r.source.quote + t('」', '”')));
+    }
     var meta = el('div', 'rule-meta');
-    add(meta, el('span', '', sourceText(r.source)));
+    add(meta, el('span', '', r.source && r.source.quote ? sourceMeta(r.source) : sourceText(r.source)));
     if (r.tags && r.tags.length > 0) add(meta, el('span', '', t('标签 ', 'Tags ') + r.tags.join(', ')));
     if (r.superseded_by) add(meta, el('span', '', t('被 ', 'Replaced by ') + r.superseded_by + t(' 取代', '')));
     add(card, meta);
@@ -847,7 +919,7 @@ export const UI_PAGE = `<!doctype html>
           el('span', 'mono', item.rule_id),
           statePill(item.state),
           pill('× ' + item.count, 'accent'),
-          item.category ? pill(catName(item.category), 'cat') : null,
+          item.category ? catPill(item.category, catName(item.category)) : null,
           item.scope ? pill(scopeText(item.scope, item.project_path), 'scope') : null
         );
         add(box, row, el('div', 'text', item.text));
@@ -884,7 +956,7 @@ export const UI_PAGE = `<!doctype html>
         add(hrow,
           el('span', 'mono', hi.rule_id),
           pill('× ' + hi.count, 'warn'),
-          pill(catName(hi.category), 'cat'),
+          catPill(hi.category, catName(hi.category)),
           pill(scopeText(hi.scope, hi.project_path), 'scope')
         );
         add(hbox, hrow, el('div', 'text', hi.text));
@@ -906,7 +978,7 @@ export const UI_PAGE = `<!doctype html>
         add(prow,
           el('span', 'mono', pc.id),
           pill(t('等待 ', 'Waiting ') + pc.waiting_days + t(' 天', ' days'), 'warn'),
-          pill(catName(pc.category), 'cat'),
+          catPill(pc.category, catName(pc.category)),
           pill(scopeText(pc.scope, pc.project_path), 'scope')
         );
         add(pbox, prow, el('div', 'text', pc.text));
@@ -1006,7 +1078,7 @@ export const UI_PAGE = `<!doctype html>
         add(dhead,
           pill(t('相似度 ', 'Similarity ') + Math.round(dup.similarity * 100) + '%', 'warn'),
           dup.exact ? pill(t('归一化后相同', 'Identical after normalization'), 'danger') : null,
-          pill(catName(dup.category), 'cat'),
+          catPill(dup.category, catName(dup.category)),
           pill(scopeText(dup.scope, dup.project_path), 'scope')
         );
         var dgrid = el('div', 'dup-grid');
@@ -1062,6 +1134,331 @@ export const UI_PAGE = `<!doctype html>
     view.appendChild(legacyCard);
   }
 
+  function utf8Bytes(str) {
+    var s = String(str || '');
+    if (typeof TextEncoder === 'function') return new TextEncoder().encode(s).length;
+    var total = 0;
+    for (var i = 0; i < s.length; i += 1) {
+      var code = s.charCodeAt(i);
+      if (code < 0x80) total += 1;
+      else if (code < 0x800) total += 2;
+      else if (code >= 0xd800 && code <= 0xdbff && i + 1 < s.length) {
+        var next = s.charCodeAt(i + 1);
+        if (next >= 0xdc00 && next <= 0xdfff) { total += 4; i += 1; }
+        else total += 3;
+      } else total += 3;
+    }
+    return total;
+  }
+
+  function zonePoolBytes(dp, zone, excludeCard) {
+    var total = 0;
+    var entries = Array.isArray(dp.entries) ? dp.entries : [];
+    for (var i = 0; i < entries.length; i += 1) {
+      var e = entries[i];
+      if (e.state !== 'active' || e.zone !== zone) continue;
+      if (excludeCard && e.card === excludeCard) continue;
+      total += utf8Bytes(e.text);
+    }
+    return total;
+  }
+
+  // Unsaved edits stay in this panel only, including across refreshes and language changes.
+  async function submitProfile(payload) {
+    var refresh = document.getElementById('refresh');
+    if (profileSaving || !profileWritable || refresh.disabled || !document.getElementById('snapshot').hidden) return;
+    var zone = (payload.action === 'user-save' || payload.action === 'user-clear') ? 'user' : 'ai';
+    var draftKey = payload.card + ':' + zone;
+    profileSaving = true;
+    refresh.disabled = true;
+    profileFeedback = '';
+    render();
+    try {
+      var next = await window.__tailorSetProfile(payload);
+      var dp = next && next.dynamic_profile;
+      if (!dp || dp.status !== 'ready') throw new Error();
+      var rev = dp.revisions && dp.revisions[payload.card] && dp.revisions[payload.card][zone];
+      if (rev !== payload.baseRevision + 1) throw new Error();
+      var current = dp.entries.find(function (entry) {
+        return entry.card === payload.card && entry.zone === zone && entry.state === 'active';
+      });
+      if (payload.action === 'user-clear' || payload.action === 'ai-clear') {
+        if (current) throw new Error();
+      } else if (!current || (payload.text && current.text !== payload.text) ||
+                 (payload.restoreId && current.derivedFrom !== payload.restoreId)) throw new Error();
+      state = next;
+      delete profileDrafts[draftKey];
+    } catch (_) {
+      profileFeedback = payload.card;
+    } finally {
+      refresh.disabled = false;
+      profileSaving = false;
+      render();
+      if (writable) updateSwitches();
+      if (tab === 'profile') {
+        var focusTarget = document.getElementById('dp-card-' + payload.card);
+        if (focusTarget) focusTarget.focus({ preventScroll: true });
+      }
+    }
+  }
+
+  function renderProfileCard(dp, definition, canWrite) {
+    var key = definition.card;
+    var title = t(definition.zh, definition.en);
+    var revs = (dp.revisions && dp.revisions[key]) || { user: 0, ai: 0 };
+    var entries = dp.entries.filter(function (item) { return item.card === key; });
+    var userActive = entries.find(function (item) { return item.zone === 'user' && item.state === 'active'; });
+    var aiActive = entries.find(function (item) { return item.zone === 'ai' && item.state === 'active'; });
+    var history = entries.filter(function (item) { return item.state === 'history'; }).reverse();
+    var zoneMax = (dp.budget && dp.budget.zoneMaxBytes) || 600;
+    var poolMax = {
+      user: (dp.budget && dp.budget.userPoolMaxBytes) || 1800,
+      ai: (dp.budget && dp.budget.aiPoolMaxBytes) || 1800,
+    };
+    var zoneLabels = {
+      user: t('我的说明', 'My notes'),
+      ai: t('AI 自动画像', 'AI auto-profile'),
+    };
+    var reasons = {
+      'user-updated': t('已更新', 'Updated'),
+      'user-cleared': t('用户已清空', 'Cleared'),
+      'ai-updated': t('AI 已更新', 'Updated by AI'),
+      'user-edited': t('用户已改写', 'Edited by user'),
+    };
+    var box = el('article', 'dp-card');
+    box.id = 'dp-card-' + key;
+    box.tabIndex = -1;
+    var head = el('div', 'dp-actions');
+    add(head, el('h3', '', title), (userActive || aiActive) ? pill(t('已记录', 'Active'), 'ok') : pill(t('选填', 'Optional')));
+    add(box, head, el('p', 'card-note', t(definition.descriptionZh, definition.descriptionEn)));
+
+    function control(label, id, onClick, style) {
+      var b = button(label, onClick, 'dp-btn ' + (style || ''));
+      b.id = 'dp-' + id;
+      b.disabled = profileSaving;
+      return b;
+    }
+
+    function begin(zone, text, restoreId) {
+      var draftKey = key + ':' + zone;
+      profileDrafts[draftKey] = {
+        text: text,
+        revision: revs[zone],
+        restoreId: restoreId,
+      };
+      profileFeedback = '';
+      render();
+      var editorNode = document.getElementById('dp-input-' + zone + '-' + key);
+      if (editorNode) editorNode.focus();
+    }
+
+    function send(action, zone, fields) {
+      submitProfile(Object.assign({ action: action, card: key, baseRevision: revs[zone], explicitConfirmation: true }, fields));
+    }
+
+    if (profileFeedback === key) {
+      var error = el('p', 'dp-feedback', t('未能确认更改。请刷新后核对内容，再试一次。', 'Could not confirm the change. Refresh and review before trying again.'));
+      error.setAttribute('role', 'alert');
+      box.appendChild(error);
+    }
+
+    function renderZone(zone, activeEntry) {
+      var draftKey = key + ':' + zone;
+      var draft = canWrite && profileDrafts[draftKey];
+      var zoneBox = el('div', 'dp-zone');
+      zoneBox.id = 'dp-zone-' + zone + '-' + key;
+      var zHead = el('div', 'dp-zone-head');
+      add(zHead, el('span', 'dp-zone-title', zoneLabels[zone]));
+      var zMeta = el('span', 'dp-zone-meta');
+      if (zone === 'user') {
+        zMeta.appendChild(pill(t('AI 永不覆盖', 'Never overwritten by AI'), 'accent'));
+      } else if (activeEntry) {
+        zMeta.appendChild(activeEntry.actor === 'ai'
+          ? pill(t('AI 已更新', 'Updated by AI'), 'warn')
+          : pill(t('用户已改写', 'Edited by user'), 'ok'));
+      } else {
+        zMeta.appendChild(pill(t('免审核更新', 'Auto-updated'), 'muted'));
+      }
+      if (activeEntry) {
+        zMeta.appendChild(pill(utf8Bytes(activeEntry.text) + ' / ' + zoneMax + ' B', 'muted'));
+      }
+      zHead.appendChild(zMeta);
+      zoneBox.appendChild(zHead);
+
+      if (activeEntry) {
+        zoneBox.appendChild(el('div', 'dp-text', activeEntry.text));
+        if (zone === 'ai' && activeEntry.actor === 'ai' && activeEntry.basis) {
+          zoneBox.appendChild(el('div', 'card-note', t('依据 · ', 'Basis · ') + activeEntry.basis));
+        }
+      } else {
+        zoneBox.appendChild(el('div', 'dp-text card-note', t('尚未填写', 'No entry yet')));
+      }
+      if (zone === 'ai') {
+        zoneBox.appendChild(el('p', 'card-note', t(
+          '编辑或清空后 AI 仍可免审核更新，旧版保留在历史记录中；需永久锁定请写入「我的说明」。',
+          'AI may still auto-update after edits or clearing; old versions stay in History. Use My notes to lock permanently.'
+        )));
+      }
+
+      if (draft) {
+        var stale = revs[zone] !== draft.revision;
+        var editor = el('textarea', 'dp-editor');
+        editor.id = 'dp-input-' + zone + '-' + key;
+        editor.rows = 4;
+        editor.value = draft.text;
+        editor.disabled = profileSaving;
+        editor.setAttribute('aria-label', title + ' — ' + zoneLabels[zone]);
+        var count = el('span', 'card-note');
+        count.id = 'dp-count-' + zone + '-' + key;
+        editor.setAttribute('aria-describedby', count.id);
+        var limitNote = el('div', 'card-note');
+        limitNote.id = 'dp-limit-' + zone + '-' + key;
+        var otherBytes = zonePoolBytes(dp, zone, key);
+        var save = control(t('保存', 'Save'), 'save-' + zone + '-' + key, function () {
+          if (save.disabled) return;
+          var fields = { text: normalized() };
+          if (draft.restoreId) fields.restoreId = draft.restoreId;
+          send(zone === 'user' ? 'user-save' : 'ai-save', zone, fields);
+        }, 'dp-primary');
+        var cancel = control(t('取消', 'Cancel'), 'cancel-' + zone + '-' + key, function () {
+          delete profileDrafts[draftKey];
+          profileFeedback = '';
+          render();
+          var cardNode = document.getElementById('dp-card-' + key);
+          if (cardNode) cardNode.focus({ preventScroll: true });
+        });
+        function normalized() {
+          return editor.value.replace(/\\r\\n?/g, '\\n').trim();
+        }
+        function validate() {
+          draft.text = editor.value;
+          var text = normalized();
+          var bytes = utf8Bytes(text);
+          var hasControl = /[\\u0000-\\u0009\\u000b-\\u001f\\u007f-\\u009f\\ud800-\\udfff]/u.test(text);
+          var overZone = bytes > zoneMax;
+          var overPool = otherBytes + bytes > poolMax[zone];
+          var invalid = !bytes || overZone || overPool || hasControl;
+          count.textContent = t(
+            '已用 ' + bytes + ' / ' + zoneMax + ' B（约 ≤200 汉字）',
+            'Used ' + bytes + ' / ' + zoneMax + ' B (~600 EN / 200 CJK chars)'
+          );
+          count.className = 'card-note' + (invalid && bytes ? ' dp-count-invalid' : '');
+          if (overZone) {
+            limitNote.textContent = t('已超过单区 600 B 上限，请精简后再保存（不会自动截断）。', 'Exceeds the 600 B zone limit. Shorten before saving (no auto-truncation).');
+          } else if (overPool) {
+            limitNote.textContent = t(
+              '已超过「' + zoneLabels[zone] + '」总池 ' + poolMax[zone] + ' B 上限，请先精简本区内容（不会自动截断）。',
+              'Exceeds the ' + zoneLabels[zone] + ' pool limit of ' + poolMax[zone] + ' B. Shorten before saving (no auto-truncation).'
+            );
+          } else if (hasControl) {
+            limitNote.textContent = t('请去除无效字符。', 'Remove invalid characters.');
+          } else {
+            limitNote.textContent = '';
+          }
+          editor.setAttribute('aria-invalid', invalid ? 'true' : 'false');
+          save.disabled = profileSaving || invalid || stale;
+        }
+        editor.addEventListener('input', validate);
+        validate();
+        if (stale) {
+          add(zoneBox, el('p', 'dp-feedback', t('此区已更新。草稿已保留，请复制所需内容，取消后重新编辑。', 'This zone changed. Copy any draft text you need, cancel and edit again.')));
+        }
+        add(zoneBox, editor, add(el('div', 'dp-actions'), save, cancel, count));
+        if (limitNote.textContent) zoneBox.appendChild(limitNote);
+      } else if (canWrite) {
+        var actions = el('div', 'dp-actions');
+        add(actions, control(activeEntry ? t('编辑', 'Edit') : t('填写', 'Write'), 'edit-' + zone + '-' + key, function () {
+          begin(zone, activeEntry ? activeEntry.text : '');
+        }, 'dp-primary'));
+        if (activeEntry) {
+          add(actions, control(t('清空', 'Clear'), 'clear-' + zone + '-' + key, function () {
+            send(zone === 'user' ? 'user-clear' : 'ai-clear', zone, { id: activeEntry.id });
+          }));
+        }
+        zoneBox.appendChild(actions);
+      }
+      return zoneBox;
+    }
+
+    add(box, renderZone('user', userActive), renderZone('ai', aiActive));
+
+    if (history.length) {
+      var versions = el('details', 'dp-history');
+      versions.appendChild(el('summary', '', t('历史记录', 'History') + ' (' + history.length + ')'));
+      history.forEach(function (item) {
+        var rowBox = el('div', 'dp-history-item');
+        var meta = el('div', 'dp-actions card-note');
+        add(meta,
+          pill(zoneLabels[item.zone] || item.zone, item.zone === 'user' ? 'accent' : 'muted'),
+          el('span', '', item.actor === 'ai' ? 'AI' : t('用户', 'User')),
+          pill(reasons[item.archiveReason] || item.archiveReason || ''),
+          el('span', '', fmtTime(item.archivedAt || item.createdAt) + ' UTC'));
+        add(rowBox, meta, el('div', 'dp-text', item.text));
+        if (item.basis) add(rowBox, el('div', 'card-note', t('依据 · ', 'Basis · ') + item.basis));
+        if (canWrite && !profileDrafts[key + ':' + item.zone]) {
+          rowBox.appendChild(add(el('div', 'dp-actions'),
+            control(t('回退到草稿', 'Restore as draft'), 'restore-' + item.id + '-' + key, function () {
+              begin(item.zone, item.text, item.id);
+            })));
+        }
+        versions.appendChild(rowBox);
+      });
+      box.appendChild(versions);
+    }
+    return box;
+  }
+
+  function renderDynamicProfileBudget(dp) {
+    var budget = dp.budget || {
+      userPoolBytes: zonePoolBytes(dp, 'user'),
+      userPoolMaxBytes: 1800,
+      aiPoolBytes: zonePoolBytes(dp, 'ai'),
+      aiPoolMaxBytes: 1800,
+      totalActiveMaxBytes: 3600,
+    };
+    var wrap = el('div', 'dp-budget');
+    function item(label, used, max) {
+      var box = el('div', 'dp-budget-item');
+      var pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+      var bar = el('div', 'bar');
+      var fill = el('span', pct >= 100 ? 'danger' : pct >= 80 ? 'warn' : '');
+      fill.style.width = pct + '%';
+      bar.appendChild(fill);
+      add(box,
+        add(el('div', 'dp-budget-row'),
+          el('span', '', label),
+          el('strong', 'mono', used + ' / ' + max + ' B')),
+        bar);
+      return box;
+    }
+    add(wrap,
+      item(t('我的说明', 'My notes'), budget.userPoolBytes, budget.userPoolMaxBytes),
+      item(t('AI 自动画像', 'AI auto-profile'), budget.aiPoolBytes, budget.aiPoolMaxBytes));
+    return wrap;
+  }
+
+  function renderDynamicProfile(view, dp) {
+    var ready = dp.status === 'ready' || dp.status === 'uninitialized';
+    var canWrite = ready && profileWritable && document.getElementById('snapshot').hidden;
+    var section = sectionCard(t('动态用户画像', 'User profile'), canWrite ? t('仅本地保存 · 不同步', 'Local only · No sync') : t('只读', 'Read-only'));
+    view.appendChild(section);
+    if (!ready || !dp.catalog || !Array.isArray(dp.catalog.cards)) {
+      var notice = dp.status === 'legacy'
+        ? t('检测到旧版画像（v1/v2）。为保留原数据，已暂停写入。请先授权手动归档旧文件。', 'Legacy profile (v1/v2) detected. Writes are blocked until you authorize manual archival.')
+        : t('画像暂不可用，请核对隔离存储后刷新。', 'Profile unavailable. Check the isolated store and refresh.');
+      add(section, el('div', 'dp-feedback', notice));
+      return;
+    }
+    add(section, el('p', 'scope-note', t(
+      '每张卡分为「我的说明」（AI 永不覆盖）与「AI 自动画像」（单卡单段客观陈述句，免审核更新，用户随时可编辑、清空或回退）。两区配额独立，总硬顶 3,600 B。请勿填写性格标签、凭据或敏感原话；行为要求请写入规则。',
+      'Each card separates My notes (never overwritten by AI) from AI auto-profile (one objective statement updated without approval; editable, clearable and restorable anytime). Separate 1,800 B pools (3,600 B total cap). Omit personality labels, secrets and sensitive quotes. Use Rules for instructions.'
+    )));
+    section.appendChild(renderDynamicProfileBudget(dp));
+    var grid = el('div', 'dp-grid');
+    dp.catalog.cards.forEach(function (definition) { grid.appendChild(renderProfileCard(dp, definition, canWrite)); });
+    section.appendChild(grid);
+  }
+
   function renderProfile(view) {
     var pr = state.profile;
     add(view, statGrid([
@@ -1076,6 +1473,8 @@ export const UI_PAGE = `<!doctype html>
     var noteCard = sectionCard('Personal AI Manual (Tailor Profile)', t('只读', 'Read-only'));
     add(noteCard, el('p', 'scope-note', pr.scope_note));
     view.appendChild(noteCard);
+
+    if (state.dynamic_profile) renderDynamicProfile(view, state.dynamic_profile);
 
     if (pr.totals.active_global_rules === 0) {
       view.appendChild(empty(t('还没有 active 的全局规则。', 'No active global rules yet.')));
@@ -1094,7 +1493,7 @@ export const UI_PAGE = `<!doctype html>
           var row = el('div', 'row');
           add(row,
             el('span', 'mono', entry.id),
-            pill(catName(entry.category), 'cat'),
+            catPill(entry.category, catName(entry.category)),
             pill(entry.source_kind === 'correction' ? t('纠正来源', 'Correction') : t('手工来源', 'Manual'), entry.source_kind === 'correction' ? 'accent' : 'muted'),
             entry.has_quote ? pill(t('含原话', 'With quote'), 'ok') : null
           );

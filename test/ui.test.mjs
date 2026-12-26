@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { runCli } from '../dist/cli.js';
 import { buildUiState, startUiServer } from '../dist/ui.js';
 import { UI_PAGE } from '../dist/ui-page.js';
+import { dynamicProfileStore } from '../dist/dynamic-profile.js';
+import { setPanelProfile } from '../dist/panel-profile.js';
 import vm from 'node:vm';
 
 test('panel switches language across views and saves only explicit rule changes', async () => {
@@ -70,7 +72,10 @@ function makeEnv() {
   const home = path.join(root, 'tailor-home');
   const userHome = path.join(root, 'user-home');
   fs.mkdirSync(userHome, { recursive: true });
-  const env = { ...process.env, TAILOR_HOME: home, USERPROFILE: userHome, HOME: userHome };
+  const env = {
+    ...process.env, TAILOR_HOME: home, USERPROFILE: userHome, HOME: userHome,
+    TAILOR_PROFILE_HOME: path.join(root, 'profile-home'), TAILOR_PILOT_HOME: path.join(root, 'pilot-home'),
+  };
   delete env.DSH_HOME;
   delete env.CODEX_HOME;
   delete env.CLAUDE_CONFIG_DIR;
@@ -394,4 +399,259 @@ test('tailor ui starts from the CLI entry and serves /api/state', async () => {
     child.kill();
     await Promise.race([exited, delay(5000)]);
   }
+});
+
+function profileFixture() {
+  const t = makeEnv();
+  seed(t.home, t.run, t.root);
+  const home = t.env.TAILOR_PROFILE_HOME;
+  const store = dynamicProfileStore(home, t.env, t.root);
+  const snapshot = () => buildUiState({ home: t.home, env: t.env, cwd: t.root });
+  const save = payload => {
+    setPanelProfile(t.env, t.root, { ...payload });
+    return snapshot();
+  };
+  const aiUpdate = (card, text, baseRevision = 0, basis = 'Reviewed a sample task.') => {
+    const res = store.apply({ action: 'ai-update', card, text, basis, baseRevision, originId: crypto.randomUUID() });
+    return res.id;
+  };
+  return { ...t, profileHome: home, snapshot, save, aiUpdate };
+}
+
+const painted = () => new Promise(resolve => setImmediate(resolve));
+
+async function mountProfile(snapshot, setProfile, cached = false) {
+  const nodes = new Map();
+  class Element {
+    children = [];
+    style = { setProperty() {} };
+    constructor(tag) { this.tag = tag; }
+    set id(value) { this.name = value; nodes.set(value, this); }
+    get id() { return this.name; }
+    appendChild(child) { this.children.push(child); }
+    removeChild() { this.children.shift(); }
+    get firstChild() { return this.children[0]; }
+    addEventListener(type, handler) { this[type] = handler; }
+    setAttribute(key, value) { this[key] = value; }
+    focus() {}
+    set innerHTML(_) { assert.fail('Dynamic text must not use markup'); }
+  }
+  for (const [, id] of UI_PAGE.matchAll(/ id="([^"]+)"/g)) new Element('static').id = id;
+  const document = {
+    documentElement: {},
+    getElementById: id => nodes.get(id),
+    createElement: tag => new Element(tag),
+    createTextNode: textContent => ({ textContent }),
+    querySelector: () => new Element('q'),
+    querySelectorAll: () => [],
+  };
+  const window = {
+    __tailorLoadState: () => ({ ok: true, snapshot: cached, json: async () => snapshot() }),
+    ...(setProfile ? { __tailorSetProfile: setProfile } : {}),
+  };
+  vm.runInNewContext(UI_PAGE.split('<script>')[1].split('</script>')[0], { document, window, TextEncoder });
+  await painted();
+  nodes.get('tab-profile').click();
+  function flatten(node) {
+    return [node, ...(node.children ?? []).flatMap(flatten)];
+  }
+  const view = () => flatten(nodes.get('view'));
+  const get = id => view().find(n => n.id === 'dp-' + id);
+  const type = (zone, key, value) => {
+    const input = get('input-' + zone + '-' + key);
+    input.value = value;
+    input.input();
+  };
+  const refresh = async () => {
+    nodes.get('refresh').click();
+    await painted();
+  };
+  return { nodes, view, get, type, refresh };
+}
+
+test('read-only profile snapshot shows dual zones and budgets, and Web/cached views never expose editing', async () => {
+  const t = profileFixture();
+  const empty = t.snapshot().dynamic_profile;
+  assert.equal(empty.version, 3);
+  assert.equal(empty.status, 'uninitialized');
+  assert.equal(empty.writeEnabled, false);
+  assert.deepEqual(empty.grants, []);
+  assert.deepEqual(empty.catalog.cards.map(c => c.card), ['background', 'collaboration', 'cognition', 'boundaries']);
+  assert.ok(empty.catalog.cards.every(c => c.zh && c.en && c.descriptionZh && c.descriptionEn));
+  assert.equal(fs.existsSync(t.profileHome), false);
+  const text = '<script>alert(1)</script>';
+  const basis = '<img src=x onerror=alert(2)>'.padEnd(140, '中'); // >360 B
+  assert.throws(() => t.aiUpdate('background', text, 0, basis));
+  const okBasis = 'Reviewed sample <img src=x>.'.padEnd(120, '中');
+  assert.ok(Buffer.byteLength(okBasis, 'utf8') <= 360);
+  t.aiUpdate('background', text, 0, okBasis);
+  const before = treeSnapshot(t.root);
+  assert.equal(t.snapshot().dynamic_profile.totals.activeAi, 1);
+  assert.equal(t.snapshot().dynamic_profile.totals.activeUser, 0);
+  for (const ui of [await mountProfile(t.snapshot), await mountProfile(t.snapshot, t.save, true)]) {
+    assert.equal(ui.view().filter(n => n.className === 'dp-card').length, 4);
+    assert.equal(ui.view().filter(n => n.className === 'dp-zone').length, 8);
+    assert.equal(ui.view().filter(n => n.className === 'dp-budget-item').length, 2);
+    assert.ok(ui.view().some(n => n.textContent === text));
+    assert.ok(ui.view().some(n => n.textContent?.includes(okBasis)));
+    assert.ok(!ui.view().some(n => ['textarea', 'select', 'button', 'script', 'img'].includes(n.tag)));
+  }
+  assert.deepEqual(treeSnapshot(t.root), before);
+  assert.doesNotMatch(UI_PAGE, /window\.__tailorSetProfile\s*=(?!=)|innerHTML|dp-select|copy-prompt|merge-accept|rewrite-accept/);
+});
+
+test('dual-zone edits require explicit save, enforce UTF-8 byte & pool caps, and restore both zones', async () => {
+  const t = profileFixture();
+  const before = homeSnapshot(t.home);
+  const calls = [];
+  const ui = await mountProfile(t.snapshot, async change => {
+    calls.push({ ...change });
+    return t.save(change);
+  });
+  const { get, type, nodes } = ui;
+  get('edit-user-cognition').click();
+  type('user', 'cognition', 'Draft for another card');
+  get('edit-user-background').click();
+  for (const invalid of ['   ', 'a\x00b', '\ud800', '🍀'.repeat(151), '界'.repeat(201)]) {
+    type('user', 'background', invalid);
+    assert.ok(get('save-user-background').disabled);
+  }
+  const text = '🍀'.repeat(149) + '\nabc'; // 596 + 1 + 3 = 600 B
+  type('user', 'background', '  ' + text + ' ');
+  assert.match(get('count-user-background').textContent, /600 \/ 600 B/);
+  assert.equal(get('save-user-background').disabled, false);
+  nodes.get('language').value = 'en';
+  nodes.get('language').change();
+  await ui.refresh();
+  assert.equal(get('input-user-background').value.trim(), text);
+  assert.equal(get('input-user-cognition').value, 'Draft for another card');
+  assert.equal(get('save-user-background').textContent, 'Save');
+  assert.equal(calls.length, 0);
+
+  const save = get('save-user-background');
+  save.click();
+  save.click();
+  await painted();
+  assert.deepEqual(calls, [{ action: 'user-save', card: 'background', text, baseRevision: 0, explicitConfirmation: true }]);
+  const originalUser = t.snapshot().dynamic_profile.entries[0];
+  get('edit-user-background').click();
+  type('user', 'background', 'unsaved');
+  get('cancel-user-background').click();
+  assert.equal(calls.length, 1);
+  get('edit-user-background').click();
+  type('user', 'background', 'Updated context');
+  get('save-user-background').click();
+  await painted();
+  get('clear-user-background').click();
+  await painted();
+  assert.equal(t.snapshot().dynamic_profile.totals.activeUser, 0);
+  get('restore-' + originalUser.id + '-background').click();
+  assert.equal(get('input-user-background').value, text);
+  assert.equal(calls.length, 3);
+  get('save-user-background').click();
+  await painted();
+  assert.equal(calls[3].restoreId, originalUser.id);
+  assert.equal(t.snapshot().dynamic_profile.entries.find(e => e.zone === 'user' && e.state === 'active').text, text);
+  assert.equal(get('input-user-cognition').value, 'Draft for another card');
+  assert.equal(t.snapshot().dynamic_profile.revisions.cognition.user, 0);
+  assert.deepEqual(homeSnapshot(t.home), before);
+});
+
+test('AI auto-profile supports user edit, clear, restore from history and full v1.7 bilingual badges', async () => {
+  const t = profileFixture();
+  const ai1 = t.aiUpdate('background', 'Uses TypeScript daily.');
+  const calls = [];
+  const ui = await mountProfile(t.snapshot, change => {
+    calls.push({ ...change });
+    return t.save(change);
+  });
+  const textAll = () => ui.view().map(n => n.textContent ?? '').join(' ');
+  assert.ok(textAll().includes('仅本地保存 · 不同步'));
+  assert.ok(textAll().includes('我的说明'));
+  assert.ok(textAll().includes('AI 自动画像'));
+  assert.ok(textAll().includes('Uses TypeScript daily.'));
+  assert.ok(textAll().includes('AI 已更新'));
+
+  ui.get('edit-ai-background').click();
+  ui.type('ai', 'background', 'Uses TypeScript and Node.');
+  ui.get('save-ai-background').click();
+  await painted();
+  ui.get('clear-ai-background').click();
+  await painted();
+  assert.equal(t.snapshot().dynamic_profile.totals.activeAi, 0);
+  assert.ok(textAll().includes('历史记录 (2)'));
+  assert.ok(textAll().includes('用户已改写'));
+  assert.ok(textAll().includes('用户已清空'));
+
+  ui.get('restore-' + ai1 + '-background').click();
+  assert.equal(ui.get('input-ai-background').value, 'Uses TypeScript daily.');
+  ui.get('save-ai-background').click();
+  await painted();
+  assert.deepEqual(calls.map(c => c.action), ['ai-save', 'ai-clear', 'ai-save']);
+  assert.equal(calls[2].restoreId, ai1);
+  assert.equal(t.snapshot().dynamic_profile.totals.activeAi, 1);
+});
+
+test('v1/v2 legacy data, write errors and concurrent edits cannot silently replace profile content', async () => {
+  const t = profileFixture();
+  const ui = await mountProfile(t.snapshot, () => { throw new Error('private error'); });
+  ui.get('edit-user-boundaries').click();
+  ui.type('user', 'boundaries', 'Draft');
+  ui.get('save-user-boundaries').click();
+  await painted();
+  assert.equal(ui.get('input-user-boundaries').value, 'Draft');
+  assert.ok(ui.view().some(n => n.role === 'alert'));
+  assert.ok(!ui.view().some(n => n.textContent?.includes('private error')));
+  t.save({ action: 'user-save', card: 'boundaries', text: 'Changed elsewhere', baseRevision: 0, explicitConfirmation: true });
+  await ui.refresh();
+  assert.equal(ui.get('input-user-boundaries').value, 'Draft');
+  assert.equal(ui.get('save-user-boundaries').disabled, true);
+  assert.ok(ui.view().some(n => n.textContent === 'Changed elsewhere'));
+
+  for (const version of [1, 2]) {
+    const old = profileFixture();
+    fs.mkdirSync(old.profileHome);
+    fs.writeFileSync(path.join(old.profileHome, 'dynamic-profile.json'), JSON.stringify({ version, entries: [] }));
+    const before = treeSnapshot(old.root);
+    const legacy = await mountProfile(old.snapshot, old.save);
+    assert.ok(legacy.view().some(n => n.textContent?.includes('旧版画像')));
+    assert.equal(legacy.get('edit-user-background'), undefined);
+    assert.equal(legacy.get('edit-ai-background'), undefined);
+    assert.deepEqual(treeSnapshot(old.root), before);
+  }
+});
+
+test('buildUiState keeps report.growth.prune aligned with state.prune', () => {
+  const t = makeEnv();
+  assert.equal(t.run(['init']).exitCode, 0);
+  assert.equal(t.run(['add', 'Lead with the conclusion.', '--category', 'communication']).exitCode, 0);
+  assert.equal(t.run(['candidate', 'Mid-age draft.', '--quote', 'fifteen days', '--category', 'output']).exitCode, 0);
+  const now = new Date('2026-12-20T12:00:00+08:00');
+  const daysAgo = (n) => new Date(now.getTime() - n * 24 * 60 * 60 * 1000).toISOString();
+  const candFile = path.join(t.home, 'candidates', 'c-0001.md');
+  fs.writeFileSync(
+    candFile,
+    fs.readFileSync(candFile, 'utf8').replace(/^updated: ".*"$/m, `updated: ${JSON.stringify(daysAgo(15))}`),
+    'utf8',
+  );
+  const events = [
+    { at: daysAgo(15), type: 'correction.observed', quote: 'first', agent: 'dsh', project: null, rule_id: 'r-0001', source: 'session' },
+    { at: daysAgo(15), type: 'correction.observed', quote: 'second', agent: 'dsh', project: null, rule_id: 'r-0001', source: 'session' },
+  ];
+  fs.writeFileSync(path.join(t.home, 'events.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n', 'utf8');
+
+  const state = buildUiState({ home: t.home, env: t.env, cwd: t.root, now });
+  assert.equal(state.report.growth.corrections_total, 0);
+  assert.deepEqual(state.report.growth.prune, {
+    high_recurrence: state.prune.high_recurrence.items.length,
+    pending_candidates: state.prune.pending_candidates.items.length,
+    near_duplicates: state.prune.near_duplicates.items.length,
+    budget: state.prune.budget.items.length,
+  });
+  assert.deepEqual(state.report.growth.prune, {
+    high_recurrence: 1,
+    pending_candidates: 0,
+    near_duplicates: 0,
+    budget: 0,
+  });
 });

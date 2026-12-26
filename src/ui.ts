@@ -16,6 +16,10 @@ import { buildReport, type ReportData } from './report.js';
 import { buildPruneReport, type PruneReport } from './prune.js';
 import { runDoctor, type DoctorReport } from './doctor.js';
 import { buildProfile, type ProfileData } from './profile.js';
+import {
+  buildDynamicProfileUiSnapshot,
+  type DynamicProfileUiSnapshot,
+} from './dynamic-profile.js';
 import { VERSION } from './index.js';
 import { UI_PAGE } from './ui-page.js';
 import type { Category, RuleSource, Scope } from './types.js';
@@ -80,6 +84,7 @@ export interface UiState {
   prune: PruneReport;
   doctor: DoctorReport;
   profile: ProfileData;
+  dynamic_profile: DynamicProfileUiSnapshot;
 }
 
 export interface UiStateOptions {
@@ -144,10 +149,11 @@ export function buildUiState(options: UiStateOptions): UiState {
   const rules = listRules(home).map(ruleView);
   const candidates = listCandidates(home).map(candidateView);
   const legacy = listLegacy(home).map(legacyView);
-  const report = buildReport({ home, now });
+  const report = buildReport({ home, env: options.env, cwd: options.cwd, now });
   const prune = buildPruneReport({ home, env: options.env, cwd: options.cwd, now });
   const doctor = runDoctor({ home, env: options.env, cwd: options.cwd });
   const profile = buildProfile(home, now);
+  const dynamic_profile = buildDynamicProfileUiSnapshot(options.env, options.cwd, home);
   return {
     version: VERSION,
     generated_at: nowIso(now),
@@ -160,6 +166,7 @@ export function buildUiState(options: UiStateOptions): UiState {
     prune,
     doctor,
     profile,
+    dynamic_profile,
   };
 }
 
