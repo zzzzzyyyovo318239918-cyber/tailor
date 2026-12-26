@@ -513,13 +513,19 @@ test('DSH Manual keeps bilingual dual-zone drafts, UTF-8 budget bars, full histo
   assert.equal(noSession.render().some(n => n.id?.startsWith('dp-edit-')), false);
   assert.ok(hasText(noSession.render(), '只读'));
 
-  for (const status of ['legacy', 'unavailable']) {
+  for (const patch of [
+    { status: 'legacy' },
+    { status: 'unavailable' },
+    { status: 'ready', version: 2 },
+  ]) {
     const state = snapshot();
-    state.dynamic_profile.status = status;
+    Object.assign(state.dynamic_profile, patch);
     const readonly = await mountPanel(state);
     readonly.render().find(n => n.id === 'tailor-tab-profile').onClick();
-    assert.equal(readonly.render().some(n => n.id?.startsWith('dp-edit-')), false);
-    assert.ok(readonly.render().some(n => n.role === 'alert'));
+    const nodes = readonly.render();
+    assert.equal(nodes.some(n => n.id?.startsWith('dp-edit-')), false);
+    assert.ok(nodes.some(n => n.role === 'alert'));
+    assert.ok(hasText(nodes, '只读'));
   }
 });
 

@@ -908,7 +908,9 @@ window.__ModuleLoader__.load({
         const pr = data.profile;
         const dp = data.dynamic_profile;
         const available = dp?.catalog?.cards && dp.revisions;
-        const writable = available && props.updateProfile && ['ready', 'uninitialized'].includes(dp.status);
+        const isLegacy = dp?.status === 'legacy' || (!!dp && (dp.version === 1 || dp.version === 2));
+        const ready = !isLegacy && available && dp.version === 3 && ['ready', 'uninitialized'].includes(dp.status);
+        const writable = ready && !!props.updateProfile;
         const budget = dp?.budget || {
           userPoolBytes: dp ? zonePoolBytes(dp, 'user') : 0,
           userPoolMaxBytes: 1800,
@@ -931,16 +933,16 @@ window.__ModuleLoader__.load({
             h('p', { className: 'scope-note' },
               t('每张卡分为「我的说明」（AI 永不覆盖）与「AI 自动画像」（单卡单段客观陈述句，免审核更新，用户随时可编辑、清空或回退）。两区配额独立，总硬顶 3,600 B。请勿填写性格判断、密钥、凭据或敏感原话。刚性指令请放入规则。',
                 'Each card separates My notes (never overwritten by AI) from AI auto-profile (one objective statement updated without approval; editable, clearable and restorable anytime). Separate 1,800 B pools (3,600 B total cap). Omit personality labels, secrets, credentials and sensitive quotes. Keep binding instructions in Rules.')),
-            dp?.status === 'legacy'
+            isLegacy
               ? h('div', { className: 'error-box', role: 'alert' }, t(
                 '检测到旧版画像（v1/v2），已保护原文件。请另行授权手动归档后再编辑。',
                 'Legacy profile (v1/v2) protected. Authorize manual archiving separately before editing.'))
-              : (!available || dp.status === 'unavailable') && h('div', { className: 'error-box', role: 'alert' },
+              : !ready && h('div', { className: 'error-box', role: 'alert' },
                 t('画像不可用，已停止写入。', 'Profile unavailable. Editing is disabled.')),
-            available && ['ready', 'uninitialized'].includes(dp.status) && h('div', { className: 'dp-budget' },
+            ready && h('div', { className: 'dp-budget' },
               budgetItem(t('我的说明', 'My notes'), budget.userPoolBytes, budget.userPoolMaxBytes),
               budgetItem(t('AI 自动画像', 'AI auto-profile'), budget.aiPoolBytes, budget.aiPoolMaxBytes)),
-            available && ['ready', 'uninitialized'].includes(dp.status) && h('div', { className: 'grid cols-2 dp-grid' },
+            ready && h('div', { className: 'grid cols-2 dp-grid' },
               dp.catalog.cards.map(topic => profileTopic(topic, props)))),
           'dynamic-profile');
         const cards = [];
