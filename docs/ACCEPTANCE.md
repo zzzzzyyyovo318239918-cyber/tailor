@@ -1,5 +1,25 @@
 # Tailor — 验收记录
 
+## ZHE-12 v2 阶段 1 三端实机验收
+
+2026-12-26，Windows。验收代码提交 `ed05b41`（`backup/20261226-162555`），契约基线 `38854e2`。仅操作隔离目录 `~/.tailor-profile/`，正式库、试点库与同步目标零改动，未接入同步，未推送远端。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| 验收前置（经用户逐项授权） | 非破坏归档遗留 `version: 1` 的 `~/.tailor-profile/dynamic-profile.json` 至目录外并保留回滚命令；只读 `tailor user-profile status --json` 与 `tailor ui --json` 均返回 `status="uninitialized"`、`version=2`、`writeEnabled=false`、`grants=[]` 且零写入。备份 `~/.gemini/config/plugins/tailor` 全部 21 个文件（旁侧独立保存 SHA-256 清单），退出 Antigravity App 后经官方 `agy plugin validate --strict` 与 `agy plugin install` 原位更新；重开后逐文件核对 **21/21** 文件与 `antigravity-plugin/` SHA-256 零差异，`agy plugin list --json` 显示 `tailor v0.3.0 / enabled / dashboard`。DSH（`dsh-tailor-panel` Junction）与 Codex（`tailor.cmd mcp` 经全局 npm Junction）直指最新构建。 |
+| Antigravity App | 左侧 `Plugins` → `Tailor` →「说明书」：空态四张选填纯文字卡片（无旧 18 键下拉框、无批量清空或同步按钮）、双语切换保留正文、保存/刷新/取消、撤回与历史回退（`background` 经历保存 → 撤回 → `derivedFrom` 回退保存 → 撤回，`revision=4`、`2` 条 `expired / user-retracted`）、滚到底部页脚无遮挡。 |
+| DSH Desktop | 左侧栏 `Tailor` →「说明书」：跨端读取四卡与历史；手写保存触发同卡旧 `observing` 自动转 `expired / stale`；驳回候选（`expired / rejected`，空卡不变）；采用候选（`expired / accepted` + 新建 `confirmed`，同卡另一基于旧版本的候选同步转 `expired / stale`）；双语切换与滚到底部页脚无遮挡。 |
+| Codex | 插件管理 → Tailor → 打开设置 →「说明书」：跨端读取最新状态；改写后采用（原正文转 `expired / superseded`、候选转 `expired / accepted`、新建 `confirmed` 并保留 `derivedFrom`）；刷新持久化；双语切换与底部无宿主聊天输入条遮挡。 |
+| 最终隔离库与边界复核 | `~/.tailor-profile/dynamic-profile.json` 终态为 `version=2`、`revisions={background:5, collaboration:1, cognition:2, boundaries:1}`、`totals={total:14, confirmed:4, observing:0, expired:10}`、`formalRulesTouched=0`。启动真实 `tailor ui --port 0` 实测 `GET /` `200`（无写控件/无 `/api/profile`）、`GET /api/state` `200`（`writeEnabled=false`、`grants=[]`）、`POST /api/profile` 与 `POST /api/state` 均返回 `405 (Allow: GET)`。静态复核 `claude-plugin/plugins/tailor/hooks/register.js` 无写通道与画像写操作。`~/.tailor/`（`config.json`、`events.jsonl`、`rules/`）、`~/.tailor-pilot/observations.json`、`~/.dsh/AGENTS.md`、`~/.codex/AGENTS.md` 验收前后哈希与修改时间均零变化，`~/.claude/CLAUDE.md` 仍不存在。 |
+
+**实机体验发现（无真实画像正文或依据）：**
+
+1. **AI 提议易滑向行为规则**：首轮构造的合成候选仍偏行为指令口气；用户明确指出画像应客观描述背景与协作特征，不应写成行为规则。后续引入 AI 自动提议画像时需补齐独立提议协议与语态护栏。
+2. **同卡多候选采一消余的直觉落差**：按当前契约（每条建议为整卡全文替换），当前卡版本推进后，同卡其余基于旧版本的候选统一转 `expired / stale` 以防误覆盖；实机中当同卡存在看似互补的建议时，直接消失且面板不可回看会引发困惑，后续可评估增加原因提示或互补参考机制。
+3. **轻微跨端文案差异**：DSH 显示「历史记录 / AI 建议 · 待审核」，Codex 与 Antigravity 显示「历史版本 / 待审核建议」，不影响功能。
+
+**未验证边界**：跨端并发冲突保存保留草稿本轮未在真实宿主显式触发（已由隔离自动化覆盖）；Claude Desktop 本轮未重开实机复测（仅静态复核只读路径）；未接入 `tailor sync`（阶段 2 另行立项），未推送远端。
+
 ## ZHE-12 v2 阶段 1 隔离回归
 
 2026-12-26，Windows、Node.js 24。契约基线 `38854e2`。使用临时目录和合成数据，`npm run typecheck`、`npm run build`（含 Antigravity 分发构建）和 `npm test` 通过，全套 **245/245**，无跳过。

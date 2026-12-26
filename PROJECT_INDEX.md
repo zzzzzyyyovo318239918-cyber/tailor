@@ -8,7 +8,7 @@ Tailor 将用户确认的纠正整理成可追溯、可迁移的个人规则。�
 - T-34 规则开关和双语界面已通过 [DSH、Antigravity 双端 v0.3.0 实机验收](docs/ACCEPTANCE.md#双端-v030-实机验收)，用户确认 Codex 设置页、规则启停和双语切换通过。开关仅更新本地规则与事件，同步单独执行。
 - [UI 需求基线](docs/UI_REQUIREMENTS.md) §6 记录宿主验证范围。Claude 插件 `0.2.1` 在 Windows Desktop 新会话通过图形与滚动[验收](docs/ACCEPTANCE.md#t-31-claude-desktop-图形与滚动)。
 - **当前里程碑 · [ZHE-12 v2](docs/PLAN.md#zhe-12) 阶段 1**。关闭旧 18 键枚举的三端交互验收队列。改用四张选填文字卡片描述协作语境，与行为规则分开。见[画像契约](docs/DYNAMIC_PROFILE.md)和 [UI 需求 v1.5](docs/UI_REQUIREMENTS.md)。
-- **2026-12-26 核对**。阶段 1 已通过[隔离回归](docs/ACCEPTANCE.md#zhe-12-v2-阶段-1-隔离回归)，DSH / Codex / Antigravity 的「说明书」待逐端实机验收。Web 与 Claude Code 保持只读。旧库保护和验收前置条件见[当前任务](docs/context/NOW.md)。同步须在体验通过后另行立项。
+- **2026-12-26 核对**。阶段 1 已通过[三端实机验收](docs/ACCEPTANCE.md#zhe-12-v2-阶段-1-三端实机验收)与[隔离回归](docs/ACCEPTANCE.md#zhe-12-v2-阶段-1-隔离回归)（Antigravity / DSH / Codex，终态隔离库 `formalRulesTouched=0`）。Web 与 Claude Code 保持只读，正式库、试点库与同步目标零改动。实机体验发现、未验证边界与阶段 2 立项门禁见[当前任务](docs/context/NOW.md)。
 
 ## 按需阅读
 
