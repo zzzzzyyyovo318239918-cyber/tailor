@@ -119,7 +119,10 @@ export interface ReportData {
 export interface BuildReportOptions {
   home: string;
   days?: number;
+  pruneDays?: number;
   now?: Date;
+  env?: NodeJS.ProcessEnv;
+  cwd?: string;
 }
 
 export function buildReport(options: BuildReportOptions): ReportData {
@@ -289,7 +292,13 @@ export function buildReport(options: BuildReportOptions): ReportData {
     })
     .sort((left, right) => right.count - left.count || left.rule_id.localeCompare(right.rule_id))
     .slice(0, 10);
-  const pruneReport = buildPruneReport({ home: options.home, days, now });
+  const pruneReport = buildPruneReport({
+    home: options.home,
+    days: options.pruneDays,
+    now,
+    env: options.env,
+    cwd: options.cwd,
+  });
   const recurrenceRate = correctionsTotal === 0 ? null : recurrences / correctionsTotal;
   const previousRate = previousCorrections === 0 ? null : previousRecurrences / previousCorrections;
   const growth: GrowthData = {

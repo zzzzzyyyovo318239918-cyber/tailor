@@ -149,7 +149,7 @@ export function buildUiState(options: UiStateOptions): UiState {
   const rules = listRules(home).map(ruleView);
   const candidates = listCandidates(home).map(candidateView);
   const legacy = listLegacy(home).map(legacyView);
-  const report = buildReport({ home, now });
+  const report = buildReport({ home, env: options.env, cwd: options.cwd, now });
   const prune = buildPruneReport({ home, env: options.env, cwd: options.cwd, now });
   const doctor = runDoctor({ home, env: options.env, cwd: options.cwd });
   const profile = buildProfile(home, now);

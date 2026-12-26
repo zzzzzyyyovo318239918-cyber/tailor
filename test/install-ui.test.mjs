@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { runCli } from '../dist/cli.js';
-import { matchUi } from '../dist/install-ui.js';
+import { matchUi, UI_ASSETS } from '../dist/install-ui.js';
 import { runManager } from '../dist/ui-hosts.js';
 
 const windows = process.platform === 'win32';
@@ -252,6 +252,38 @@ test('agy validates and installs a self-contained plugin once, then checks the r
   assert.equal(run().status, 'failed');
   const list = ['plugin', 'list', '--json'];
   assert.deepEqual(calls, [list, ['plugin', 'validate', '--strict', source], ['plugin', 'install', source], list, list, list]);
+});
+
+test('DSH and Antigravity asset checklists verify panel-rule.js and panel-profile.js', () => {
+  for (const file of ['../dist/panel-rule.js', '../dist/panel-profile.js']) {
+    assert.ok(UI_ASSETS.dsh.includes(file), `dsh assets must include ${file}`);
+  }
+  for (const file of UI_ASSETS.dsh) {
+    assert.ok(fs.existsSync(path.join(dshSource, file)), `missing DSH asset ${file}`);
+  }
+  const agSource = path.join(pkg, 'antigravity-plugin');
+  for (const file of ['dist/panel-rule.js', 'dist/panel-profile.js']) {
+    assert.ok(UI_ASSETS.antigravity.includes(file), `antigravity assets must include ${file}`);
+  }
+  for (const file of UI_ASSETS.antigravity) {
+    assert.ok(fs.existsSync(path.join(agSource, file)), `missing Antigravity asset ${file}`);
+  }
+
+  for (const target of ['dist/panel-rule.js', 'dist/panel-profile.js']) {
+    const f = fixture(['agy']);
+    const dir = path.join(f.cwd, 'installed');
+    fs.cpSync(agSource, dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, target), '// tampered');
+    const manager = () => JSON.stringify([{ name: 'tailor', enabled: true, mcpServers: ['dashboard'], path: dir }]);
+    const modified = matchUi(f, ['antigravity'], 'desktop', manager)[0];
+    assert.equal(modified.status, 'failed');
+    assert.match(modified.message, /incomplete or different/);
+
+    fs.rmSync(path.join(dir, target));
+    const missing = matchUi(f, ['antigravity'], 'desktop', manager)[0];
+    assert.equal(missing.status, 'failed');
+    assert.match(missing.message, /incomplete or different/);
+  }
 });
 
 test('agy never replaces disabled or ambiguous entries and stops on failed validation', () => {

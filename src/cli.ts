@@ -921,7 +921,7 @@ function cmdReport(args: ParsedArgs, ctx: CliEnvironment): CliResult {
     }
     days = Number(raw);
   }
-  const report = buildReport({ home, days });
+  const report = buildReport({ home, days, env: ctx.env, cwd: ctx.cwd });
   const asJson = args.booleans.json === true;
   const output = asJson ? `${JSON.stringify(report, null, 2)}\n` : formatReportMarkdown(report);
   const outArg = args.values.out;

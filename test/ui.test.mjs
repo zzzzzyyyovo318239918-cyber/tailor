@@ -620,3 +620,38 @@ test('v1/v2 legacy data, write errors and concurrent edits cannot silently repla
     assert.deepEqual(treeSnapshot(old.root), before);
   }
 });
+
+test('buildUiState keeps report.growth.prune aligned with state.prune', () => {
+  const t = makeEnv();
+  assert.equal(t.run(['init']).exitCode, 0);
+  assert.equal(t.run(['add', 'Lead with the conclusion.', '--category', 'communication']).exitCode, 0);
+  assert.equal(t.run(['candidate', 'Mid-age draft.', '--quote', 'fifteen days', '--category', 'output']).exitCode, 0);
+  const now = new Date('2026-12-20T12:00:00+08:00');
+  const daysAgo = (n) => new Date(now.getTime() - n * 24 * 60 * 60 * 1000).toISOString();
+  const candFile = path.join(t.home, 'candidates', 'c-0001.md');
+  fs.writeFileSync(
+    candFile,
+    fs.readFileSync(candFile, 'utf8').replace(/^updated: ".*"$/m, `updated: ${JSON.stringify(daysAgo(15))}`),
+    'utf8',
+  );
+  const events = [
+    { at: daysAgo(15), type: 'correction.observed', quote: 'first', agent: 'dsh', project: null, rule_id: 'r-0001', source: 'session' },
+    { at: daysAgo(15), type: 'correction.observed', quote: 'second', agent: 'dsh', project: null, rule_id: 'r-0001', source: 'session' },
+  ];
+  fs.writeFileSync(path.join(t.home, 'events.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n', 'utf8');
+
+  const state = buildUiState({ home: t.home, env: t.env, cwd: t.root, now });
+  assert.equal(state.report.growth.corrections_total, 0);
+  assert.deepEqual(state.report.growth.prune, {
+    high_recurrence: state.prune.high_recurrence.items.length,
+    pending_candidates: state.prune.pending_candidates.items.length,
+    near_duplicates: state.prune.near_duplicates.items.length,
+    budget: state.prune.budget.items.length,
+  });
+  assert.deepEqual(state.report.growth.prune, {
+    high_recurrence: 1,
+    pending_candidates: 0,
+    near_duplicates: 0,
+    budget: 0,
+  });
+});

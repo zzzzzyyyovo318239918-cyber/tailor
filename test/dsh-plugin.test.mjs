@@ -592,3 +592,77 @@ test('DSH profile endpoint enforces v3 security guards and writes only to TAILOR
     await server.close();
   }
 });
+
+test('GET routes enforce Host header and loopback remoteAddress without leaking session tokens', async () => {
+  const t = makeEnv();
+  assert.equal(runCli(['init'], { env: t.env, cwd: t.root }).exitCode, 0);
+  const options = { home: t.home, tailorDir: REPO_DIR, cwd: t.root, env: t.env };
+  const server = await startHandler(options);
+  const port = new URL(server.base).port;
+  const rawGet = (route, host) => new Promise((resolve, reject) => {
+    const req = http.request({
+      hostname: '127.0.0.1',
+      port,
+      path: route,
+      method: 'GET',
+      headers: host === undefined ? {} : { host },
+    }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => { body += chunk; });
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: JSON.parse(body) }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+  try {
+    for (const route of [STATE_PATH, HEALTH_PATH]) {
+      for (const badHost of ['evil.example:1234', '127.0.0.1.evil.example:1234']) {
+        const res = await rawGet(route, badHost);
+        assert.equal(res.status, 403, `${route} must reject Host: ${badHost}`);
+        assert.equal(res.body.error, 'Host');
+        assert.equal(res.headers['x-tailor-session'], undefined);
+      }
+      const ok = await rawGet(route, `localhost:${port}`);
+      assert.equal(ok.status, 200);
+    }
+  } finally {
+    await server.close();
+  }
+
+  const handler = createRouteHandler(options);
+  const invoke = async (remoteAddress, host, route = STATE_PATH) => {
+    let status;
+    let headers = {};
+    let body = '';
+    const req = {
+      method: 'GET',
+      url: route,
+      headers: host === undefined ? {} : { host },
+      socket: { remoteAddress },
+    };
+    const res = {
+      writableEnded: false,
+      destroyed: false,
+      writeHead(code, extra) { status = code; headers = extra; },
+      end(chunk) { body = chunk ? chunk.toString('utf8') : ''; this.writableEnded = true; },
+    };
+    await handler(req, res);
+    return { status, headers, body: JSON.parse(body) };
+  };
+  for (const addr of ['192.168.1.50', undefined]) {
+    const res = await invoke(addr, '127.0.0.1:7575');
+    assert.equal(res.status, 403);
+    assert.equal(res.body.error, 'Local only');
+    assert.equal(res.headers['X-Tailor-Session'], undefined);
+  }
+  const missingHost = await invoke('127.0.0.1', undefined);
+  assert.equal(missingHost.status, 403);
+  assert.equal(missingHost.body.error, 'Host');
+  assert.equal(missingHost.headers['X-Tailor-Session'], undefined);
+  for (const addr of ['::1', '::ffff:127.0.0.1']) {
+    const ok = await invoke(addr, '[::1]:7575', HEALTH_PATH);
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.ok, true);
+  }
+});

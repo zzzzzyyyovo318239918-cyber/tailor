@@ -8,6 +8,17 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const marketplace = 'tailor-local';
 const pluginId = 'tailor@tailor-local';
 const fallback = 'tailor ui --port 0';
+export const UI_ASSETS: Record<Host, readonly string[]> = {
+  dsh: ['package.json', 'cordis.patch.yml', 'host.js', 'index.js', 'client.js', '../dist/ui.js',
+    '../dist/panel-rule.js', '../dist/panel-profile.js'],
+  'claude-code': ['.claude-plugin/marketplace.json', 'plugins/tailor/.claude-plugin/plugin.json',
+    'plugins/tailor/hooks/hooks.json', 'plugins/tailor/hooks/register.js', 'plugins/tailor/hooks/graphics.js'],
+  codex: ['.agents/plugins/marketplace.json', 'plugins/tailor/.codex-plugin/plugin.json', 'plugins/tailor/.mcp.json'],
+  antigravity: ['plugin.json', 'mcp_config.json', 'package.json', 'assets/tailor.svg', 'server.mjs',
+    'dist/mcp.js', 'dist/store.js', 'dist/ui.js', 'dist/ui-page.js', 'dist/doctor.js', 'dist/frontmatter.js',
+    'dist/index.js', 'dist/panel-rule.js', 'dist/panel-profile.js', 'dist/profile.js', 'dist/prune.js',
+    'dist/report.js', 'dist/sync.js', 'dist/types.js'],
+};
 type Profile = 'desktop' | 'web';
 type Status = 'ready' | 'missing' | 'installed' | 'existing' | 'failed';
 export interface Match {
@@ -77,7 +88,7 @@ function registerMarketplace(host: 'claude-code' | 'codex', source: string, run:
   return { status: 'installed', projectEnabled: added.projectEnabled } as const;
 }
 
-function registerAntigravity(source: string, assets: string[], run: Manager, env: NodeJS.ProcessEnv) {
+function registerAntigravity(source: string, assets: readonly string[], run: Manager, env: NodeJS.ProcessEnv) {
   function registered() {
     const list = rows(run('list', '--json'), 'plugins');
     if (list.some(row => typeof row.name !== 'string' || !row.name)) {
@@ -164,15 +175,6 @@ export function matchUi(ctx: Context, apply?: Host[], profile: Profile = 'deskto
     try {
       match.cli = findHost(host, ctx.env);
       match.source = path.join(root, folder);
-      const assets = {
-        dsh: ['package.json', 'cordis.patch.yml', 'host.js', 'index.js', 'client.js', '../dist/ui.js'],
-        'claude-code': ['.claude-plugin/marketplace.json', 'plugins/tailor/.claude-plugin/plugin.json',
-          'plugins/tailor/hooks/hooks.json', 'plugins/tailor/hooks/register.js', 'plugins/tailor/hooks/graphics.js'],
-        codex: ['.agents/plugins/marketplace.json', 'plugins/tailor/.codex-plugin/plugin.json', 'plugins/tailor/.mcp.json'],
-        antigravity: ['plugin.json', 'mcp_config.json', 'package.json', 'assets/tailor.svg', 'server.mjs',
-          'dist/mcp.js', 'dist/store.js', 'dist/ui.js', 'dist/ui-page.js', 'dist/doctor.js', 'dist/frontmatter.js',
-          'dist/index.js', 'dist/profile.js', 'dist/prune.js', 'dist/report.js', 'dist/sync.js', 'dist/types.js'],
-      };
       if (!match.cli) {
         const hint = host === 'antigravity'
           ? (hasAntigravityApp(ctx.env) ? 'Desktop app detected. ' : '') +
@@ -180,14 +182,14 @@ export function matchUi(ctx: Context, apply?: Host[], profile: Profile = 'deskto
           : 'CLI not found. Add ' + bin + ' to PATH or set TAILOR_' + bin.toUpperCase() + '_BIN.';
         return { ...match, status: 'missing', fallback, message: hint };
       }
-      for (const asset of assets[host]) {
+      for (const asset of UI_ASSETS[host]) {
         if (!fs.existsSync(path.join(match.source, asset))) throw new Error('Incomplete Tailor package. Missing ' + asset);
       }
       const cli = match.cli;
       const run: Manager = (...args) => runner(cli, ['plugin', ...args], ctx);
       if (host === 'antigravity') {
         if (!apply) return { ...match, message: 'Validate and install the local plugin with agy. Requires Antigravity App 2.34+ to view.' };
-        match.status = registerAntigravity(match.source, assets.antigravity, run, ctx.env);
+        match.status = registerAntigravity(match.source, UI_ASSETS.antigravity, run, ctx.env);
         match.message = 'Open Plugins > Tailor in Antigravity App 2.34+. Restart the app if needed.';
         return match;
       }

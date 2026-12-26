@@ -17,6 +17,18 @@ Antigravity [首轮只读试点](../ACCEPTANCE.md#zhe-11-最小真实只读观�
 
 [L1](../ACCEPTANCE.md#l1-结项)、[L2](../LEARNING.md#任务三验收与冻结)、[L3](../TRIAL.md#l3-05-评估与审计验收) 保持冻结，L2 默认关闭，候选未生效。工单进行中不扩大授权，不追加实验、接入日常会话、持续采集、试用、写正式规则或同步。ZHE-12 不是 ZHE-11 的前置条件。
 
+## 代码审查遗留项修复（2026-12-26）
+
+已完成[本月阶段记录](history/2026-12.md#2026-12-25--提交-9c92132-独立只读复查)中指定的 4 项遗留问题修复与回归测试，未改宿主已安装副本，未推送远端、未打 tag：
+
+1. `dsh-plugin/host.js`：将回环来源与本地 `Host` 校验提升到 `createRouteHandler` 统一入口，覆盖 `GET /tailor-dsh/api/state`、`/health` 与 `POST` 路由（非回环或非法 `Host` 返回 `403` 且不泄露 `X-Tailor-Session`）。
+2. `src/install-ui.ts`：导出 `UI_ASSETS`，为 `dsh` 与 `antigravity` 资源校验清单补齐 `dist/panel-rule.js` 与 `dist/panel-profile.js`。
+3. `src/report.ts`（同步调整 `src/ui.ts` 与 `src/cli.ts` 调用点）：`BuildReportOptions` 新增可选 `pruneDays` / `env` / `cwd`；默认不向 `buildPruneReport` 强制传入报告窗口 `days`，与 `prune` 默认 30 天窗口对齐并转发 `env` / `cwd`。
+4. `src/types.ts`：移除残留过期常量 `VERSION = '0.2.0'`（权威版本常量仍为 `src/index.ts` 的 `'0.3.0'`）。
+
+- **已验证**：`npm.cmd run typecheck`、`npm.cmd run build`（CLI 与 Antigravity 双目标）、`node --check dsh-plugin/host.js`、定向回归 **48/48**、全量 `npm.cmd test` **249/249** 全部通过（0 失败 / 0 跳过）。
+- **未验证**：宿主已安装插件副本（DSH / Antigravity / Codex）未重装、未重做实机验收；远端推送/合并/发版未执行。
+
 ## 当前规划
 
 2026-12-26 已与 Linear「成长性 AI」里程碑及 [ISSUES.md](../ISSUES.md#当前规划) 同步。ZHE-12 v3 / UI v1.7 三端实机验收与首版真实画像审核已完成（Claude Desktop 专项停更）；下一步待选：① ZHE-12 阶段 2（画像同步区块）立项评审；② ZHE-11 校准后宿主同步与复测；③ 审查本地累计提交并审批推送远端 / 发版。ZHE-6 / T-28 已取消，保留 T-27 本地预览。冻结与低优先级事项见[工作队列](../ISSUES.md#当前规划)。

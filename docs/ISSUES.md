@@ -10,6 +10,7 @@
 | 2 | ZHE-12 | [v3 双区动态画像](DYNAMIC_PROFILE.md)按 [UI v1.7](UI_REQUIREMENTS.md)完成实现、245/245 隔离回归与 DSH/Codex/Antigravity 三端实机验收（Claude Desktop 专项停更）；阶段 2 同步区块待另行立项评审，见[当前任务](context/NOW.md) | High |
 
 - **已取消**：ZHE-6 / T-28 真实投递与执行回执评估。已交付的 T-27 本地预览不受影响。
+- **已完成审查修复（2026-12-26）**：[历史审查记录](context/history/2026-12.md#2026-12-25--提交-9c92132-独立只读复查)中 4 项指定遗留项（DSH GET 路由 Host/回环校验、`install-ui` 补齐 `panel-rule.js`/`panel-profile.js`、`report.growth.prune` 与 `prune` 窗口口径对齐并转发 `env`/`cwd`、清理 `src/types.ts` 过期 `VERSION`）已修复并通过 **249/249** 回归，详见[当前任务](context/NOW.md#代码审查遗留项修复2026-12-26)。
 - **冻结后置**（不纳入当前主线）：ZHE-5 / T-15（规则包）、ZHE-9 / T-16（Git 注册表与托管市场）、完整编辑与同步面板、Tauri/Electron 桌面壳、T-30 统一安装器后续扩展；见[冻结后置项](#冻结后置项不纳入当前主线)。
 - **低优观察（ZHE-8）**：显式事实卡/长期记忆（与 ZHE-12 重叠待合并评估）、技能/工作流沉淀与复用、遵守度自动统计；见[低优观察项](#低优观察项)。
 

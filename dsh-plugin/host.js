@@ -73,14 +73,27 @@ function sendJson(res, status, value, extra = {}) {
   res.end(body);
 }
 
+const LOCAL_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+const LOCAL_HOST_RE = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
+
+function requireLocalHost(req, res) {
+  if (!LOCAL_ADDRESSES.has(req.socket?.remoteAddress)) {
+    sendJson(res, 403, { error: 'Local only' });
+    return false;
+  }
+  const host = typeof req.headers?.host === 'string' ? req.headers.host : '';
+  if (!LOCAL_HOST_RE.test(host)) {
+    sendJson(res, 403, { error: 'Host' });
+    return false;
+  }
+  return true;
+}
+
 async function updateRule(req, res, options, session) {
-  const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
   const { host, origin } = req.headers;
   const scheme = req.socket.encrypted ? 'https' : 'http';
   // Desktop forwards custom-protocol requests without a browser HTTP origin.
   const desktop = !origin || origin === 'null' || origin === 'dsh-app://app';
-  if (!local.includes(req.socket.remoteAddress)) return sendJson(res, 403, { error: 'Local only' });
-  if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host ?? '')) return sendJson(res, 403, { error: 'Host' });
   if (desktop ? req.headers['x-tailor-session'] !== session : origin !== `${scheme}://${host}`) {
     return sendJson(res, 403, { error: desktop ? 'Session' : 'Origin' });
   }
@@ -104,12 +117,9 @@ async function updateRule(req, res, options, session) {
 }
 
 async function updateProfile(req, res, options, session) {
-  const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
   const { host, origin } = req.headers;
   const scheme = req.socket.encrypted ? 'https' : 'http';
   const desktop = !origin || origin === 'null' || origin === 'dsh-app://app';
-  if (!local.includes(req.socket.remoteAddress)) return sendJson(res, 403, { error: 'Local only' });
-  if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host ?? '')) return sendJson(res, 403, { error: 'Host' });
   if (!desktop && origin !== `${scheme}://${host}`) return sendJson(res, 403, { error: 'Origin' });
   if (req.headers['x-tailor-session'] !== session) return sendJson(res, 403, { error: 'Session' });
   if (req.headers['x-tailor-panel'] !== 'profile' || req.headers['content-type'] !== 'application/json') {
@@ -148,6 +158,7 @@ export function createRouteHandler(options) {
   const session = randomUUID();
   return async (req, res) => {
     try {
+      if (!requireLocalHost(req, res)) return;
       if (req.method === 'POST' && req.url === `${ROUTE_PREFIX}/api/rule`) {
         await updateRule(req, res, options, session);
         return;
