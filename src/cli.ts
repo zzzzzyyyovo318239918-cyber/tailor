@@ -115,7 +115,7 @@ Usage:
   tailor pilot status|record|list|summary|clear [--pilot-home <dir>] [--json]
   tailor user-profile status|snapshot [--profile-home <dir>] [--json]
   tailor user-profile list [--card <card>] [--state <state>] [--profile-home <dir>] [--json]
-  tailor user-profile observe|save|retract|accept|rewrite-accept|reject [--profile-home <dir>] [--json]
+  tailor user-profile observe|save|retract|accept|rewrite-accept|merge-accept|reject|ack-nudge [--profile-home <dir>] [--json]
                       [--reason <reason>] [--state <state>] [--dimension <dim>] [--json]
   tailor learning status|enable|disable|record|list|clear --project <uuid> [--json]
   tailor learning show|reject|forget <id> --project <uuid> [--json]

@@ -8,7 +8,7 @@ Tailor 将用户确认的纠正整理成可追溯、可迁移的个人规则。�
 - T-34 规则开关和双语界面已通过 [DSH、Antigravity 双端 v0.3.0 实机验收](docs/ACCEPTANCE.md#双端-v030-实机验收)，用户确认 Codex 设置页、规则启停和双语切换通过。开关仅更新本地规则与事件，同步单独执行。
 - [UI 需求基线](docs/UI_REQUIREMENTS.md) §6 记录宿主验证范围。Claude 插件 `0.2.1` 在 Windows Desktop 新会话通过图形与滚动[验收](docs/ACCEPTANCE.md#t-31-claude-desktop-图形与滚动)。
 - **当前里程碑 · [ZHE-12 v2 / v2.1](docs/PLAN.md#zhe-12)**。关闭旧 18 键枚举的三端交互验收队列。改用四张选填文字卡片描述协作语境，与行为规则分开。阶段 1（v2 / UI v1.5）已通过[三端实机验收](docs/ACCEPTANCE.md#zhe-12-v2-阶段-1-三端实机验收)与[隔离回归](docs/ACCEPTANCE.md#zhe-12-v2-阶段-1-隔离回归)（`formalRulesTouched=0`，Web 与 Claude Code 只读，正式库、试点库与同步目标零改动）。
-- **2026-12-26 演进契约待确认**。已按 `UI-R-12` 将[画像契约](docs/DYNAMIC_PROFILE.md)与 [UI 需求 v1.6](docs/UI_REQUIREMENTS.md)修订至 **ZHE-12 v2.1**（语态护栏、零外部 API 多选合并、双层低打扰与 3 次更新末尾轻提示、三端文案与全量历史区统一），尚未进入代码实现，未接入同步、未推远端。见[当前任务](docs/context/NOW.md)。
+- **2026-12-26 演进已通过隔离回归**。已按 `UI-R-12` 完成 **ZHE-12 v2.1 / UI v1.6**（语态护栏、零外部 API 多选合并、双层低打扰与 3 次更新末尾轻提示、三端文案与全量历史区统一）实现并通过[隔离回归](docs/ACCEPTANCE.md#zhe-12-v21-阶段-15-隔离回归)（250/250），尚未更新宿主插件、待三端实机验收，未接入同步、未推远端。见[当前任务](docs/context/NOW.md)。
 
 ## 按需阅读
 

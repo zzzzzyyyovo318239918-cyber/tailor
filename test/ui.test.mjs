@@ -608,3 +608,50 @@ test('legacy data, write errors and concurrent edits cannot silently replace pro
   assert.equal(legacy.get('edit-background'), undefined);
   assert.deepEqual(treeSnapshot(old.root), before);
 });
+
+test('profile supports multi-select merge, local prompt fallback, unified copy and full expired history', async () => {
+  const t = profileFixture();
+  const a = t.observe('background', 'Line A.\nShared line.');
+  const b = t.observe('background', 'Shared line.\nLine B.');
+  const c = t.observe('background', 'Unselected item.');
+  const calls = [];
+  const ui = await mountProfile(t.snapshot, change => {
+    calls.push({ ...change });
+    return t.save(change);
+  });
+  const textContentAll = () => ui.view().map(n => n.textContent ?? '').join(' ');
+  assert.ok(textContentAll().includes('AI 建议 · 待审核'));
+  assert.ok(textContentAll().includes('仅本地保存 · 不同步'));
+  assert.ok(ui.get('merge-background').disabled);
+
+  const selectA = ui.get('pick-' + a);
+  const selectB = ui.get('pick-' + b);
+  selectA.checked = true;
+  selectA.change();
+  assert.ok(ui.get('merge-background').disabled);
+  selectB.checked = true;
+  selectB.change();
+  assert.equal(ui.get('merge-background').disabled, false);
+
+  ui.get('merge-background').click();
+  assert.equal(ui.get('input-background').value, 'Line A.\nShared line.\nLine B.');
+  assert.equal(ui.get('save-background').textContent, '确认合并保存');
+
+  ui.get('copy-prompt-background').click();
+  await painted();
+  assert.ok(ui.get('prompt-background').readOnly);
+  assert.ok(ui.get('prompt-background').value.includes('400'));
+
+  ui.get('save-background').click();
+  await painted();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].action, 'merge-accept');
+  assert.deepEqual(calls[0].ids, [a, b]);
+  assert.equal(calls[0].explicitConfirmation, true);
+
+  // All expired entries including unselected stale AI observation appear in history with no restore button.
+  assert.ok(textContentAll().includes('历史记录 (3)'));
+  assert.ok(textContentAll().includes('Unselected item.'));
+  assert.ok(textContentAll().includes('已过期'));
+  assert.equal(ui.get('restore-' + c + '-background'), undefined);
+});

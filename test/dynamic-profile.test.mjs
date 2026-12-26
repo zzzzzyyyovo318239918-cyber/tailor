@@ -327,3 +327,144 @@ test('competing CLI processes can commit only one save against the same revision
   assert.equal(data.entries[0].id, JSON.parse(winner.out).id);
   assert.deepEqual(fs.readdirSync(profileHome), ['dynamic-profile.json']);
 });
+
+test('observe rejects directive voice and personality labels while allowing objective context and user writes', t => {
+  const { root, profileHome, env } = makeTempEnv(t);
+  const store = dynamicProfileStore(profileHome, env, root);
+  for (const text of [
+    '部署前必须征得同意。',
+    '禁止擅自修改多个模块。',
+    '不要擅自修改配置。',
+    'Always start replies with a summary.',
+    'Never push without approval.',
+    '用户是 INTJ，偏好独立工作。',
+    '有明显完美主义倾向。',
+  ]) {
+    assert.throws(() => store.apply(observe(0, text)), err => {
+      assert.match(err.message, /objective work context/);
+      assert.ok(!err.message.includes(text));
+      return true;
+    });
+  }
+  assert.equal(fs.existsSync(profileHome), false);
+
+  store.apply(observe(0, '熟悉接口设计，较少接触部署。'));
+  store.apply(observe(0, 'Never used Docker before.'));
+  assert.equal(store.snapshot().totals.observing, 2);
+
+  // User-explicit writes are never blocked by the observe voice guardrail.
+  store.apply(save(0, '部署前必须先人工核对一次配置。'));
+  const obs = store.apply(observe(1, '关注变更影响面。'));
+  store.apply({ ...decide('rewrite-accept', obs.id, 1), text: 'Always check diff before release.' });
+  assert.equal(store.snapshot().totals.confirmed, 1);
+  assert.equal(store.snapshot().totals.expired, 4);
+});
+
+test('supersedesId updates only active observing items and enforces 5 active observations per card', t => {
+  const { root, profileHome, env } = makeTempEnv(t);
+  const store = dynamicProfileStore(profileHome, env, root);
+  const confirmed = store.apply(save(0, 'User locked background.'));
+  assert.throws(() => store.apply({ ...observe(1, 'Tries to replace user card.'), supersedesId: confirmed.id }), /Refresh/);
+
+  const ids = [];
+  for (let i = 1; i <= 5; i++) {
+    ids.push(store.apply(observe(1, 'Observation item ' + i)).id);
+  }
+  assert.equal(store.snapshot().entries.filter(e => e.card === 'background' && e.state === 'observing').length, 5);
+  assert.throws(() => store.apply(observe(1, 'Observation item 6')), /limit reached/);
+
+  const updated = store.apply({ ...observe(1, 'Refined observation item 5'), supersedesId: ids[4] });
+  const snap = store.snapshot();
+  assert.equal(snap.entries.filter(e => e.card === 'background' && e.state === 'observing').length, 5);
+  assert.equal(snap.entries.find(e => e.id === ids[4]).expireReason, 'ai-updated');
+  assert.equal(snap.entries.find(e => e.id === confirmed.id).state, 'confirmed');
+  assert.throws(() => store.apply({ ...observe(1, 'Cannot supersede expired item'), supersedesId: ids[4] }), /Refresh/);
+  assert.equal(snap.entries.find(e => e.id === updated.id).state, 'observing');
+  assert.throws(() => store.apply({ ...observe(0, 'Wrong card'), card: 'cognition', supersedesId: ids[0] }), /Refresh/);
+});
+
+test('merge-accept merges multiple observations atomically with derivedFromIds and rejects invalid sets', t => {
+  const { root, profileHome, env } = makeTempEnv(t);
+  const store = dynamicProfileStore(profileHome, env, root);
+  const prev = store.apply(save(0, 'Old confirmed background.'));
+  const a = store.apply(observe(1, 'Familiar with SQLite indexing.'));
+  const b = store.apply(observe(1, 'Uses CLI scripts for local checks.'));
+  const c = store.apply(observe(1, 'Prefers compact tables for reviews.'));
+
+  const merge = (ids, text = 'Combined background.') => ({
+    action: 'merge-accept', card: 'background', baseRevision: 1, explicitConfirmation: true, ids, text,
+  });
+  assert.throws(() => store.apply(merge([a.id])));
+  assert.throws(() => store.apply(merge([a.id, a.id])));
+  assert.throws(() => store.apply(merge([a.id, prev.id])), /Refresh/);
+
+  const otherCard = store.apply({ ...observe(0, 'Works in small steps.'), card: 'collaboration' });
+  assert.throws(() => store.apply(merge([a.id, otherCard.id])), /Refresh/);
+
+  const merged = store.apply(merge([a.id, b.id], 'Familiar with SQLite indexing.\nUses CLI scripts for local checks.'));
+  const snap = store.snapshot();
+  const byId = id => snap.entries.find(e => e.id === id);
+  assert.equal(byId(prev.id).expireReason, 'superseded');
+  assert.equal(byId(a.id).expireReason, 'accepted');
+  assert.equal(byId(b.id).expireReason, 'accepted');
+  assert.equal(byId(c.id).expireReason, 'stale');
+  assert.equal(byId(otherCard.id).state, 'observing');
+  assert.deepEqual(byId(merged.id).derivedFromIds, [a.id, b.id]);
+  assert.equal(byId(merged.id).derivedFrom, undefined);
+  assert.equal(snap.revisions.background, 2);
+
+  // Stored disk validation rejects both derivedFrom and derivedFromIds on the same entry.
+  const file = path.join(profileHome, 'dynamic-profile.json');
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  raw.entries.find(e => e.id === merged.id).derivedFrom = a.id;
+  fs.writeFileSync(file, JSON.stringify(raw));
+  assert.equal(buildDynamicProfileUiSnapshot(env, root).status, 'unavailable');
+});
+
+test('nudge counter triggers at 3 updates, resets on ack-nudge or user action, and stays v2-compatible', t => {
+  const { root, profileHome, env } = makeTempEnv(t);
+  const store = dynamicProfileStore(profileHome, env, root);
+
+  // Uninitialized ack-nudge is a no-op and does not create files.
+  const noop = cli(['user-profile', 'ack-nudge', '--json'], { env, cwd: root, stdin: JSON.stringify({ action: 'ack-nudge' }) });
+  assert.equal(noop.exitCode, 0);
+  assert.equal(JSON.parse(noop.stdout).updatesSinceAck, 0);
+  assert.equal(fs.existsSync(profileHome), false);
+
+  const o1 = store.apply(observe(0, 'Note one.'));
+  assert.equal(o1.updatesSinceAck, 1);
+  assert.equal(o1.shouldNudge, false);
+  const o2 = store.apply({ ...observe(0, 'Note two.'), card: 'collaboration' });
+  assert.equal(o2.updatesSinceAck, 2);
+  assert.equal(o2.shouldNudge, false);
+  const o3 = store.apply({ ...observe(0, 'Note three.'), card: 'cognition' });
+  assert.equal(o3.updatesSinceAck, 3);
+  assert.equal(o3.shouldNudge, true);
+
+  const st = JSON.parse(cli(['user-profile', 'status', '--json'], { env, cwd: root }).stdout);
+  assert.equal(st.nudge.updatesSinceAck, 3);
+  assert.equal(st.nudge.shouldNudge, true);
+
+  const ack = JSON.parse(cli(['user-profile', 'ack-nudge', '--json'], { env, cwd: root, stdin: JSON.stringify({ action: 'ack-nudge' }) }).stdout);
+  assert.equal(ack.updatesSinceAck, 0);
+  assert.ok(ack.lastNotifiedAt);
+  assert.equal(store.snapshot().nudge.updatesSinceAck, 0);
+  assert.equal(store.snapshot().nudge.shouldNudge, false);
+
+  // User action also resets nudge counter.
+  store.apply({ ...observe(0, 'Note four.'), card: 'boundaries' });
+  assert.equal(store.snapshot().nudge.updatesSinceAck, 1);
+  store.apply(decide('reject', o1.id, 0));
+  assert.equal(store.snapshot().nudge.updatesSinceAck, 0);
+
+  // Backward compatibility: Stage 1 v2 file without `nudge` loads cleanly without migration.
+  const file = path.join(profileHome, 'dynamic-profile.json');
+  const stage1 = JSON.parse(fs.readFileSync(file, 'utf8'));
+  delete stage1.nudge;
+  fs.writeFileSync(file, JSON.stringify(stage1));
+  const compat = buildDynamicProfileUiSnapshot(env, root);
+  assert.equal(compat.status, 'ready');
+  assert.equal(compat.version, 2);
+  assert.equal(compat.nudge.updatesSinceAck, 0);
+  assert.equal(compat.nudge.shouldNudge, false);
+});

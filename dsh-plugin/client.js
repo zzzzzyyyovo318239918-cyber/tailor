@@ -201,6 +201,8 @@ window.__ModuleLoader__.load({
       .tailor-dsh-root .dp-count { margin-inline-start: auto; font-size: 12px; color: var(--dsw-alias-label-secondary); }
       .tailor-dsh-root .dp-count.invalid { color: var(--dsw-alias-state-error-primary); }
       .tailor-dsh-root .dp-review { margin-top: 12px; padding: 12px; background: var(--tailor-accent-soft); border-radius: 8px; }
+      .tailor-dsh-root .dp-merge-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dsw-alias-label-secondary); cursor: pointer; margin-top: 6px; }
+      .tailor-dsh-root .dp-prompt-box { display: block; width: 100%; margin-top: 8px; padding: 8px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; color: inherit; background: var(--dsw-alias-bg-layer-1); font: inherit; font-size: 12px; }
       .tailor-dsh-root .dp-history { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--dsw-alias-border-l1); }
       .tailor-dsh-root .dp-history summary { cursor: pointer; font-size: 12px; color: var(--dsw-alias-label-secondary); }
       .tailor-dsh-root .dp-topic .error-box { margin-top: 10px; }
@@ -722,6 +724,36 @@ window.__ModuleLoader__.load({
           legacyCard);
       }
 
+      function mergeProfileTexts(texts) {
+        const seen = new Set();
+        const out = [];
+        for (const block of texts) {
+          for (const line of String(block || '').split(/\r?\n/)) {
+            const trimmed = line.trim();
+            if (!trimmed || seen.has(trimmed)) continue;
+            seen.add(trimmed);
+            out.push(trimmed);
+          }
+        }
+        return out.join('\n');
+      }
+
+      function buildProfileMergePrompt(title, texts, draftText) {
+        const parts = [
+          t('请把以下关于「' + title + '」的多条客观观察整理成一段不超过 400 字的中文纯文字画像。',
+            'Please refine the following objective observations for "' + title + '" into a single plain-text profile paragraph of at most 400 characters.'),
+          t('要求：只客观描述用户背景或协作习惯，不要写成对 AI 的「必须/禁止/不要」行为规则，不要贴心理或性格标签，不要编造未提及的事实。',
+            'Rules: Describe objective user context or collaboration habits only. Do not write binding instructions for AI (no must/never/do not rules), no personality labels, and do not invent facts.'),
+          t('当前草稿：', 'Current draft:'),
+          draftText || '',
+        ];
+        if (Array.isArray(texts) && texts.length) {
+          parts.push(t('原始观察条目：', 'Original observations:'));
+          texts.forEach((item, idx) => parts.push((idx + 1) + '. ' + item));
+        }
+        return parts.join('\n');
+      }
+
       // The draft lives above the language-dependent view so language changes, tab
       // switches and refreshes do not discard edits or rebase them silently.
       function profileTopic(topic, props) {
@@ -732,9 +764,12 @@ window.__ModuleLoader__.load({
         const entries = dp.entries.filter(item => item.card === key);
         const current = entries.find(item => item.state === 'confirmed');
         const suggestions = entries.filter(item => item.state === 'observing');
+        const eligible = suggestions.filter(item => item.baseRevision === revision);
         const history = entries.filter(item => item.state === 'expired').reverse();
         const canWrite = !!props.updateProfile && ['ready', 'uninitialized'].includes(dp.status);
         const draft = props.drafts[key];
+        const selectedMap = props.mergeSelected[key] || {};
+        const selectedIds = eligible.filter(item => !!selectedMap[item.id]).map(item => item.id);
         const setDraft = value => props.setDraft(key, value);
         const submit = (action, fields) => props.updateProfile({
           action, card: key, baseRevision: revision, explicitConfirmation: true, ...fields,
@@ -745,29 +780,58 @@ window.__ModuleLoader__.load({
         const text = value => h('p', { className: 'dp-text', ref: node => {
           if (node && node.textContent !== value) node.textContent = value;
         } });
-        const begin = (value, extra) => setDraft({ text: value, baseRevision: revision, ...extra });
-        const reasons = {
-          'user-retracted': t('已撤回', 'Retracted'), superseded: t('已取代', 'Superseded'),
-          accepted: t('已采用', 'Accepted'), rejected: t('已驳回', 'Rejected'), stale: t('已过期', 'Outdated'),
+        const begin = (value, extra) => {
+          props.setMergeSelected(key, {});
+          setDraft({ text: value, baseRevision: revision, promptText: '', promptStatus: '', ...extra });
         };
+        const reasons = {
+          'user-retracted': t('已撤回', 'Retracted'),
+          superseded: t('已取代', 'Superseded'),
+          accepted: t('已采用', 'Accepted'),
+          rejected: t('已驳回', 'Rejected'),
+          stale: t('已过期', 'Outdated'),
+          'ai-updated': t('已更新', 'Updated by AI'),
+        };
+        const canMerge = canWrite && !draft && eligible.length >= 2;
 
         let editor = null;
         if (draft) {
+          const isMerge = Array.isArray(draft.mergeIds) && draft.mergeIds.length >= 2;
           const normalized = draft.text.replace(/\r\n?/g, '\n').trim();
           const count = Array.from(normalized).length;
           const invalid = !count || count > 400 || /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\ud800-\udfff]/u.test(normalized);
           const stale = draft.baseRevision !== revision ||
-            (draft.id && !suggestions.some(item => item.id === draft.id));
+            (draft.id && !suggestions.some(item => item.id === draft.id)) ||
+            (isMerge && !draft.mergeIds.every(id => suggestions.some(item => item.id === id)));
           const save = () => {
             if (invalid || stale || !canWrite) return;
+            if (isMerge) return submit('merge-accept', { ids: draft.mergeIds, text: normalized });
             if (draft.id) return submit('rewrite-accept', { id: draft.id, text: normalized });
             return submit('save', draft.restoreId
               ? { text: normalized, restoreId: draft.restoreId } : { text: normalized });
           };
+          const copyPrompt = () => {
+            const prompt = buildProfileMergePrompt(title, draft.mergeSources, normalized);
+            const clip = typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText;
+            if (clip) {
+              Promise.resolve(navigator.clipboard.writeText(prompt)).then(
+                () => setDraft({ ...draft, promptStatus: 'copied', promptText: '' }),
+                () => setDraft({ ...draft, promptStatus: 'fallback', promptText: prompt }),
+              );
+            } else {
+              setDraft({ ...draft, promptStatus: 'fallback', promptText: prompt });
+            }
+          };
+          const saveLabel = isMerge
+            ? t('确认合并保存', 'Confirm merged version')
+            : draft.id
+              ? t('确认改写后采用', 'Accept edited version')
+              : t('保存', 'Save');
           editor = h('div', null,
             h('label', { className: 'subrow', htmlFor: 'dp-text-' + key },
-              draft.id ? t('改写建议，确认最终内容', 'Review your revised suggestion') :
-                draft.restoreId ? t('历史版本草稿', 'Restored draft') : t('编辑草稿', 'Edit draft')),
+              isMerge ? t('合并多条观察，确认最终内容', 'Review your merged profile draft') :
+                draft.id ? t('改写建议，确认最终内容', 'Review your revised suggestion') :
+                  draft.restoreId ? t('历史版本草稿', 'Restored draft') : t('编辑草稿', 'Edit draft')),
             h('textarea', {
               id: 'dp-text-' + key, className: 'dp-editor', rows: 5, value: draft.text, autoFocus: true,
               'aria-label': title, 'aria-invalid': invalid, 'aria-describedby': 'dp-count-' + key,
@@ -775,11 +839,21 @@ window.__ModuleLoader__.load({
               onChange: event => setDraft({ ...draft, text: event.target.value }),
             }),
             h('div', { className: 'toolbar' },
-              canWrite && button('save-' + key, draft.id ? t('确认采用', 'Confirm adoption') : t('保存', 'Save'),
+              canWrite && button('save-' + key, saveLabel,
                 save, !!stale || invalid, true),
               button('cancel-' + key, t('取消', 'Cancel'), () => setDraft(null)),
+              isMerge && button('copy-prompt-' + key, t('复制 AI 整理提示', 'Copy prompt for host AI'), copyPrompt),
               h('span', { id: 'dp-count-' + key, className: 'dp-count' + (invalid ? ' invalid' : '') },
                 count + ' / 400')),
+            isMerge && draft.promptStatus === 'copied' && h('div', { className: 'subrow', role: 'status' },
+              t('已复制整理提示，可粘贴到当前宿主会话润色后回填草稿。', 'Prompt copied. Paste into your host chat to refine, then paste back here.')),
+            isMerge && draft.promptStatus === 'fallback' && draft.promptText && h('div', null,
+              h('div', { className: 'subrow' },
+                t('请复制下方提示到当前宿主会话润色，再粘贴回草稿。', 'Copy the prompt below into your host chat to refine, then paste back into the draft.')),
+              h('textarea', {
+                id: 'dp-prompt-' + key, className: 'dp-prompt-box', rows: 5, readOnly: true,
+                value: draft.promptText, 'aria-label': t('AI 整理提示', 'Prompt for host AI'),
+              })),
             invalid && count > 0 && h('div', { className: 'subrow', role: 'status' },
               count > 400 ? t('每张卡最多 400 字。', 'Limit each card to 400 characters.') :
                 t('请去除无效字符。', 'Remove invalid characters.')),
@@ -809,16 +883,40 @@ window.__ModuleLoader__.load({
             pill(t('AI 建议 · 待审核', 'AI suggestion · Pending review'), 'accent'),
             text(item.text),
             h('div', { className: 'subrow' }, t('依据', 'Basis')), text(item.basis),
+            canMerge && item.baseRevision === revision && h('label', { className: 'dp-merge-check' },
+              h('input', {
+                id: 'dp-pick-' + item.id, type: 'checkbox',
+                checked: !!selectedMap[item.id], disabled: props.profileBusy,
+                onChange: event => {
+                  const next = Object.assign({}, selectedMap);
+                  if (event.target.checked) next[item.id] = true;
+                  else delete next[item.id];
+                  props.setMergeSelected(key, next);
+                },
+              }),
+              t('选择合并', 'Select to merge')),
             canWrite && !draft && item.baseRevision === revision && h('div', { className: 'toolbar' },
               button('accept-' + item.id, t('采用', 'Accept'), () => submit('accept', { id: item.id }), false, true),
               button('rewrite-' + item.id, t('改写后采用', 'Edit and accept'), () => begin(item.text, { id: item.id })),
               button('reject-' + item.id, t('驳回', 'Reject'), () => submit('reject', { id: item.id }))))),
+          canMerge && h('div', { className: 'toolbar' },
+            button(
+              'merge-' + key,
+              t('合并所选进草稿', 'Merge selected into draft') + (selectedIds.length ? ' (' + selectedIds.length + ')' : ''),
+              () => {
+                const chosen = eligible.filter(item => selectedIds.includes(item.id));
+                const sources = chosen.map(item => item.text);
+                const merged = mergeProfileTexts((current ? [current.text] : []).concat(sources));
+                begin(merged, { mergeIds: selectedIds, mergeSources: sources });
+              },
+              selectedIds.length < 2,
+            )),
           history.length > 0 && h('details', { className: 'dp-history' },
             h('summary', null, t('历史记录', 'History') + ' (' + history.length + ')'),
             history.map(item => h('div', { key: item.id, className: 'dp-history' },
               h('div', { className: 'subrow' },
                 item.sourceKind === 'user-explicit' ? t('我的版本', 'My version') : t('AI 建议', 'AI suggestion'),
-                pill(reasons[item.expireReason]), fmtTime(item.expiredAt) + ' UTC'),
+                pill(reasons[item.expireReason]), fmtTime(item.expiredAt || item.createdAt) + ' UTC'),
               text(item.text),
               canWrite && !draft && item.sourceKind === 'user-explicit' &&
                 button('restore-' + item.id, t('回退到草稿', 'Restore as draft'),
@@ -835,8 +933,8 @@ window.__ModuleLoader__.load({
           writable ? t('仅本地保存 · 不同步', 'Local only · No sync') : t('只读', 'Read-only'),
           h(React.Fragment, null,
             h('p', { className: 'scope-note' },
-              t('只写客观的工作背景和协作特点。请勿填写性格判断、密钥、凭据或敏感原话。刚性指令请放入规则。',
-                'Describe work context and collaboration only. Omit personality labels, secrets, credentials and sensitive quotes. Keep binding instructions in Rules.')),
+              t('用户自述卡片已锁定，AI 不会覆盖。AI 独立观察层仅作低权重软语境，可随时一键驳回或合并锁定。请勿填写性格判断、密钥、凭据或敏感原话。刚性指令请放入规则。',
+                'User-written cards are locked and never overwritten by AI. AI observations are an independent soft-context layer you can dismiss in one click or merge into a locked card. Omit personality labels, secrets, credentials and sensitive quotes. Keep binding instructions in Rules.')),
             dp?.status === 'legacy'
               ? h('div', { className: 'error-box', role: 'alert' }, t(
                 '检测到旧版画像，已保护原文件。请另行授权手动归档后再编辑。',
@@ -894,9 +992,13 @@ window.__ModuleLoader__.load({
       const [profileSaving, setProfileSaving] = React.useState(false);
       const [profileError, setProfileError] = React.useState(null);
       const [drafts, setDrafts] = React.useState({});
+      const [mergeSelected, setMergeSelectedAll] = React.useState({});
       function setDraft(card, draft) {
         setDrafts(prev => ({ ...prev, [card]: draft }));
         setProfileError(prev => prev?.card === card ? null : prev);
+      }
+      function setMergeSelected(card, next) {
+        setMergeSelectedAll(prev => ({ ...prev, [card]: next }));
       }
       const writing = React.useRef(false);
       const profileWriting = React.useRef(false);
@@ -1005,6 +1107,7 @@ window.__ModuleLoader__.load({
             if (nextSession) session.current = nextSession;
             if (!fresh?.dynamic_profile) throw new Error('Invalid response');
             setDraft(payload.card, null);
+            setMergeSelected(payload.card, {});
             setData(fresh);
           }
         } catch {
@@ -1046,7 +1149,7 @@ window.__ModuleLoader__.load({
       } else if (tab === 'health') {
         body = h(HealthView, { data });
       } else if (tab === 'profile') {
-        body = h(ProfileView, { data, drafts, setDraft, updateProfile: session.current ? updateProfile : null,
+        body = h(ProfileView, { data, drafts, setDraft, mergeSelected, setMergeSelected, updateProfile: session.current ? updateProfile : null,
           profileBusy: saving || profileSaving || loading, profileError });
       } else {
         body = h(OverviewView, { data, goTab, showRules: (state) => {

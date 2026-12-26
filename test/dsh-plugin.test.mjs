@@ -483,6 +483,24 @@ test('DSH Manual keeps bilingual drafts, renders literal text and explicitly rev
     assert.equal(byId('dp-restore-' + pending.id), undefined);
   }
 
+  // Multi-select merge, local prompt fallback and unified copy (including English mode check).
+  const mergeRev = snapshot().dynamic_profile.revisions.background;
+  const obs1 = store.apply({ action: 'observe', card: 'background', text: 'Merge line 1', baseRevision: mergeRev, basis: 'Task A', originId: randomUUID() }).id;
+  const obs2 = store.apply({ action: 'observe', card: 'background', text: 'Merge line 2', baseRevision: mergeRev, basis: 'Task B', originId: randomUUID() }).id;
+  await refresh();
+  byId('dp-pick-' + obs1).onChange({ target: { checked: true } });
+  byId('dp-pick-' + obs2).onChange({ target: { checked: true } });
+  byId('dp-merge-background').onClick();
+  byId('dp-copy-prompt-background').onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(byId('dp-prompt-background').readOnly);
+  const englishMerge = render();
+  assert.ok(!englishMerge.some(n => n.children.some(c => typeof c === 'string' && /[\u4e00-\u9fff]/.test(c) && c !== '简体中文')));
+  await byId('dp-save-background').onClick();
+  const mergedReq = JSON.parse(posts.at(-1).body);
+  assert.equal(mergedReq.action, 'merge-accept');
+  assert.deepEqual(mergedReq.ids, [obs1, obs2]);
+
   // A write on another host must not silently rebase an open draft.
   byId('dp-edit-background').onClick();
   input('Keep this draft');
@@ -538,6 +556,7 @@ test('DSH profile endpoint enforces security guards and writes only to TAILOR_PR
     for (const body of [
       { ...save, explicitConfirmation: false }, { ...save, profileHome: t.root }, { ...save, text: 'z'.repeat(401) },
       { action: 'set', dimension: 'communication', key: 'length', value: 'concise', explicitConfirmation: true },
+      { action: 'ack-nudge' },
       { card: 'background', baseRevision: 0, action: 'observe', text: 'Example', basis: 'Example', originId: randomUUID() },
       '{bad-json',
       Buffer.concat([Buffer.from(JSON.stringify({ ...save, text: '' }).slice(0, -2)), Buffer.of(0xff), Buffer.from('"}')]),

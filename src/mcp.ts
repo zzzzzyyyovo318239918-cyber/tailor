@@ -148,15 +148,16 @@ function dashboardTools(antigravity: boolean, resourceUri: string): Record<strin
     {
       name: names.setProfile,
       title: 'Review or edit a profile card',
-      description: 'Save, restore or retract one isolated profile card, or decide on one suggestion after explicit user confirmation.',
+      description: 'Save, restore, merge or retract one isolated profile card, or decide on one suggestion after explicit user confirmation.',
       inputSchema: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['save', 'retract', 'accept', 'rewrite-accept', 'reject'] },
+          action: { type: 'string', enum: ['save', 'retract', 'accept', 'rewrite-accept', 'merge-accept', 'reject'] },
           card: { type: 'string', enum: DYNAMIC_PROFILE_CARDS },
           baseRevision: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
           text: { type: 'string', minLength: 1, maxLength: 400 },
           id: { type: 'string' },
+          ids: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 10 },
           restoreId: { type: 'string' },
           explicitConfirmation: { type: 'boolean', const: true },
           capability: { type: 'string' },

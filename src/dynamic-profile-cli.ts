@@ -39,7 +39,7 @@ export function dynamicProfileCommand(
       ].join('\n');
       if (command === 'status') {
         return output({ status, version: data.version, initialized: status === 'ready',
-          cards: DYNAMIC_PROFILE_CARDS, totals, revisions, note, formalRulesTouched: 0 }, summary);
+          cards: DYNAMIC_PROFILE_CARDS, totals, revisions, nudge: data.nudge, note, formalRulesTouched: 0 }, summary);
       }
       if (command === 'snapshot') return output(data, summary);
       if (state !== undefined && !DYNAMIC_PROFILE_STATES.some(s => s === state)) invalid();
@@ -61,6 +61,9 @@ export function dynamicProfileCommand(
     }
     if (!input || typeof input !== 'object' || !('action' in input) || input.action !== command) invalid();
     const result = store.apply(input);
+    if (!('card' in result)) {
+      return output(result, 'Profile nudge acknowledged.');
+    }
     return output(result, 'Profile ' + result.card + ' revision ' + result.revision + ': ' + result.id);
   } catch (error) {
     const message = profileErrorMessage(error);

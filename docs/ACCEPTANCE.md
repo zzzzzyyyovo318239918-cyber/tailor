@@ -1,5 +1,20 @@
 # Tailor — 验收记录
 
+## ZHE-12 v2.1 阶段 1.5 隔离回归
+
+2026-12-26，Windows、Node.js 24。契约确认基线 `fa53720`（`backup/20261226-171825`）。使用临时目录和合成数据，`npm.cmd run typecheck`、`npm.cmd run build`（含 Antigravity 分发构建）和 `npm.cmd test` 全部通过，全套 **250/250**，零失败、零跳过。
+
+| 范围 | 自动化证据 |
+|---|---|
+| 语态护栏（`observe`-only） | 拦截中英文行为指令语态（「必须/禁止/不要…」/`Always`/`Never`+动作）及性格定性标签（`MBTI`/`完美主义`等），错误不回显原文；放行客观工作描述及用户手写 `save`、`rewrite-accept`、`merge-accept`。 |
+| 双层分治与 `supersedesId` | AI 通过 `supersedesId` 仅能更新同卡活跃 `observing`（旧项转 `expired / ai-updated`），禁止触碰 `confirmed`、跨卡或已失效项；单卡活跃 `observing` 上限 `5` 条，超限拒收，带合法 `supersedesId` 可替换更新。 |
+| `merge-accept` 与两段式整理 | 原子合并 2–10 条同卡同 `baseRevision` 观察，写入 `derivedFromIds`，旧 `confirmed` 转 `superseded`，所选转 `accepted`，未选转 `stale`；拒绝 `<2` 条、重复、跨卡、已失效及混用 `derivedFrom` + `derivedFromIds`。面板多选确定性拼接去重并支持纯本地「复制 AI 整理提示」回退只读文本框，零外部 API 请求。 |
+| 轻提示与 v2 兼容 | `nudge.updatesSinceAck` 跨卡累计达 `3` 次置 `shouldNudge=true`；`ack-nudge`（空库零写入）与任意用户动作均归零；既有阶段 1 `version: 2` 文件（无 `nudge` 字段）零迁移兼容加载。 |
+| 跨端文案与历史口径 | `UI_PAGE` 与 DSH 面板统一「`AI 建议 · 待审核` / `历史记录 (N)` / `仅本地保存 · 不同步` / `回退到草稿` / `确认改写后采用` / `确认合并保存` / `已更新`」；`UI_PAGE` 历史区对齐全量 `expired` 并仅对用户版本提供回退按钮；英文模式零漏出中文；`dp-select` 旧枚举回归护栏保留（多选框使用 `dp-pick-`）。 |
+| MCP 与 DSH 安全边界 | Codex / Antigravity `setProfile` 放行 `merge-accept` 并拒绝 `observe` / `ack-nudge`；DSH `POST /tailor-dsh/api/profile` 拒绝 `ack-nudge` / `observe`。Web 与缓存快照零编辑控件。 |
+
+**未验证边界**：本轮仅执行隔离自动化回归，**未安装或更新任何宿主插件**，未触碰 `~/.tailor/`、`~/.tailor-profile/`、`~/.tailor-pilot/` 或同步目标，未接入 `tailor sync`，未推送远端；**尚不构成 ZHE-12 v2.1 / UI v1.6 三端实机验收**。
+
 ## ZHE-12 v2 阶段 1 三端实机验收
 
 2026-12-26，Windows。验收代码提交 `ed05b41`（`backup/20261226-162555`），契约基线 `38854e2`。仅操作隔离目录 `~/.tailor-profile/`，正式库、试点库与同步目标零改动，未接入同步，未推送远端。

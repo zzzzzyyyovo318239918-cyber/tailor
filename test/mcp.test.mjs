@@ -276,7 +276,7 @@ for (const host of ['codex', 'antigravity']) {
     assert.equal(profileSetter.annotations.readOnlyHint, false);
     const schema = profileSetter.inputSchema;
     assert.deepEqual(schema.properties.card.enum, ['background', 'collaboration', 'cognition', 'boundaries']);
-    assert.deepEqual(schema.properties.action.enum, ['save', 'retract', 'accept', 'rewrite-accept', 'reject']);
+    assert.deepEqual(schema.properties.action.enum, ['save', 'retract', 'accept', 'rewrite-accept', 'merge-accept', 'reject']);
     assert.deepEqual(schema.required, ['action', 'card', 'baseRevision', 'explicitConfirmation', 'capability']);
     assert.equal(schema.additionalProperties, false);
     const uri = open._meta.ui.resourceUri;
@@ -319,22 +319,30 @@ for (const host of ['codex', 'antigravity']) {
     const restored = await edit(2, { ...save, restoreId: id });
     assert.equal(restored.entries.find(e => e.state === 'confirmed').derivedFrom, id);
     const store = dynamicProfileStore(profileHome, env, t.root);
-    for (const action of ['reject', 'accept', 'rewrite-accept']) {
+    for (const action of ['reject', 'accept', 'rewrite-accept', 'merge-accept']) {
       const before = await refresh();
       const baseRevision = before.revisions[card];
       const text = 'Experience with ' + action;
       store.apply({ action: 'observe', card, baseRevision, text, basis: 'Observed in this task', originId: crypto.randomUUID() });
-      const pending = (await refresh()).entries.find(e => e.state === 'observing');
-      const rewritten = action === 'rewrite-accept' ? { text: 'Edited by the user' } : {};
-      const reviewed = await edit(baseRevision, { action, id: pending.id, ...rewritten });
+      if (action === 'merge-accept') {
+        store.apply({ action: 'observe', card, baseRevision, text: 'Second note for merge', basis: 'Observed again', originId: crypto.randomUUID() });
+      }
+      const pendings = (await refresh()).entries.filter(e => e.state === 'observing');
+      const payload = action === 'merge-accept'
+        ? { action, ids: pendings.map(p => p.id), text: 'Merged by user' }
+        : { action, id: pendings[0].id, ...(action === 'rewrite-accept' ? { text: 'Edited by the user' } : {}) };
+      const reviewed = await edit(baseRevision, payload);
       assert.equal(reviewed.totals.observing, 0);
       assert.equal(reviewed.totals.confirmed, 1);
       const current = reviewed.entries.find(e => e.state === 'confirmed');
       if (action === 'reject') {
         assert.equal(current.id, before.entries.find(e => e.state === 'confirmed').id);
+      } else if (action === 'merge-accept') {
+        assert.equal(current.text, 'Merged by user');
+        assert.deepEqual(current.derivedFromIds, pendings.map(p => p.id));
       } else {
-        assert.equal(current.text, rewritten.text ?? text);
-        assert.equal(current.derivedFrom, pending.id);
+        assert.equal(current.text, payload.text ?? text);
+        assert.equal(current.derivedFrom, pendings[0].id);
       }
     }
     assert.deepEqual(homeSnapshot(t.home), beforeTailor);
@@ -354,7 +362,9 @@ for (const host of ['codex', 'antigravity']) {
     const args = { action: 'save', card: 'cognition', baseRevision: 0, text: 'Synthetic正文', capability, explicitConfirmation: true };
     const submit = fields => call(handler, 'tools/call', { name: setter.name, arguments: { ...args, ...fields } });
     assert.equal(submit({ capability: 'wrong' }).error.code, -32602);
-    for (const fields of [{ action: 'set' }, { action: 'clear' }, { explicitConfirmation: false },
+    for (const fields of [{ action: 'set' }, { action: 'clear' }, { action: 'ack-nudge' },
+      { action: 'observe', text: 'Obs', basis: 'Observed', originId: crypto.randomUUID() },
+      { explicitConfirmation: false },
       { card: 'unknown' }, { home: t.root }, { ['__proto__']: {} }]) {
       const denied = submit(fields);
       assert.equal(denied.result.isError, true);
