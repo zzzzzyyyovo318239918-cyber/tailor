@@ -1,5 +1,27 @@
 # Tailor — 验收记录
 
+## v0.4.0 发布前自动化与预检核验
+
+2026-12-26，Windows、Node.js `v24.21.0`。分支 `feature/tailor-ui-install`（基于已合入 `origin/main` 的 PR #2 `ab654a0` / `18f03ce`，叠加 `f044b5b`、`671023b` 与本轮 `v0.4.0` 升版收尾）。**当前为候选发布准备态：未推送远端、未合并 `main`、未打 `v0.4.0` tag、未创建 GitHub Release。**
+
+| 验收项 | 实测命令 / 结果 |
+|---|---|
+| 版本号统一与测试去硬编码 | `package.json`、`package-lock.json`（根与 `packages[""]`）、`src/index.ts`、`dsh-plugin/package.json`、`antigravity-plugin/plugin.json`、`codex-plugin/plugins/tailor/.codex-plugin/plugin.json` 统一升至 `0.4.0`；`claude-plugin` 保持冻结只读 `0.2.1`；`test/dsh-plugin.test.mjs` 改用 `VERSION` 常量断言。 |
+| 类型检查与双目标构建 | `npm.cmd run typecheck` 退出 `0`；`npm.cmd run build`（`tsconfig.json` + `tsconfig.antigravity.json`）退出 `0`。 |
+| 全量自动化回归 | `npm.cmd test`：**249/249** 通过（0 失败、0 取消、0 跳过，耗时约 `9.7 s`）。 |
+| CLI 版本与统一安装预检 | `node dist/cli.js --version` 输出 `0.4.0`；`node dist/cli.js install-ui --dry-run --json` 退出 `0`（`dsh`、`claude-code`、`codex`、`antigravity` 四项均 `ready`）。 |
+| Antigravity 插件严格校验 | `agy plugin validate --strict antigravity-plugin` 退出 `0`（`mcpServers 1`，`Validation passed`）。 |
+| 真实进程只读 Web 核验 | 隔离临时 `TAILOR_HOME` 下执行 `init` 并启动 `node dist/cli.js ui --port 0`：`GET /` 返回 `200`（页面不含 `/api/profile`），`GET /api/state` 返回 `200` 且 `version === "0.4.0"`、`dynamic_profile.writeEnabled === false`、`grants === []`，`POST /api/profile` 返回 `405`。 |
+| 发行包打包与完整性 | 打包至仓库外暂存目录：`tailor-0.4.0.tgz`（`319,914` 字节，`161` 文件），仓库根目录无 `.tgz` 残留。包含 `dist/cli.js`、`antigravity-plugin/dist/ui.js`、`antigravity-plugin/dist/panel-profile.js`、`dsh-plugin/host.js`、`codex-plugin/plugins/tailor/.codex-plugin/plugin.json` 与 `skills/tailor/SKILL.md`。 |
+| 发行包 SHA-256 | `96083ced28f300ac481684236ece10044f9b22886ef19288096958aa888c7361` |
+| 公开面格式与隐私审计 | `git diff --check` 退出 `0`；对比 `origin/main` 的全部 diff 未命中个人绝对路径、Rules 受管块标记、凭据特征或个人数据（仅包含 `671023b` 阶段 2 契约文档中的 `tailor-profile:begin` 协议规范字样）。 |
+
+**未验证 / 待用户确认项（不提前宣称完成）**：
+
+- **宿主轻量真机复验**：`18f03ce` 审查修复及 `0.4.0` 升版尚未在已重启的 DSH / Codex / Antigravity 桌面端完成轻量复验（DSH Junction 与 Codex 全局链接重启/刷新即生效；Antigravity 独立副本需退出 App 后按需更新，本轮未改动任何宿主目录或正式数据）。
+- **远端发布动作**：`git push`、PR 合并 `main`、`v0.4.0` tag 与 GitHub Release（上传 `tailor-0.4.0.tgz`）均未执行，待用户明确批准。
+- **范围边界**：ZHE-12 阶段 2 画像同步区块未实现（仅契约定稿 `671023b`）；ZHE-11 校准后 3–5 轮新会话靶向复测未执行；Claude Desktop / Claude Code 面板已停更冻结。
+
 ## ZHE-12 v3（UI v1.7）三端实机验收
 
 2026-12-26，Windows。实现提交 `e09ea91`（`backup/20261226-180431`）与 DSH `version === 3` 失败关闭补丁 `3c1dae7`（`backup/20261226-181326`），契约基线 `8722db4`（`backup/20261226-175320`）。仅操作隔离目录 `~/.tailor-profile/`，正式库、试点库与同步目标零改动，未接入同步，未推送远端。

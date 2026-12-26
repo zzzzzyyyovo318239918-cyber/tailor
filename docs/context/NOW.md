@@ -1,5 +1,12 @@
 # 当前任务
 
+## v0.4.0 发布准备（2026-12-26，候选发布 / 未推送未发布）
+
+- **Git 与分支基线**：`18f03ce` 及之前的提交（含 ZHE-12 v3 实现与三端验收、4 项代码审查修复）已通过 PR #2（`ab654a0`）合入 `origin/main`；当前分支 `feature/tailor-ui-install` 包含最新两笔纯文档提交（`f044b5b`、`671023b`）以及本轮 `v0.4.0` 升版与发布前预检改动。
+- **v0.4.0 范围（方案 A）**：纳入 **ZHE-12 v3 / UI v1.7** 隔离双区动态画像（`~/.tailor-profile/`，未接入 `tailor sync`）、**ZHE-11** L1/L2/L3 冻结内核与 Antigravity 8/8 首轮只读试点（`green`）、多端 UI 视觉统一及 `18f03ce` 四项审查修复。`claude-plugin` 保持冻结只读 `0.2.1`。
+- **版本号与测试**：`package.json`、`package-lock.json`、`src/index.ts`、`dsh-plugin/package.json`、`antigravity-plugin/plugin.json`、`codex-plugin/plugins/tailor/.codex-plugin/plugin.json` 已统一升至 `0.4.0`；`test/dsh-plugin.test.mjs` 改用 `VERSION` 常量校验。
+- **待用户确认 / 未执行**：① DSH / Codex / Antigravity 轻量真机复验（核对 `0.4.0` 显示与 `18f03ce` 修复）；② 远端 `git push`、PR 合并 `main`、`v0.4.0` tag 与 GitHub Release 上传 `tailor-0.4.0.tgz` 须待用户明确授权后执行。预检与打包证据见[验收记录](../ACCEPTANCE.md#v040-发布前自动化与预检核验)。
+
 ## ZHE-12 v3（UI v1.7）· 已完成三端实机验收
 
 **ZHE-12 v3 / UI v1.7 代码实现、隔离回归与三端实机验收已闭环（2026-12-26，代码 `e09ea91` + DSH `version === 3` 失败关闭补丁 `3c1dae7`，契约 `8722db4`）。**
@@ -9,7 +16,7 @@
 - **只读与零改动复核**：Web `tailor ui --port 0` 在 `legacy` 与 `v3 ready` 两态下均只读通过（`POST /api/profile` 返回 `405`）；**18/18** 受保护基线（正式库、试点库与同步目标）哈希与修改时间均零变化。详情见[验收记录](../ACCEPTANCE.md#zhe-12-v3ui-v17-三端实机验收)。
 - 历史阶段记录：阶段 1.5（v2.1 / UI v1.6）走查闭环与转向 v3 决议已移入[本月记录](history/2026-12.md#zhe-12-v21-阶段-15-走查闭环与-v3-方向决议)。
 
-**未验证边界与门禁**：独立的 `tailor sync` 画像区块（阶段 2，默认仅考虑同步「我的说明」区）须另行立项评审并取得授权，当前未接入同步、未推远端。（注：Claude Desktop / Claude Code 原生面板专项已停止开发，冻结只读存量，不纳入后续验收。）
+**未验证边界与门禁**：独立的 `tailor sync` 画像区块（阶段 2）契约已于 2026-12-26 定稿（`671023b`，见[画像契约 §7](../DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿尚未实现)），尚未进入代码实现、未接入同步。（注：Claude Desktop / Claude Code 原生面板专项已停止开发，冻结只读存量，不纳入后续验收。）
 
 ## ZHE-11 · 校准协议已同步宿主，待新会话受控复测
 
@@ -24,14 +31,14 @@ Antigravity [首轮只读试点](../ACCEPTANCE.md#zhe-11-最小真实只读观�
 1. `dsh-plugin/host.js`：将回环来源与本地 `Host` 校验提升到 `createRouteHandler` 统一入口，覆盖 `GET /tailor-dsh/api/state`、`/health` 与 `POST` 路由（非回环或非法 `Host` 返回 `403` 且不泄露 `X-Tailor-Session`）。
 2. `src/install-ui.ts`：导出 `UI_ASSETS`，为 `dsh` 与 `antigravity` 资源校验清单补齐 `dist/panel-rule.js` 与 `dist/panel-profile.js`。
 3. `src/report.ts`（同步调整 `src/ui.ts` 与 `src/cli.ts` 调用点）：`BuildReportOptions` 新增可选 `pruneDays` / `env` / `cwd`；默认不向 `buildPruneReport` 强制传入报告窗口 `days`，与 `prune` 默认 30 天窗口对齐并转发 `env` / `cwd`。
-4. `src/types.ts`：移除残留过期常量 `VERSION = '0.2.0'`（权威版本常量仍为 `src/index.ts` 的 `'0.3.0'`）。
+4. `src/types.ts`：移除残留过期常量 `VERSION = '0.2.0'`（权威版本常量仍为 `src/index.ts`，现已随发版准备升至 `'0.4.0'`）。
 
 - **已验证**：`npm.cmd run typecheck`、`npm.cmd run build`（CLI 与 Antigravity 双目标）、`node --check dsh-plugin/host.js`、定向回归 **48/48**、全量 `npm.cmd test` **249/249** 全部通过（0 失败 / 0 跳过）。
 - **未验证**：宿主已安装插件副本（DSH / Antigravity / Codex）未重装、未重做实机验收；远端推送/合并/发版未执行。
 
 ## 当前规划
 
-2026-12-26 已与 Linear「成长性 AI」里程碑及 [ISSUES.md](../ISSUES.md#当前规划) 同步。ZHE-12 v3 / UI v1.7 三端实机验收与首版真实画像审核已完成（Claude Desktop 专项停更）；下一步待选：① ZHE-12 阶段 2（画像同步区块）立项评审；② ZHE-11 校准后 3–5 轮新会话靶向复测（宿主技能已同步，待新会话「试点复盘」实测）；③ 审查本地累计提交并审批推送远端 / 发版。ZHE-6 / T-28 已取消，保留 T-27 本地预览。冻结与低优先级事项见[工作队列](../ISSUES.md#当前规划)。
+2026-12-26 已与 [ISSUES.md](../ISSUES.md#当前规划) 同步（注：Linear 上 ZHE-11 与 ZHE-12 已标 `Done`，仓库内继续如实追踪后续实测与阶段 2 编码）。ZHE-12 v3 / UI v1.7 三端实机验收与首版真实画像审核已完成（Claude Desktop 专项停更）；当前按方案 A 推进 **`v0.4.0` 发布准备**（未推送、未打 tag、未发 Release）。后续待选：① 完成 `v0.4.0` 轻量真机复验与发版授权；② ZHE-12 阶段 2a（「我的说明」同步，契约已定稿 `671023b`）；③ ZHE-11 校准后 3–5 轮新会话靶向复测（宿主技能已同步，待新会话「试点复盘」实测）。ZHE-6 / T-28 已取消，保留 T-27 本地预览。冻结与低优先级事项见[工作队列](../ISSUES.md#当前规划)。
 
 ## 宿主安装边界
 

@@ -1,6 +1,6 @@
 {
   "name": "tailor",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Tailor dashboard with local rule switches, growth metrics, health checks and the personal AI manual.",
   "author": {
     "name": "Tailor"

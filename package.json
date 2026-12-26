@@ -1,6 +1,6 @@
 {
   "name": "tailor",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Make every AI suit you: confirmed, auditable, portable personal rules for AI agents.",
   "type": "module",
   "bin": {
