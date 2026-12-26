@@ -3,83 +3,84 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { homeDir, resolveTailorHome } from './store.js';
 
-export const DYNAMIC_PROFILE_DIMENSIONS = [
-  'communication',
-  'workflow',
-  'expertise',
-] as const;
+export const DYNAMIC_PROFILE_CARDS = ['background', 'collaboration', 'cognition', 'boundaries'] as const;
+export const DYNAMIC_PROFILE_STATES = ['confirmed', 'observing', 'expired'] as const;
+export const DYNAMIC_PROFILE_MAX_INPUT_BYTES = 8192;
+const MAX_FILE_BYTES = 1024 * 1024;
+export const DYNAMIC_PROFILE_ACTIONS = ['save', 'retract', 'observe', 'accept', 'rewrite-accept', 'reject'] as const;
+const PROFILE_STORE_FILE = 'dynamic-profile.json';
 
-export const DYNAMIC_PROFILE_STATES = [
-  'observing',
-  'confirmed',
-  'expired',
-] as const;
+type Card = typeof DYNAMIC_PROFILE_CARDS[number];
+type State = typeof DYNAMIC_PROFILE_STATES[number];
+type Expiration = 'user-retracted' | 'superseded' | 'accepted' | 'rejected' | 'stale';
 
-export const DYNAMIC_PROFILE_SCOPES = [
-  'global',
-  'project',
-  'temporary',
-] as const;
-
-export const DYNAMIC_PROFILE_SOURCE_KINDS = [
-  'work-signal',
-  'user-explicit',
-] as const;
-
-export const DYNAMIC_PROFILE_EXPIRE_REASONS = [
-  'user-retracted',
-  'superseded',
-  'condition-gone',
-  'ttl-expired',
-] as const;
-
-export const FORBIDDEN_SELF_VALIDATION_COUNTERS = [
-  'profile-induced',
-  'self-rating',
-  'silence',
-] as const;
-
-export const ALLOWED_PROFILE_COUNTERS = [
-  'interruption',
-  'changed-goal',
-  'required-review',
-  'collaboration',
-  'approval',
-  'changed-inputs',
-] as const;
-
-export const PROFILE_ENUM_VALUES = {
-  communication: {
-    'answer-order': ['conclusion-first', 'steps-first', 'context-first'],
-    length: ['concise', 'balanced', 'detailed'],
-    'question-format': ['options-prompt', 'plain-text', 'batch-questions'],
-    terminology: ['zh-with-en-terms', 'zh-only', 'en-only'],
-    tone: ['direct', 'neutral', 'guided'],
-  },
-  workflow: {
-    'edit-mode': ['plan-before-edit', 'direct-edit', 'confirm-before-edit'],
-    'verify-cadence': ['batch-verify', 'step-verify', 'minimal-verify'],
-    'read-scope': ['minimal-read', 'targeted-read', 'broad-read'],
-    'phase-grouping': ['checkpoint-per-phase', 'single-commit', 'separate-analysis-action'],
-    handoff: ['summary-first', 'diff-first', 'checklist'],
-  },
-  expertise: {
-    frontend: ['high-level', 'balanced', 'deep-dive'],
-    backend: ['high-level', 'balanced', 'deep-dive'],
-    tooling: ['high-level', 'balanced', 'deep-dive'],
-    git: ['high-level', 'balanced', 'deep-dive'],
-    architecture: ['high-level', 'balanced', 'deep-dive'],
-    testing: ['high-level', 'balanced', 'deep-dive'],
-    docs: ['high-level', 'balanced', 'deep-dive'],
-    general: ['high-level', 'balanced', 'deep-dive'],
-  },
+export const DYNAMIC_PROFILE_CATALOG = {
+  cards: [
+    {
+      card: 'background', zh: '技术与领域背景', en: 'Technical and domain background',
+      descriptionZh: '熟悉或不熟悉的领域、工具链和日常环境。',
+      descriptionEn: 'Describe familiar and unfamiliar domains, tools and everyday environments.',
+    },
+    {
+      card: 'collaboration', zh: '复杂任务与协作方式', en: 'Collaboration on complex tasks',
+      descriptionZh: '如何拆解任务、分配自主空间、选择对齐时机。',
+      descriptionEn: 'Describe how you break down work, delegate decisions and check in.',
+    },
+    {
+      card: 'cognition', zh: '沟通与理解特点', en: 'Communication and understanding',
+      descriptionZh: '哪些信息视角和密度有助于理解，避免重复刚性规则。',
+      descriptionEn: 'Describe which perspectives and level of detail help you understand the work. Leave binding instructions to Rules.',
+    },
+    {
+      card: 'boundaries', zh: '关注重点与敏感点', en: 'Priorities and sensitive areas',
+      descriptionZh: '工作中在意的风险面与雷区，只写客观协作特征。',
+      descriptionEn: 'Describe work risks and pitfalls that matter to you. Use observable facts and avoid personality labels.',
+    },
+  ],
 } as const;
 
-export const DYNAMIC_PROFILE_CAPACITY = 200;
-export const DYNAMIC_PROFILE_MAX_ORIGINS = 64;
-export const DYNAMIC_PROFILE_MAX_INPUT_BYTES = 16 * 1024;
-const DYNAMIC_PROFILE_MAX_FILE_BYTES = 1024 * 1024;
-const PROFILE_STORE_FILE = 'dynamic-profile.json';
+export interface DynamicProfileEntry {
+  id: string;
+  card: Card;
+  text: string;
+  state: State;
+  sourceKind: 'user-explicit' | 'ai-suggestion';
+  baseRevision: number;
+  createdAt: string;
+  originId?: string;
+  basis?: string;
+  derivedFrom?: string;
+  expiredAt?: string;
+  expireReason?: Expiration;
+}
+
+interface Disk {
+  version: 2;
+  revisions: Record<Card, number>;
+  entries: DynamicProfileEntry[];
+}
+
+function emptyProfile(): Disk {
+  return { version: 2, revisions: { background: 0, collaboration: 0, cognition: 0, boundaries: 0 }, entries: [] };
+}
+
+type Status = 'uninitialized' | 'ready' | 'legacy' | 'unavailable';
+const NOTES: Record<Status, string> = {
+  uninitialized: 'No profile yet. Reading does not create a file.',
+  ready: 'Isolated profile. No rule or sync permissions.',
+  legacy: 'Version 1 profile is read-only. Archive it manually with user approval before using v2.',
+  unavailable: 'Dynamic profile data invalid or unavailable.',
+};
+
+function project(status: Status, disk = emptyProfile()) {
+  const totals = { total: disk.entries.length, confirmed: 0, observing: 0, expired: 0 };
+  for (const entry of disk.entries) totals[entry.state]++;
+  return {
+    ...disk, version: status === 'legacy' ? 1 : disk.version, status, note: NOTES[status], totals, catalog: DYNAMIC_PROFILE_CATALOG,
+    writeEnabled: false as const, grants: [] as never[],
+  };
+}
+export type DynamicProfileUiSnapshot = ReturnType<typeof project>;
 
 const FORMAL_MARKERS = [
   'config.json',
@@ -97,300 +98,26 @@ const ERR_INVALID = 'Invalid dynamic profile input.';
 const ERR_SELF_VALIDATION = 'Self-validation evidence rejected.';
 const ERR_BUSY = 'Dynamic profile store busy or interrupted.';
 const ERR_CAPACITY = 'Dynamic profile capacity reached.';
-const ERR_NOT_FOUND = 'Dynamic profile entry not found.';
 const ERR_STORE = 'Dynamic profile data invalid or unavailable.';
+export const PROFILE_CONFLICT = 'Dynamic profile changed. Refresh and review before saving.';
 
-export type DynamicProfileDimension = (typeof DYNAMIC_PROFILE_DIMENSIONS)[number];
-export type DynamicProfileState = (typeof DYNAMIC_PROFILE_STATES)[number];
-export type DynamicProfileScope = (typeof DYNAMIC_PROFILE_SCOPES)[number];
-export type DynamicProfileSourceKind = (typeof DYNAMIC_PROFILE_SOURCE_KINDS)[number];
-export type DynamicProfileExpireReason = (typeof DYNAMIC_PROFILE_EXPIRE_REASONS)[number];
-
-class ProfileIsolationError extends Error {
-  constructor() {
-    super(ERR_ISOLATION);
-  }
+class ProfileError extends Error {}
+class ProfileIsolationError extends ProfileError {
+  constructor() { super(ERR_ISOLATION); }
+}
+export class ProfileInvalidError extends ProfileError {
+  constructor() { super(ERR_INVALID); }
+}
+class ProfileBusyError extends ProfileError {
+  constructor() { super(ERR_BUSY); }
 }
 
-class ProfileInvalidError extends Error {
-  constructor() {
-    super(ERR_INVALID);
-  }
+export function profileErrorMessage(error: unknown): string {
+  return error instanceof ProfileError ? error.message : ERR_STORE;
 }
 
-class ProfileSelfValidationError extends Error {
-  constructor() {
-    super(ERR_SELF_VALIDATION);
-  }
-}
-
-class ProfileBusyError extends Error {
-  constructor() {
-    super(ERR_BUSY);
-  }
-}
-
-class ProfileCapacityError extends Error {
-  constructor() {
-    super(ERR_CAPACITY);
-  }
-}
-
-class ProfileNotFoundError extends Error {
-  constructor() {
-    super(ERR_NOT_FOUND);
-  }
-}
-
-export interface DynamicProfileEntry {
-  id: string;
-  dimension: DynamicProfileDimension;
-  key: string;
-  value: string;
-  scope: DynamicProfileScope;
-  projectId: string | null;
-  state: DynamicProfileState;
-  sourceKind: DynamicProfileSourceKind;
-  originIds: string[];
-  evidenceCount: number;
-  createdAt: number;
-  updatedAt: number;
-  confirmedAt: number | null;
-  expiredAt: number | null;
-  expiresAt: number | null;
-  expireReason: DynamicProfileExpireReason | null;
-}
-
-export interface DynamicProfileViewEntry extends DynamicProfileEntry {
-  effectiveState: DynamicProfileState;
-  conflict: boolean;
-  conflictWith: string[];
-  usable: boolean;
-}
-
-export interface DynamicProfileDimensionCounts {
-  confirmed: number;
-  observing: number;
-  expired: number;
-  conflicts: number;
-}
-
-export interface BilingualLabel {
-  zh: string;
-  en: string;
-}
-
-export interface DynamicProfileOptionCatalog {
-  value: string;
-  zh: string;
-  en: string;
-}
-
-export interface DynamicProfileKeyCatalog {
-  key: string;
-  zh: string;
-  en: string;
-  options: readonly DynamicProfileOptionCatalog[];
-}
-
-export interface DynamicProfileDimensionCatalog {
-  dimension: DynamicProfileDimension;
-  zh: string;
-  en: string;
-  keys: readonly DynamicProfileKeyCatalog[];
-}
-
-export interface DynamicProfileCatalog {
-  dimensions: readonly DynamicProfileDimensionCatalog[];
-  states: Record<DynamicProfileState, BilingualLabel>;
-  scopes: Record<DynamicProfileScope, BilingualLabel>;
-  sourceKinds: Record<DynamicProfileSourceKind, BilingualLabel>;
-  expireReasons: Record<DynamicProfileExpireReason, BilingualLabel>;
-}
-
-const EXPERTISE_DEPTH_OPTIONS: readonly DynamicProfileOptionCatalog[] = [
-  { value: 'high-level', zh: '只讲要点（精简）', en: 'High-level summary' },
-  { value: 'balanced', zh: '适中解释', en: 'Balanced explanation' },
-  { value: 'deep-dive', zh: '深入拆解（含细节）', en: 'Deep dive' },
-];
-
-/** Authoritative bilingual labels matching PROFILE_ENUM_VALUES 1:1. */
-export const DYNAMIC_PROFILE_CATALOG: DynamicProfileCatalog = {
-  dimensions: [
-    {
-      dimension: 'communication',
-      zh: '沟通偏好',
-      en: 'Communication',
-      keys: [
-        {
-          key: 'answer-order',
-          zh: '回答顺序',
-          en: 'Answer order',
-          options: [
-            { value: 'conclusion-first', zh: '先给结论', en: 'Conclusion first' },
-            { value: 'steps-first', zh: '先给步骤', en: 'Steps first' },
-            { value: 'context-first', zh: '先给背景', en: 'Context first' },
-          ],
-        },
-        {
-          key: 'length',
-          zh: '回复篇幅',
-          en: 'Reply length',
-          options: [
-            { value: 'concise', zh: '简洁', en: 'Concise' },
-            { value: 'balanced', zh: '适中', en: 'Balanced' },
-            { value: 'detailed', zh: '详尽', en: 'Detailed' },
-          ],
-        },
-        {
-          key: 'question-format',
-          zh: '提问方式',
-          en: 'Question format',
-          options: [
-            { value: 'options-prompt', zh: '选项弹窗', en: 'Options prompt' },
-            { value: 'plain-text', zh: '纯文本提问', en: 'Plain text' },
-            { value: 'batch-questions', zh: '汇总后批量提问', en: 'Batch questions' },
-          ],
-        },
-        {
-          key: 'terminology',
-          zh: '术语语言',
-          en: 'Terminology language',
-          options: [
-            { value: 'zh-with-en-terms', zh: '中文为主（保留英文术语）', en: 'Chinese with English terms' },
-            { value: 'zh-only', zh: '纯中文', en: 'Chinese only' },
-            { value: 'en-only', zh: '纯英文', en: 'English only' },
-          ],
-        },
-        {
-          key: 'tone',
-          zh: '表达风格',
-          en: 'Expression style',
-          options: [
-            { value: 'direct', zh: '直截了当', en: 'Direct' },
-            { value: 'neutral', zh: '客观中性', en: 'Neutral' },
-            { value: 'guided', zh: '循序引导', en: 'Guided' },
-          ],
-        },
-      ],
-    },
-    {
-      dimension: 'workflow',
-      zh: '工作习惯',
-      en: 'Workflow',
-      keys: [
-        {
-          key: 'edit-mode',
-          zh: '修改前节奏',
-          en: 'Pre-edit rhythm',
-          options: [
-            { value: 'plan-before-edit', zh: '先出方案再改', en: 'Plan before edit' },
-            { value: 'direct-edit', zh: '直接修改', en: 'Direct edit' },
-            { value: 'confirm-before-edit', zh: '改前逐项确认', en: 'Confirm before edit' },
-          ],
-        },
-        {
-          key: 'verify-cadence',
-          zh: '验收节奏',
-          en: 'Verification cadence',
-          options: [
-            { value: 'batch-verify', zh: '阶段汇总验收', en: 'Batch verification' },
-            { value: 'step-verify', zh: '每步即时验收', en: 'Step-by-step verification' },
-            { value: 'minimal-verify', zh: '最小必要验收', en: 'Minimal verification' },
-          ],
-        },
-        {
-          key: 'read-scope',
-          zh: '上下文阅读范围',
-          en: 'Context reading scope',
-          options: [
-            { value: 'minimal-read', zh: '最小按需读取', en: 'Minimal on-demand' },
-            { value: 'targeted-read', zh: '定向读取相关文件', en: 'Targeted files' },
-            { value: 'broad-read', zh: '全面通读上下文', en: 'Broad context' },
-          ],
-        },
-        {
-          key: 'phase-grouping',
-          zh: '阶段与提交划分',
-          en: 'Phase & commit grouping',
-          options: [
-            { value: 'checkpoint-per-phase', zh: '每阶段建 Checkpoint', en: 'Checkpoint per phase' },
-            { value: 'single-commit', zh: '完成后单次提交', en: 'Single commit at end' },
-            { value: 'separate-analysis-action', zh: '先分析对齐再动手', en: 'Separate analysis & action' },
-          ],
-        },
-        {
-          key: 'handoff',
-          zh: '汇报与交接方式',
-          en: 'Handoff & reporting',
-          options: [
-            { value: 'summary-first', zh: '先给结论摘要', en: 'Summary first' },
-            { value: 'diff-first', zh: '先看改动差异', en: 'Diff first' },
-            { value: 'checklist', zh: '按验收清单汇报', en: 'Checklist' },
-          ],
-        },
-      ],
-    },
-    {
-      dimension: 'expertise',
-      zh: '解释深度（按领域）',
-      en: 'Explanation Depth',
-      keys: [
-        { key: 'frontend', zh: '前端与界面', en: 'Frontend & UI', options: EXPERTISE_DEPTH_OPTIONS },
-        { key: 'backend', zh: '后端与服务', en: 'Backend & services', options: EXPERTISE_DEPTH_OPTIONS },
-        { key: 'tooling', zh: '工具链与脚本', en: 'Tooling & scripts', options: EXPERTISE_DEPTH_OPTIONS },
-        { key: 'git', zh: 'Git 与版本控制', en: 'Git & version control', options: EXPERTISE_DEPTH_OPTIONS },
-        { key: 'architecture', zh: '架构与设计', en: 'Architecture & design', options: EXPERTISE_DEPTH_OPTIONS },
-        { key: 'testing', zh: '测试与验收', en: 'Testing & verification', options: EXPERTISE_DEPTH_OPTIONS },
-        { key: 'docs', zh: '文档与写作', en: 'Docs & writing', options: EXPERTISE_DEPTH_OPTIONS },
-        { key: 'general', zh: '通用领域', en: 'General', options: EXPERTISE_DEPTH_OPTIONS },
-      ],
-    },
-  ],
-  states: {
-    confirmed: { zh: '已确认', en: 'Confirmed' },
-    observing: { zh: '观察中', en: 'Observing' },
-    expired: { zh: '已失效', en: 'Expired' },
-  },
-  scopes: {
-    global: { zh: '全局', en: 'Global' },
-    project: { zh: '项目', en: 'Project' },
-    temporary: { zh: '临时', en: 'Temporary' },
-  },
-  sourceKinds: {
-    'user-explicit': { zh: '用户显式设置', en: 'User explicit' },
-    'work-signal': { zh: '工作信号观察', en: 'Work signal' },
-  },
-  expireReasons: {
-    'user-retracted': { zh: '用户撤回', en: 'User retracted' },
-    superseded: { zh: '被新偏好取代', en: 'Superseded' },
-    'condition-gone': { zh: '适用条件消失', en: 'Condition gone' },
-    'ttl-expired': { zh: '临时期限已到', en: 'TTL expired' },
-  },
-};
-
-export interface DynamicProfileUiSnapshot {
-  status: 'uninitialized' | 'ready' | 'unavailable';
-  writeEnabled: false;
-  grants: [];
-  dimensions: readonly DynamicProfileDimension[];
-  catalog: DynamicProfileCatalog;
-  totals: {
-    total: number;
-    confirmed: number;
-    observing: number;
-    expired: number;
-    conflicts: number;
-    usable: number;
-  };
-  byDimension: Record<DynamicProfileDimension, DynamicProfileDimensionCounts>;
-  entries: DynamicProfileViewEntry[];
-  note: string;
-}
-
-interface DynamicProfileDiskState {
-  version: 1;
-  entries: DynamicProfileEntry[];
+function check(condition: unknown, message = ERR_INVALID): asserts condition {
+  if (!condition) throw new ProfileError(message);
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -428,76 +155,127 @@ function requireUuidV4(value: unknown): string {
   return value;
 }
 
-function requireTimestamp(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
-    throw new ProfileInvalidError();
-  }
+// Conservative local checks. Callers must still supply a redacted, objective summary.
+const SECRET = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-)[\w-]{8,}|AKIA[A-Z0-9]{16}|\bBearer\s+\S+|(?:password|passwd|secret|token|api[_ -]?key|密码|密钥|口令|令牌)["']?\s*[:=：]\s*\S|(?:原话|原文|逐字引用|verbatim|raw quote)\s*[:：]|(?:https?|ssh):\/\/[^/\s:@]+:[^/\s@]+@/iu;
+const SELF_EVIDENCE = /profile-induced|self-rating|\bsilence\b|(?:my|ai|model) (?:own )?(?:output|self-assessment)|user (?:did not object|was silent|remained silent)|(?:用户|对方)(?:保持)?(?:沉默|没(?:有)?反对|未反对|未回应)|(?:AI|模型)\s*(?:自评|(?:自身|自己的)?输出)|画像诱导/iu;
+
+function cleanText(value: unknown, limit = 400): string {
+  check(typeof value === 'string');
+  const text = value.replace(/\r\n?/g, '\n').trim();
+  check(text.length && [...text].length <= limit);
+  check(!/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\ud800-\udfff]/u.test(text));
+  check(!SECRET.test(text.normalize('NFKC')));
+  return text;
+}
+
+function objectiveBasis(value: unknown): string {
+  const basis = cleanText(value, 120);
+  check(!SELF_EVIDENCE.test(basis), ERR_SELF_VALIDATION);
+  return basis;
+}
+
+function revision(value: unknown): number {
+  check(typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
   return value;
 }
 
-function validateDimensionKeyValue(
-  dimensionRaw: unknown,
-  keyRaw: unknown,
-  valueRaw: unknown,
-): { dimension: DynamicProfileDimension; key: string; value: string } {
-  const dimension = choice(dimensionRaw, DYNAMIC_PROFILE_DIMENSIONS);
-  if (typeof keyRaw !== 'string' || typeof valueRaw !== 'string') {
-    throw new ProfileInvalidError();
+function parseAction(input: unknown) {
+  check(isPlainObject(input));
+  const action = choice(input.action, DYNAMIC_PROFILE_ACTIONS);
+  const card = choice(input.card, DYNAMIC_PROFILE_CARDS);
+  const baseRevision = revision(input.baseRevision);
+  const common = ['action', 'card', 'baseRevision'];
+  if (action === 'observe') {
+    requireAllowedKeys(input, [...common, 'originId', 'basis', 'text']);
+    return { action, card, baseRevision, text: cleanText(input.text),
+      basis: objectiveBasis(input.basis), originId: requireUuidV4(input.originId) };
   }
-  const keyMap = PROFILE_ENUM_VALUES[dimension] as Record<string, readonly string[]>;
-  if (!Object.hasOwn(keyMap, keyRaw)) {
-    throw new ProfileInvalidError();
+  common.push('explicitConfirmation');
+  check(input.explicitConfirmation === true);
+  if (action === 'save') {
+    requireAllowedKeys(input, [...common, 'text'], ['restoreId']);
+    return { action, card, baseRevision, text: cleanText(input.text),
+      restoreId: Object.hasOwn(input, 'restoreId') ? requireUuidV4(input.restoreId) : undefined };
   }
-  const allowedValues = keyMap[keyRaw];
-  if (!allowedValues.includes(valueRaw)) {
-    throw new ProfileInvalidError();
-  }
-  return { dimension, key: keyRaw, value: valueRaw };
+  requireAllowedKeys(input, [...common, 'id', ...(action === 'rewrite-accept' ? ['text'] : [])]);
+  return { action, card, baseRevision, id: requireUuidV4(input.id),
+    text: action === 'rewrite-accept' ? cleanText(input.text) : undefined };
 }
 
-function validateScopeAndProject(
-  scopeRaw: unknown,
-  projectIdRaw: unknown,
-  expiresAtRaw: unknown,
-  now: number,
-  enforceFutureExpiry: boolean,
-): { scope: DynamicProfileScope; projectId: string | null; expiresAt: number | null } {
-  const scope = choice(scopeRaw, DYNAMIC_PROFILE_SCOPES);
-  let projectId: string | null = null;
-  if (scope === 'project') {
-    projectId = requireUuidV4(projectIdRaw);
-  } else if (projectIdRaw !== undefined && projectIdRaw !== null) {
-    throw new ProfileInvalidError();
-  }
-
-  let expiresAt: number | null = null;
-  if (scope === 'temporary') {
-    if (expiresAtRaw === undefined || expiresAtRaw === null) {
-      throw new ProfileInvalidError();
-    }
-    expiresAt = requireTimestamp(expiresAtRaw);
-    if (enforceFutureExpiry && expiresAt <= now) {
-      throw new ProfileInvalidError();
-    }
-  } else if (expiresAtRaw !== undefined && expiresAtRaw !== null) {
-    throw new ProfileInvalidError();
-  }
-
-  return { scope, projectId, expiresAt };
+function validDate(value: unknown): boolean {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString() === value;
 }
 
-function validateCountersForObserve(raw: unknown): void {
-  if (raw === undefined) return;
-  if (!Array.isArray(raw) || Object.keys(raw).length !== raw.length) {
-    throw new ProfileInvalidError();
+function validateStoredEntry(raw: unknown): DynamicProfileEntry {
+  check(isPlainObject(raw));
+  const ai = choice(raw.sourceKind, ['user-explicit', 'ai-suggestion']) === 'ai-suggestion';
+  const expired = choice(raw.state, DYNAMIC_PROFILE_STATES) === 'expired';
+  const fields = ['id', 'card', 'text', 'sourceKind', 'state', 'createdAt', 'baseRevision'];
+  if (ai) fields.push('basis', 'originId');
+  if (expired) fields.push('expiredAt', 'expireReason');
+  requireAllowedKeys(raw, fields, ai ? [] : ['derivedFrom']);
+  requireUuidV4(raw.id);
+  choice(raw.card, DYNAMIC_PROFILE_CARDS);
+  revision(raw.baseRevision);
+  check(validDate(raw.createdAt) && cleanText(raw.text) === raw.text);
+  if (ai) {
+    requireUuidV4(raw.originId);
+    check(objectiveBasis(raw.basis) === raw.basis);
+  } else if (Object.hasOwn(raw, 'derivedFrom')) {
+    requireUuidV4(raw.derivedFrom);
   }
-  const forbidden = new Set<string>(FORBIDDEN_SELF_VALIDATION_COUNTERS);
-  const allowed = new Set<string>(ALLOWED_PROFILE_COUNTERS);
-  for (const item of raw) {
-    if (typeof item !== 'string') throw new ProfileInvalidError();
-    if (forbidden.has(item)) throw new ProfileSelfValidationError();
-    if (!allowed.has(item)) throw new ProfileInvalidError();
+  if (expired) {
+    check(validDate(raw.expiredAt));
+    choice(raw.expireReason, ai ? ['accepted', 'rejected', 'stale'] : ['user-retracted', 'superseded']);
+  } else {
+    check(raw.state === (ai ? 'observing' : 'confirmed'));
   }
+  return raw as unknown as DynamicProfileEntry;
+}
+
+// Check the append order and all references before exposing any part of a document.
+function validateDisk(value: unknown): Disk {
+  const obj = requireAllowedKeys(value, ['version', 'revisions', 'entries']);
+  check(obj.version === 2 && Array.isArray(obj.entries));
+  const revisions = requireAllowedKeys(obj.revisions, DYNAMIC_PROFILE_CARDS);
+  const disk = emptyProfile();
+  const seen = new Map<string, DynamicProfileEntry>();
+  const origins = new Set<string>();
+  const accepted = new Set<string>();
+  const lastUser = new Map<Card, DynamicProfileEntry>();
+  for (const raw of obj.entries) {
+    const e = validateStoredEntry(raw);
+    const { card, baseRevision } = e;
+    check(!seen.has(e.id) && baseRevision <= revision(revisions[card]));
+    if (e.sourceKind === 'ai-suggestion') {
+      const key = card + ':' + e.originId;
+      check(!origins.has(key));
+      origins.add(key);
+      if (e.state === 'observing') check(baseRevision === revisions[card]);
+      if (e.expireReason === 'stale') check(baseRevision < Number(revisions[card]));
+      if (e.expireReason === 'accepted') accepted.add(e.id);
+    } else {
+      const prev = lastUser.get(card);
+      check(prev?.state !== 'confirmed' && baseRevision === disk.revisions[card]);
+      if (e.derivedFrom) {
+        const source = seen.get(e.derivedFrom);
+        check(source && source.card === card && source.state === 'expired');
+        if (source.sourceKind === 'ai-suggestion') {
+          check(source.baseRevision === baseRevision && accepted.delete(source.id));
+        }
+      }
+      disk.revisions[card] += e.expireReason === 'user-retracted' ? 2 : 1;
+      lastUser.set(card, e);
+    }
+    seen.set(e.id, e);
+    disk.entries.push(e);
+  }
+  check(accepted.size === 0);
+  for (const card of DYNAMIC_PROFILE_CARDS) {
+    check(disk.revisions[card] === revision(revisions[card]) && lastUser.get(card)?.expireReason !== 'superseded');
+  }
+  return disk;
 }
 
 function normalizeForCompare(target: string): string {
@@ -506,12 +284,14 @@ function normalizeForCompare(target: string): string {
 }
 
 function canonicalIfExists(target: string): string {
-  const resolved = path.resolve(target);
-  try {
-    return fs.realpathSync(resolved);
-  } catch {
-    return resolved;
+  // Resolve the existing ancestor even when the final directory does not exist.
+  let parent = path.resolve(target);
+  while (!fs.lstatSync(parent, { throwIfNoEntry: false })) {
+    const next = path.dirname(parent);
+    if (next === parent) throw new ProfileIsolationError();
+    parent = next;
   }
+  return path.resolve(fs.realpathSync.native(parent), path.relative(parent, target));
 }
 
 function isSameOrInside(candidate: string, base: string): boolean {
@@ -519,7 +299,7 @@ function isSameOrInside(candidate: string, base: string): boolean {
   const b = normalizeForCompare(base);
   if (a === b) return true;
   const rel = path.relative(b, a);
-  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+  return rel !== '' && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
 }
 
 export function resolveDynamicProfileHome(
@@ -541,6 +321,7 @@ export function assertIsolatedDynamicProfileHome(
   profileHome: string,
   env: NodeJS.ProcessEnv,
   cwd: string,
+  formalHome?: string,
 ): void {
   if (!profileHome || !path.isAbsolute(profileHome)) {
     throw new ProfileIsolationError();
@@ -559,6 +340,7 @@ export function assertIsolatedDynamicProfileHome(
 
   const profileCandidates = [path.resolve(profileHome), canonicalIfExists(profileHome)];
   const blockedHomes = [
+    ...(formalHome ? [path.resolve(cwd, formalHome)] : []),
     resolveTailorHome(undefined, env, cwd),
     path.join(homeDir(env), '.tailor'),
     path.join(homeDir(env), '.tailor-pilot'),
@@ -576,122 +358,79 @@ export function assertIsolatedDynamicProfileHome(
   }
 }
 
-function slotKey(entry: Pick<DynamicProfileEntry, 'dimension' | 'key' | 'scope' | 'projectId'>): string {
-  return `${entry.dimension}|${entry.key}|${entry.scope}|${entry.projectId ?? ''}`;
-}
-
-function validateStoredEntry(raw: unknown): DynamicProfileEntry {
-  const obj = requireAllowedKeys(raw, [
-    'id',
-    'dimension',
-    'key',
-    'value',
-    'scope',
-    'projectId',
-    'state',
-    'sourceKind',
-    'originIds',
-    'evidenceCount',
-    'createdAt',
-    'updatedAt',
-    'confirmedAt',
-    'expiredAt',
-    'expiresAt',
-    'expireReason',
-  ]);
-  const id = requireUuidV4(obj.id);
-  const { dimension, key, value } = validateDimensionKeyValue(obj.dimension, obj.key, obj.value);
-  const createdAt = requireTimestamp(obj.createdAt);
-  const updatedAt = requireTimestamp(obj.updatedAt);
-  const { scope, projectId, expiresAt } = validateScopeAndProject(
-    obj.scope,
-    obj.projectId,
-    obj.expiresAt,
-    createdAt,
-    false,
-  );
-  const state = choice(obj.state, DYNAMIC_PROFILE_STATES);
-  const sourceKind = choice(obj.sourceKind, DYNAMIC_PROFILE_SOURCE_KINDS);
-  if (state === 'confirmed' && sourceKind !== 'user-explicit') {
-    throw new Error(ERR_STORE);
-  }
-  const confirmedAt = obj.confirmedAt === null ? null : requireTimestamp(obj.confirmedAt);
-  const expiredAt = obj.expiredAt === null ? null : requireTimestamp(obj.expiredAt);
-  const expireReason =
-    obj.expireReason === null ? null : choice(obj.expireReason, DYNAMIC_PROFILE_EXPIRE_REASONS);
-  if (state === 'confirmed' && confirmedAt === null) {
-    throw new Error(ERR_STORE);
-  }
-  if (state === 'expired' && (expiredAt === null || expireReason === null)) {
-    throw new Error(ERR_STORE);
-  }
-  if (!Array.isArray(obj.originIds) || obj.originIds.length > DYNAMIC_PROFILE_MAX_ORIGINS) {
-    throw new Error(ERR_STORE);
-  }
-  const originIds = obj.originIds.map(requireUuidV4);
-  if (new Set(originIds).size !== originIds.length) {
-    throw new Error(ERR_STORE);
-  }
-  if (
-    typeof obj.evidenceCount !== 'number' ||
-    !Number.isSafeInteger(obj.evidenceCount) ||
-    obj.evidenceCount < originIds.length
-  ) {
-    throw new Error(ERR_STORE);
-  }
-  return {
-    id,
-    dimension,
-    key,
-    value,
-    scope,
-    projectId,
-    state,
-    sourceKind,
-    originIds,
-    evidenceCount: obj.evidenceCount,
-    createdAt,
-    updatedAt,
-    confirmedAt,
-    expiredAt,
-    expiresAt,
-    expireReason,
+function transition(disk: Disk, change: ReturnType<typeof parseAction>, now: string) {
+  const { action, card, baseRevision } = change;
+  check(baseRevision === disk.revisions[card], PROFILE_CONFLICT);
+  const entries = disk.entries.filter(e => e.card === card);
+  const current = entries.find(e => e.state === 'confirmed');
+  const expire = (entry: DynamicProfileEntry, reason: Expiration) => {
+    entry.state = 'expired';
+    entry.expiredAt = now;
+    entry.expireReason = reason;
   };
+
+  const base = { id: randomUUID(), createdAt: now, card, baseRevision };
+  if (action === 'observe') {
+    check(!entries.some(e => e.originId === change.originId), 'Duplicate profile observation.');
+    disk.entries.push({ ...base, sourceKind: 'ai-suggestion', state: 'observing',
+      text: change.text, basis: change.basis, originId: change.originId });
+    return base.id;
+  }
+
+  let id: string;
+  if (action === 'retract') {
+    check(current && current.id === change.id, PROFILE_CONFLICT);
+    expire(current, 'user-retracted');
+    id = current.id;
+  } else {
+    let text: string;
+    let derivedFrom: string | undefined;
+    if (action === 'save') {
+      if (change.restoreId) {
+        check(entries.some(e => e.id === change.restoreId && e.sourceKind === 'user-explicit' &&
+          e.state === 'expired'), PROFILE_CONFLICT);
+        derivedFrom = change.restoreId;
+      }
+      text = change.text;
+    } else {
+      const candidate = entries.find(e => e.id === change.id && e.state === 'observing');
+      check(candidate && candidate.baseRevision === baseRevision, PROFILE_CONFLICT);
+      if (action === 'reject') {
+        expire(candidate, 'rejected');
+        return candidate.id;
+      }
+      text = change.text ?? candidate.text;
+      derivedFrom = candidate.id;
+      expire(candidate, 'accepted');
+    }
+    if (current) expire(current, 'superseded');
+    disk.entries.push({ ...base, sourceKind: 'user-explicit', state: 'confirmed',
+      text, ...(derivedFrom && { derivedFrom }) });
+    id = base.id;
+  }
+  disk.revisions[card]++;
+  for (const e of entries) if (e.state === 'observing') expire(e, 'stale');
+  return id;
 }
 
-function readDiskState(file: string): DynamicProfileDiskState | null {
-  const pending = `${file}.pending`;
-  if (fs.lstatSync(pending, { throwIfNoEntry: false })) {
-    throw new ProfileBusyError();
-  }
+function readDiskState(file: string): Disk | 'legacy' | null {
+  if (fs.lstatSync(file + '.pending', { throwIfNoEntry: false })) throw new ProfileBusyError();
   const stat = fs.lstatSync(file, { throwIfNoEntry: false });
   if (!stat) return null;
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.size > DYNAMIC_PROFILE_MAX_FILE_BYTES) {
-    throw new Error(ERR_STORE);
-  }
-  let parsed: unknown;
+  check(stat.isFile() && !stat.isSymbolicLink() && stat.nlink === 1 && stat.size <= MAX_FILE_BYTES, ERR_STORE);
   try {
-    parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const raw: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(file)));
+    if (isPlainObject(raw) && raw.version === 1) return 'legacy';
+    return validateDisk(raw);
   } catch {
-    throw new Error(ERR_STORE);
+    throw new ProfileError(ERR_STORE);
   }
-  const obj = requireAllowedKeys(parsed, ['version', 'entries']);
-  if (obj.version !== 1 || !Array.isArray(obj.entries) || obj.entries.length > DYNAMIC_PROFILE_CAPACITY) {
-    throw new Error(ERR_STORE);
-  }
-  const entries = obj.entries.map(validateStoredEntry);
-  if (new Set(entries.map(e => e.id)).size !== entries.length) {
-    throw new Error(ERR_STORE);
-  }
-  return { version: 1, entries };
 }
 
-function writeDiskState(file: string, state: DynamicProfileDiskState): void {
-  const pending = `${file}.pending`;
-  const content = JSON.stringify(state);
-  if (Buffer.byteLength(content) > DYNAMIC_PROFILE_MAX_FILE_BYTES) {
-    throw new ProfileCapacityError();
-  }
+function writeDiskState(file: string, disk: Disk): void {
+  const content = JSON.stringify(disk);
+  check(Buffer.byteLength(content) <= MAX_FILE_BYTES, ERR_CAPACITY);
+  const pending = file + '.pending';
   const fd = fs.openSync(pending, 'wx', 0o600);
   try {
     fs.writeFileSync(fd, content, 'utf8');
@@ -716,540 +455,49 @@ function withLock<T>(dir: string, action: () => T): T {
   }
 }
 
-export function projectDynamicProfileEntries(
-  entries: readonly DynamicProfileEntry[],
-  now = Date.now(),
-): DynamicProfileViewEntry[] {
-  const base = entries.map(entry => {
-    const expiredByTtl =
-      entry.state !== 'expired' &&
-      entry.scope === 'temporary' &&
-      entry.expiresAt !== null &&
-      entry.expiresAt <= now;
-    const effectiveState: DynamicProfileState = expiredByTtl ? 'expired' : entry.state;
-    const expireReason = expiredByTtl ? 'ttl-expired' : entry.expireReason;
-    return {
-      ...entry,
-      originIds: [...entry.originIds],
-      effectiveState,
-      expireReason,
-    };
-  });
+export function dynamicProfileStore(profileHome: string, env: NodeJS.ProcessEnv, cwd: string, formalHome?: string) {
+  const verify = () => assertIsolatedDynamicProfileHome(profileHome, env, cwd, formalHome);
+  verify();
+  const file = path.join(profileHome, PROFILE_STORE_FILE);
 
-  // Conflicts exist when two non-expired entries share the same slot with different values.
-  const activeBySlot = new Map<string, typeof base>();
-  for (const item of base) {
-    if (item.effectiveState === 'expired') continue;
-    const k = slotKey(item);
-    const list = activeBySlot.get(k) ?? [];
-    list.push(item);
-    activeBySlot.set(k, list);
+  function snapshot(): DynamicProfileUiSnapshot {
+    verify();
+    const disk = readDiskState(file);
+    if (disk === 'legacy') return project('legacy');
+    return disk ? project('ready', disk) : project('uninitialized');
   }
 
-  return base.map(item => {
-    const conflictWith: string[] = [];
-    if (item.effectiveState !== 'expired') {
-      const peers = activeBySlot.get(slotKey(item)) ?? [];
-      for (const peer of peers) {
-        if (peer.id !== item.id && peer.value !== item.value) {
-          conflictWith.push(peer.id);
-        }
-      }
+  function apply(input: unknown, now = Date.now()) {
+    const change = parseAction(input);
+    check(Buffer.byteLength(JSON.stringify(input)) <= DYNAMIC_PROFILE_MAX_INPUT_BYTES);
+    verify();
+    // Don't create an empty home on a stale action, or a lock inside a legacy store.
+    const existing = readDiskState(file);
+    check(existing !== 'legacy', NOTES.legacy);
+    if (!existing) {
+      check(change.baseRevision === 0 && (change.action === 'observe' ||
+        (change.action === 'save' && !change.restoreId)), PROFILE_CONFLICT);
     }
-    const conflict = conflictWith.length > 0;
-    // Only explicitly confirmed, non-expired, non-conflicting entries may be referenced.
-    const usable = item.effectiveState === 'confirmed' && !conflict;
-    return {
-      ...item,
-      conflict,
-      conflictWith,
-      usable,
-    };
-  });
-}
-
-function emptyDimensionCounts(): Record<DynamicProfileDimension, DynamicProfileDimensionCounts> {
-  return {
-    communication: { confirmed: 0, observing: 0, expired: 0, conflicts: 0 },
-    workflow: { confirmed: 0, observing: 0, expired: 0, conflicts: 0 },
-    expertise: { confirmed: 0, observing: 0, expired: 0, conflicts: 0 },
-  };
-}
-
-export function buildEmptyUiSnapshot(
-  status: 'uninitialized' | 'unavailable',
-  note: string,
-): DynamicProfileUiSnapshot {
-  return {
-    status,
-    writeEnabled: false,
-    grants: [],
-    dimensions: DYNAMIC_PROFILE_DIMENSIONS,
-    catalog: DYNAMIC_PROFILE_CATALOG,
-    totals: {
-      total: 0,
-      confirmed: 0,
-      observing: 0,
-      expired: 0,
-      conflicts: 0,
-      usable: 0,
-    },
-    byDimension: emptyDimensionCounts(),
-    entries: [],
-    note,
-  };
-}
-
-export function summarizeDynamicProfileUi(
-  entries: readonly DynamicProfileEntry[],
-  now = Date.now(),
-): DynamicProfileUiSnapshot {
-  const projected = projectDynamicProfileEntries(entries, now);
-  const byDimension = emptyDimensionCounts();
-  let confirmed = 0;
-  let observing = 0;
-  let expired = 0;
-  let conflicts = 0;
-  let usable = 0;
-
-  for (const entry of projected) {
-    const bucket = byDimension[entry.dimension];
-    if (entry.effectiveState === 'confirmed') {
-      confirmed += 1;
-      bucket.confirmed += 1;
-    } else if (entry.effectiveState === 'observing') {
-      observing += 1;
-      bucket.observing += 1;
-    } else {
-      expired += 1;
-      bucket.expired += 1;
-    }
-    if (entry.conflict) {
-      conflicts += 1;
-      bucket.conflicts += 1;
-    }
-    if (entry.usable) usable += 1;
-  }
-
-  return {
-    status: 'ready',
-    writeEnabled: false,
-    grants: [],
-    dimensions: DYNAMIC_PROFILE_DIMENSIONS,
-    catalog: DYNAMIC_PROFILE_CATALOG,
-    totals: {
-      total: projected.length,
-      confirmed,
-      observing,
-      expired,
-      conflicts,
-      usable,
-    },
-    byDimension,
-    entries: projected,
-    note: 'Read-only slot for isolated ~/.tailor-profile/ (ZHE-12 3D closed enums, zero free text, no self-validation).',
-  };
-}
-
-export function dynamicProfileStore(
-  profileHome: string,
-  env: NodeJS.ProcessEnv,
-  cwd: string,
-) {
-  assertIsolatedDynamicProfileHome(profileHome, env, cwd);
-  const dataFile = path.join(profileHome, PROFILE_STORE_FILE);
-
-  function readEntries(): DynamicProfileEntry[] {
-    assertIsolatedDynamicProfileHome(profileHome, env, cwd);
-    const stat = fs.lstatSync(profileHome, { throwIfNoEntry: false });
-    if (!stat) return [];
-    const disk = readDiskState(dataFile);
-    return disk ? disk.entries : [];
-  }
-
-  function mutate<T>(fn: (entries: DynamicProfileEntry[]) => T): T {
-    assertIsolatedDynamicProfileHome(profileHome, env, cwd);
     fs.mkdirSync(profileHome, { recursive: true, mode: 0o700 });
+    verify();
     return withLock(profileHome, () => {
-      const disk = readDiskState(dataFile) ?? { version: 1 as const, entries: [] };
-      const result = fn(disk.entries);
-      writeDiskState(dataFile, disk);
-      return result;
+      verify();
+      const disk = readDiskState(file) ?? emptyProfile();
+      check(disk !== 'legacy', NOTES.legacy);
+      const id = transition(disk, change, new Date(now).toISOString());
+      writeDiskState(file, disk);
+      return { id, card: change.card, revision: disk.revisions[change.card] };
     });
   }
-
-  return {
-    status(now = Date.now()) {
-      assertIsolatedDynamicProfileHome(profileHome, env, cwd);
-      const exists = fs.lstatSync(dataFile, { throwIfNoEntry: false }) !== undefined;
-      const entries = exists ? readEntries() : [];
-      const snapshot = exists
-        ? summarizeDynamicProfileUi(entries, now)
-        : buildEmptyUiSnapshot(
-            'uninitialized',
-            'Isolated ~/.tailor-profile/ not initialized yet. No files written.',
-          );
-      return {
-        profileHome,
-        initialized: exists,
-        capacity: DYNAMIC_PROFILE_CAPACITY,
-        dimensions: DYNAMIC_PROFILE_DIMENSIONS,
-        totals: snapshot.totals,
-        formalRulesTouched: 0 as const,
-      };
-    },
-
-    observe(input: unknown, now = Date.now()) {
-      const obj = requireAllowedKeys(
-        input,
-        ['dimension', 'key', 'value', 'scope', 'originId'],
-        ['projectId', 'expiresAt', 'counter'],
-      );
-      validateCountersForObserve(obj.counter);
-      const { dimension, key, value } = validateDimensionKeyValue(obj.dimension, obj.key, obj.value);
-      const { scope, projectId, expiresAt } = validateScopeAndProject(
-        obj.scope,
-        obj.projectId,
-        obj.expiresAt,
-        now,
-        true,
-      );
-      const originId = requireUuidV4(obj.originId);
-
-      return mutate(entries => {
-        // Hard invariant: observing NEVER auto-upgrades to confirmed, regardless of count.
-        const existing = entries.find(
-          e =>
-            e.state !== 'expired' &&
-            e.dimension === dimension &&
-            e.key === key &&
-            e.value === value &&
-            e.scope === scope &&
-            e.projectId === projectId,
-        );
-        if (existing) {
-          if (existing.originIds.includes(originId)) {
-            return {
-              status: 'duplicate' as const,
-              id: existing.id,
-              state: existing.state,
-              evidenceCount: existing.evidenceCount,
-            };
-          }
-          if (existing.originIds.length < DYNAMIC_PROFILE_MAX_ORIGINS) {
-            existing.originIds.push(originId);
-          }
-          existing.evidenceCount += 1;
-          existing.updatedAt = now;
-          return {
-            status: 'observed' as const,
-            id: existing.id,
-            state: existing.state,
-            evidenceCount: existing.evidenceCount,
-          };
-        }
-
-        if (entries.length >= DYNAMIC_PROFILE_CAPACITY) {
-          throw new ProfileCapacityError();
-        }
-        const entry: DynamicProfileEntry = {
-          id: randomUUID(),
-          dimension,
-          key,
-          value,
-          scope,
-          projectId,
-          state: 'observing',
-          sourceKind: 'work-signal',
-          originIds: [originId],
-          evidenceCount: 1,
-          createdAt: now,
-          updatedAt: now,
-          confirmedAt: null,
-          expiredAt: null,
-          expiresAt,
-          expireReason: null,
-        };
-        entries.push(entry);
-        return {
-          status: 'created' as const,
-          id: entry.id,
-          state: entry.state,
-          evidenceCount: entry.evidenceCount,
-        };
-      });
-    },
-
-    confirm(input: unknown, now = Date.now()) {
-      const obj = requireAllowedKeys(
-        input,
-        ['explicitConfirmation'],
-        ['id', 'dimension', 'key', 'value', 'scope', 'projectId', 'expiresAt', 'originId'],
-      );
-      if (obj.explicitConfirmation !== true) {
-        throw new ProfileInvalidError();
-      }
-      const originId = obj.originId !== undefined ? requireUuidV4(obj.originId) : null;
-
-      return mutate(entries => {
-        if (obj.id !== undefined) {
-          const id = requireUuidV4(obj.id);
-          const target = entries.find(e => e.id === id);
-          if (!target) throw new ProfileNotFoundError();
-          if (obj.scope !== undefined || obj.projectId !== undefined || obj.expiresAt !== undefined) {
-            const scoped = validateScopeAndProject(
-              obj.scope ?? target.scope,
-              obj.projectId ?? target.projectId,
-              obj.expiresAt ?? target.expiresAt,
-              now,
-              true,
-            );
-            target.scope = scoped.scope;
-            target.projectId = scoped.projectId;
-            target.expiresAt = scoped.expiresAt;
-          }
-          // Explicit user confirmation promotes observing OR re-confirms expired.
-          target.state = 'confirmed';
-          target.sourceKind = 'user-explicit';
-          target.confirmedAt = now;
-          target.expiredAt = null;
-          target.expireReason = null;
-          target.updatedAt = now;
-          if (originId && !target.originIds.includes(originId)) {
-            if (target.originIds.length < DYNAMIC_PROFILE_MAX_ORIGINS) {
-              target.originIds.push(originId);
-            }
-            target.evidenceCount += 1;
-          }
-          return {
-            status: 'confirmed' as const,
-            id: target.id,
-            state: target.state,
-          };
-        }
-
-        const { dimension, key, value } = validateDimensionKeyValue(obj.dimension, obj.key, obj.value);
-        const { scope, projectId, expiresAt } = validateScopeAndProject(
-          obj.scope,
-          obj.projectId,
-          obj.expiresAt,
-          now,
-          true,
-        );
-        if (entries.length >= DYNAMIC_PROFILE_CAPACITY) {
-          throw new ProfileCapacityError();
-        }
-        const entry: DynamicProfileEntry = {
-          id: randomUUID(),
-          dimension,
-          key,
-          value,
-          scope,
-          projectId,
-          state: 'confirmed',
-          sourceKind: 'user-explicit',
-          originIds: originId ? [originId] : [],
-          evidenceCount: originId ? 1 : 0,
-          createdAt: now,
-          updatedAt: now,
-          confirmedAt: now,
-          expiredAt: null,
-          expiresAt,
-          expireReason: null,
-        };
-        entries.push(entry);
-        return {
-          status: 'confirmed' as const,
-          id: entry.id,
-          state: entry.state,
-        };
-      });
-    },
-
-    setGlobalPreference(input: unknown, now = Date.now()) {
-      const obj = requireAllowedKeys(input, [
-        'dimension',
-        'key',
-        'value',
-        'explicitConfirmation',
-      ]);
-      if (obj.explicitConfirmation !== true) {
-        throw new ProfileInvalidError();
-      }
-      const { dimension, key, value } = validateDimensionKeyValue(obj.dimension, obj.key, obj.value);
-
-      return mutate(entries => {
-        const slotEntries = entries.filter(
-          e =>
-            e.state !== 'expired' &&
-            e.dimension === dimension &&
-            e.key === key &&
-            e.scope === 'global' &&
-            e.projectId === null,
-        );
-        const matchingConfirmed = slotEntries.find(e => e.state === 'confirmed' && e.value === value);
-        const others = slotEntries.filter(e => e.value !== value);
-        if (matchingConfirmed && others.length === 0) {
-          return {
-            status: 'unchanged' as const,
-            id: matchingConfirmed.id,
-            state: 'confirmed' as const,
-            superseded: [] as string[],
-          };
-        }
-
-        const superseded: string[] = [];
-        for (const other of others) {
-          other.state = 'expired';
-          other.expiredAt = now;
-          other.expireReason = 'superseded';
-          other.updatedAt = now;
-          superseded.push(other.id);
-        }
-
-        const existingMatch = matchingConfirmed ?? slotEntries.find(e => e.value === value);
-        if (existingMatch) {
-          existingMatch.state = 'confirmed';
-          existingMatch.sourceKind = 'user-explicit';
-          existingMatch.confirmedAt = existingMatch.confirmedAt ?? now;
-          existingMatch.expiredAt = null;
-          existingMatch.expireReason = null;
-          existingMatch.updatedAt = now;
-          return {
-            status: 'confirmed' as const,
-            id: existingMatch.id,
-            state: 'confirmed' as const,
-            superseded,
-          };
-        }
-
-        if (entries.length >= DYNAMIC_PROFILE_CAPACITY) {
-          throw new ProfileCapacityError();
-        }
-        const entry: DynamicProfileEntry = {
-          id: randomUUID(),
-          dimension,
-          key,
-          value,
-          scope: 'global',
-          projectId: null,
-          state: 'confirmed',
-          sourceKind: 'user-explicit',
-          originIds: [],
-          evidenceCount: 0,
-          createdAt: now,
-          updatedAt: now,
-          confirmedAt: now,
-          expiredAt: null,
-          expiresAt: null,
-          expireReason: null,
-        };
-        entries.push(entry);
-        return {
-          status: 'confirmed' as const,
-          id: entry.id,
-          state: 'confirmed' as const,
-          superseded,
-        };
-      });
-    },
-
-    expire(idRaw: unknown, reasonRaw: unknown, now = Date.now()) {
-      const id = requireUuidV4(idRaw);
-      const reason = choice(reasonRaw, DYNAMIC_PROFILE_EXPIRE_REASONS);
-      return mutate(entries => {
-        const target = entries.find(e => e.id === id);
-        if (!target) throw new ProfileNotFoundError();
-        target.state = 'expired';
-        target.expiredAt = now;
-        target.expireReason = reason;
-        target.updatedAt = now;
-        return {
-          status: 'expired' as const,
-          id: target.id,
-          state: target.state,
-          reason,
-        };
-      });
-    },
-
-    list(
-      filters: { state?: DynamicProfileState; dimension?: DynamicProfileDimension } = {},
-      now = Date.now(),
-    ): DynamicProfileViewEntry[] {
-      const projected = projectDynamicProfileEntries(readEntries(), now);
-      return projected.filter(entry => {
-        if (filters.state && entry.effectiveState !== filters.state) return false;
-        if (filters.dimension && entry.dimension !== filters.dimension) return false;
-        return true;
-      });
-    },
-
-    snapshot(now = Date.now()): DynamicProfileUiSnapshot {
-      assertIsolatedDynamicProfileHome(profileHome, env, cwd);
-      const exists = fs.lstatSync(dataFile, { throwIfNoEntry: false }) !== undefined;
-      if (!exists) {
-        return buildEmptyUiSnapshot(
-          'uninitialized',
-          'Isolated ~/.tailor-profile/ not initialized yet. UI panel remains read-only.',
-        );
-      }
-      return summarizeDynamicProfileUi(readEntries(), now);
-    },
-
-    clear(): boolean {
-      assertIsolatedDynamicProfileHome(profileHome, env, cwd);
-      const dirStat = fs.lstatSync(profileHome, { throwIfNoEntry: false });
-      if (!dirStat) return false;
-      const removed = withLock(profileHome, () => {
-        const fileStat = fs.lstatSync(dataFile, { throwIfNoEntry: false });
-        if (!fileStat) return false;
-        fs.unlinkSync(dataFile);
-        return true;
-      });
-      if (removed) {
-        try {
-          if (fs.readdirSync(profileHome).length === 0) {
-            fs.rmdirSync(profileHome);
-          }
-        } catch {
-          // Leave directory intact if anything else appeared concurrently.
-        }
-      }
-      return removed;
-    },
-  };
+  return { snapshot, apply };
 }
 
-/**
- * Strictly read-only, fail-closed UI projection for the reserved ZHE-12 dynamic profile slot.
- * Never creates directories or files, and never throws into existing Tailor UI views.
- */
 export function buildDynamicProfileUiSnapshot(
-  env: NodeJS.ProcessEnv,
-  cwd: string,
-  now = Date.now(),
+  env: NodeJS.ProcessEnv, cwd: string, formalHome?: string,
 ): DynamicProfileUiSnapshot {
   try {
-    const profileHome = resolveDynamicProfileHome(undefined, env, cwd);
-    return dynamicProfileStore(profileHome, env, cwd).snapshot(now);
+    return dynamicProfileStore(resolveDynamicProfileHome(undefined, env, cwd), env, cwd, formalHome).snapshot();
   } catch {
-    return buildEmptyUiSnapshot(
-      'unavailable',
-      'Dynamic profile data unavailable or failed isolation check. Formal rules unaffected.',
-    );
+    return project('unavailable');
   }
-}
-
-export function formatDynamicProfileSnapshot(snapshot: DynamicProfileUiSnapshot): string {
-  const lines = [
-    `Dynamic Profile (ZHE-12, read-only): status=${snapshot.status}`,
-    `Total: ${snapshot.totals.total} (confirmed=${snapshot.totals.confirmed}, observing=${snapshot.totals.observing}, expired=${snapshot.totals.expired}, conflicts=${snapshot.totals.conflicts}, usable=${snapshot.totals.usable})`,
-  ];
-  for (const dim of DYNAMIC_PROFILE_DIMENSIONS) {
-    const c = snapshot.byDimension[dim];
-    lines.push(`- ${dim}: confirmed=${c.confirmed}, observing=${c.observing}, expired=${c.expired}, conflicts=${c.conflicts}`);
-  }
-  lines.push(`Grants: 0 | Write UI: disabled`);
-  return lines.join('\n');
 }

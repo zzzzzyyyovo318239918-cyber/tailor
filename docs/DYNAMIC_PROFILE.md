@@ -1,6 +1,6 @@
 # ZHE-12 v2 动态用户画像契约
 
-**阶段 1 · 契约已确认，尚未实现。** [产品计划](PLAN.md#zhe-12)定义用途，[UI 需求 v1.5](UI_REQUIREMENTS.md)定义三端交互。本文约定存储、状态转换和输入边界。旧版 18 键下拉框退出验收，不把旧偏好自动改写为个人描述。
+**阶段 1 · 已通过隔离回归，三端实机待验收。** [产品计划](PLAN.md#zhe-12)定义用途，[UI 需求 v1.5](UI_REQUIREMENTS.md)定义三端交互。本文约定存储、状态转换和输入边界。旧版 18 键下拉框退出验收，不把旧偏好自动改写为个人描述。
 
 ## 1. 画像与行为规则
 
@@ -76,9 +76,9 @@ Rules（`~/.tailor/`）记录 AI 必须做什么、禁止做什么。Profile（`
 - **宿主**。DSH 仅同源回环 `POST /tailor-dsh/api/profile`，校验 Host、Origin、会话、`X-Tailor-Panel: profile` 和 JSON 类型。Codex / Antigravity 仅限应用内 `tailor.setProfile` / `tailor_set_profile`，校验会话随机 `capability`，不向模型暴露用户操作。缺失写通道时降级为只读。
 - **展示**。`UiState.dynamic_profile` 始终 `writeEnabled: false`、`grants: []`，分开展示当前正文和待审核建议，失效版本只供历史追溯。动态文本仅用 `textContent` 或表单 `value`，禁止 `innerHTML`。嵌入脚本的 JSON 必须安全转义，卡片内容不能解释为 HTML、可执行指令或授权。零新增运行时依赖，不调用外部模型 API。
 
-## 5. CLI 草案（未实现）
+## 5. CLI
 
-沿用 `tailor user-profile`，不改变只读说明书命令 `tailor profile`。以下为拟议命令，写操作从标准输入读取单个 JSON 对象，子命令与 `action` 必须匹配。用户动作仅供用户明确发起，AI 只能提交建议。
+沿用 `tailor user-profile`，不改变只读说明书命令 `tailor profile`。写操作从标准输入读取单个 JSON 对象，子命令与 `action` 必须匹配。用户动作仅供用户明确发起，AI 只能提交建议。
 
 ```text
 tailor user-profile status|snapshot [--json]
@@ -88,7 +88,22 @@ tailor user-profile save|retract
 tailor user-profile accept|rewrite-accept|reject
 ```
 
-以上命令均支持 `[--profile-home <dir>]`，用于指定隔离画像目录。
+以上命令均支持 `[--profile-home <dir>]`，用于指定隔离画像目录。 写操作也支持 `--json`，返回记录 ID、卡片和当前版本，不回显正文。先用 `status --json` 核对状态和对应卡片的 `revisions`，再按 §4 构造请求。遇到 `legacy` 时停止写入。
+
+例如，在空的隔离测试库向 `observe` 的标准输入传入以下合成数据，只产生一条待审核建议。
+
+```json
+{
+  "action": "observe",
+  "card": "background",
+  "baseRevision": 0,
+  "originId": "b931f645-1000-4123-8090-6789abcdef01",
+  "text": "熟悉关系型数据库的查询与索引。",
+  "basis": "本次任务中独立分析了查询计划并调整索引。"
+}
+```
+
+使用 `list --card background --state observing --json` 查看候选，用户可在原生面板逐条审核。通过 CLI 审核时，需使用候选的 `id`、`card` 与原 `baseRevision`，不得自动替换为更新的版本。
 
 阶段 1 的 CLI 和面板均不提供 `clear`，旧版 `version: 1` 文件须经用户另行授权后手动归档移出，禁止自动清空或迁移。阶段 1 不提供批量确认或同步。旧版 CLI 参数不隐式映射到新动作。历史回退走 `save`，不得用清库代替撤回。
 

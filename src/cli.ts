@@ -58,7 +58,7 @@ import { previewReflection } from './reflection.js';
 import { learningCommand } from './learning-cli.js';
 import { resolvePilotHome } from './pilot.js';
 import { pilotCommand } from './pilot-cli.js';
-import { resolveDynamicProfileHome } from './dynamic-profile.js';
+import { DYNAMIC_PROFILE_MAX_INPUT_BYTES, resolveDynamicProfileHome } from './dynamic-profile.js';
 import { dynamicProfileCommand } from './dynamic-profile-cli.js';
 import { buildUiState, startUiServer, type UiLaunchOptions } from './ui.js';
 import { startMcpStdio, type McpLaunchOptions } from './mcp.js';
@@ -113,7 +113,9 @@ Usage:
   tailor prune [--days <n>] [--json]
   tailor reflect
   tailor pilot status|record|list|summary|clear [--pilot-home <dir>] [--json]
-  tailor user-profile status|observe|confirm|expire|list|snapshot|clear [--profile-home <dir>]
+  tailor user-profile status|snapshot [--profile-home <dir>] [--json]
+  tailor user-profile list [--card <card>] [--state <state>] [--profile-home <dir>] [--json]
+  tailor user-profile observe|save|retract|accept|rewrite-accept|reject [--profile-home <dir>] [--json]
                       [--reason <reason>] [--state <state>] [--dimension <dim>] [--json]
   tailor learning status|enable|disable|record|list|clear --project <uuid> [--json]
   tailor learning show|reject|forget <id> --project <uuid> [--json]
@@ -156,6 +158,9 @@ near-duplicate rules, and rule-set budget warnings, and never disables, merges, 
 rules.
 learning is off by default. Pipe one structured observation to record. Proposals
 are inactive. Forget an evidence or rejection ID. Clear removes this project's L2 data.
+user-profile reads one JSON action from stdin for changes (8 KiB maximum).
+Only observe may be proposed by AI. Other changes require explicit user confirmation.
+Version 1 stores are protected. There is no automatic migration or clear command.
 reflect previews L1 self-review. Pipe one JSON object with a facts array to stdin.
 It emits JSON only, reads no history or store, and never writes or authorizes actions.
 pilot stores isolated read-only observation verdicts in ~/.tailor-pilot (override with
@@ -1059,14 +1064,18 @@ function cmdInstallSkill(args: ParsedArgs, ctx: CliEnvironment): CliResult {
 
 const MAX_REFLECTION_BYTES = 64 * 1024;
 
-function readReflectionInput(): string {
+function readCommandInput(profile = false): string {
   if (process.stdin.isTTY) throw new CliUsageError('Pipe current-task JSON to reflect.');
-  const buffer = Buffer.alloc(MAX_REFLECTION_BYTES + 1);
+  const buffer = Buffer.alloc((profile ? DYNAMIC_PROFILE_MAX_INPUT_BYTES : MAX_REFLECTION_BYTES) + 1);
   let length = 0;
   while (length < buffer.length) {
     const count = fs.readSync(0, buffer, length, buffer.length - length, null);
     if (!count) break;
     length += count;
+  }
+  if (profile) {
+    if (length > DYNAMIC_PROFILE_MAX_INPUT_BYTES) throw new CliUsageError('Profile input too large.');
+    return new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, length));
   }
   return buffer.toString('utf8', 0, length);
 }
@@ -1376,16 +1385,15 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         }
         try {
           parsed = parseArgs(rest, {
-            values: ['profile-home', 'reason', 'state', 'dimension'],
+            values: ['profile-home', 'state', 'card'],
             booleans: ['json'],
             strictValues: true,
           });
           const profileHome = resolveDynamicProfileHome(parsed.values['profile-home'], ctx.env, ctx.cwd);
           return dynamicProfileCommand(profileHome, ctx.env, ctx.cwd, parsed.positionals, {
             json: !!parsed.booleans.json,
-            reason: parsed.values.reason,
             state: parsed.values.state,
-            dimension: parsed.values.dimension,
+            card: parsed.values.card,
             readStdin: environment.readStdin,
           });
         } catch (error) {
@@ -1432,7 +1440,7 @@ export function main(argv: string[], io: MainIO = {}): number {
   const result = runCli(argv, {
     env: io.env ?? process.env,
     cwd: io.cwd ?? process.cwd(),
-    readStdin: io.readStdin ?? readReflectionInput,
+    readStdin: io.readStdin ?? (() => readCommandInput(argv[0] === 'user-profile')),
   });
   if (result.stdout !== '') {
     const write = io.stdout ?? ((line: string) => console.log(line.replace(/\n$/, '')));

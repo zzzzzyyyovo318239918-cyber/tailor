@@ -9,6 +9,7 @@ import { PassThrough } from 'node:stream';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runCli } from '../dist/cli.js';
+import { dynamicProfileStore } from '../dist/dynamic-profile.js';
 import { buildUiState } from '../dist/ui.js';
 import {
   MCP_UI_MIME_TYPE,
@@ -25,7 +26,10 @@ function makeEnv() {
   const home = path.join(root, 'tailor-home');
   const userHome = path.join(root, 'user-home');
   fs.mkdirSync(userHome, { recursive: true });
-  const env = { ...process.env, TAILOR_HOME: home, USERPROFILE: userHome, HOME: userHome };
+  const env = {
+    ...process.env, TAILOR_HOME: home, USERPROFILE: userHome, HOME: userHome,
+    TAILOR_PROFILE_HOME: path.join(root, 'profile-home'), TAILOR_PILOT_HOME: path.join(root, 'pilot-home'),
+  };
   delete env.DSH_HOME;
   delete env.CODEX_HOME;
   delete env.CLAUDE_CONFIG_DIR;
@@ -257,18 +261,24 @@ test('mcp tools/call returns structured state and resource/read returns the UI p
 });
 
 for (const host of ['codex', 'antigravity']) {
-  test(host + ' app bridge updates isolated dynamic profile without touching TAILOR_HOME', async () => {
+  test(host + ' app bridge edits, restores and reviews isolated profile cards', async () => {
     const t = makeEnv();
-    const profileHome = path.join(t.root, 'profile-home');
-    const env = { ...t.env, TAILOR_PROFILE_HOME: profileHome };
+    const { env } = t;
+    const profileHome = env.TAILOR_PROFILE_HOME;
     seed(t.home, t.run, t.root);
     const beforeTailor = homeSnapshot(t.home);
+    const beforeTargets = treeSnapshot(t.userHome);
     const handler = createMcpHandler({ home: t.home, env, cwd: t.root, host });
     call(handler, 'initialize', { capabilities: appCapabilities });
     const [open, , , profileSetter] = handler.toolDefinitions();
     assert.equal(profileSetter.name, host === 'antigravity' ? 'tailor_set_profile' : 'tailor.setProfile');
     assert.deepEqual(profileSetter._meta.ui.visibility, ['app']);
     assert.equal(profileSetter.annotations.readOnlyHint, false);
+    const schema = profileSetter.inputSchema;
+    assert.deepEqual(schema.properties.card.enum, ['background', 'collaboration', 'cognition', 'boundaries']);
+    assert.deepEqual(schema.properties.action.enum, ['save', 'retract', 'accept', 'rewrite-accept', 'reject']);
+    assert.deepEqual(schema.required, ['action', 'card', 'baseRevision', 'explicitConfirmation', 'capability']);
+    assert.equal(schema.additionalProperties, false);
     const uri = open._meta.ui.resourceUri;
     const html = call(handler, 'resources/read', { uri }).result.contents[0].text;
     const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -284,29 +294,83 @@ for (const host of ['codex', 'antigravity']) {
     const document = { documentElement: { classList: { add() {} } } };
     vm.runInNewContext(script, { window, document, setTimeout, clearTimeout });
 
-    await window.__tailorLoadState();
-    const badCap = call(handler, 'tools/call', {
-      name: profileSetter.name,
-      arguments: { action: 'set', dimension: 'communication', key: 'length', value: 'concise', explicitConfirmation: true, capability: 'wrong' },
-    });
-    assert.equal(badCap.error.code, -32602);
-    await assert.rejects(window.__tailorSetProfile({ action: 'set', dimension: 'communication', key: 'length', value: 'concise', explicitConfirmation: false }));
-
-    const afterSet = await window.__tailorSetProfile({
-      action: 'set',
-      dimension: 'communication',
-      key: 'length',
-      value: 'concise',
-      explicitConfirmation: true,
-    });
-    assert.equal(afterSet.dynamic_profile.totals.confirmed, 1);
-    const id = afterSet.dynamic_profile.entries[0].id;
-    const afterRetract = await window.__tailorSetProfile({ action: 'retract', id, explicitConfirmation: true });
-    assert.equal(afterRetract.dynamic_profile.totals.expired, 1);
-    assert.equal(afterRetract.dynamic_profile.entries[0].expireReason, 'user-retracted');
-    const afterConfirm = await window.__tailorSetProfile({ action: 'confirm', id, explicitConfirmation: true });
-    assert.equal(afterConfirm.dynamic_profile.totals.confirmed, 1);
+    const refresh = async () => (await (await window.__tailorLoadState()).json()).dynamic_profile;
+    const start = await refresh();
+    assert.equal(start.writeEnabled, false);
+    assert.deepEqual(start.grants, []);
+    const card = 'background';
+    const edit = (baseRevision, fields) => window.__tailorSetProfile({
+      card, baseRevision, explicitConfirmation: true, ...fields,
+    }).then(state => state.dynamic_profile);
+    const save = { action: 'save', text: '常用工具'.repeat(100) };
+    await assert.rejects(edit(0, { ...save, explicitConfirmation: false }));
+    await assert.rejects(edit(0, { ...save, profileHome: t.home }));
+    await assert.rejects(edit(0, { ...save, text: save.text + '字' }));
+    await assert.rejects(edit(0, { action: 'observe', text: 'Suggestion', basis: 'Observed', originId: crypto.randomUUID() }));
+    assert.equal(fs.existsSync(profileHome), false);
+    const first = await edit(0, save);
+    assert.equal(first.entries[0].text, save.text);
+    assert.equal(first.entries[0].sourceKind, 'user-explicit');
+    const id = first.entries[0].id;
+    await assert.rejects(edit(0, save), /Dynamic profile changed/);
+    const withdrawn = await edit(1, { action: 'retract', id });
+    assert.equal(withdrawn.totals.confirmed, 0);
+    assert.equal(withdrawn.entries[0].expireReason, 'user-retracted');
+    const restored = await edit(2, { ...save, restoreId: id });
+    assert.equal(restored.entries.find(e => e.state === 'confirmed').derivedFrom, id);
+    const store = dynamicProfileStore(profileHome, env, t.root);
+    for (const action of ['reject', 'accept', 'rewrite-accept']) {
+      const before = await refresh();
+      const baseRevision = before.revisions[card];
+      const text = 'Experience with ' + action;
+      store.apply({ action: 'observe', card, baseRevision, text, basis: 'Observed in this task', originId: crypto.randomUUID() });
+      const pending = (await refresh()).entries.find(e => e.state === 'observing');
+      const rewritten = action === 'rewrite-accept' ? { text: 'Edited by the user' } : {};
+      const reviewed = await edit(baseRevision, { action, id: pending.id, ...rewritten });
+      assert.equal(reviewed.totals.observing, 0);
+      assert.equal(reviewed.totals.confirmed, 1);
+      const current = reviewed.entries.find(e => e.state === 'confirmed');
+      if (action === 'reject') {
+        assert.equal(current.id, before.entries.find(e => e.state === 'confirmed').id);
+      } else {
+        assert.equal(current.text, rewritten.text ?? text);
+        assert.equal(current.derivedFrom, pending.id);
+      }
+    }
     assert.deepEqual(homeSnapshot(t.home), beforeTailor);
+    assert.deepEqual(treeSnapshot(t.userHome), beforeTargets);
+    assert.equal(fs.existsSync(env.TAILOR_PILOT_HOME), false);
+  });
+
+  test(host + ' profile tool counts UTF-8 bytes with capability and rejects stale sessions without reflecting input', () => {
+    const t = makeEnv();
+    seed(t.home, t.run, t.root);
+    const handler = createMcpHandler({ home: t.home, env: t.env, cwd: t.root, host });
+    call(handler, 'initialize', { capabilities: appCapabilities });
+    const [open, , , setter] = handler.toolDefinitions();
+    const uri = open._meta.ui.resourceUri;
+    const page = call(handler, 'resources/read', { uri }).result.contents[0].text;
+    const capability = page.match(/var switchCapability = "([a-f0-9]+)"/)[1];
+    const args = { action: 'save', card: 'cognition', baseRevision: 0, text: 'Synthetic正文', capability, explicitConfirmation: true };
+    const submit = fields => call(handler, 'tools/call', { name: setter.name, arguments: { ...args, ...fields } });
+    assert.equal(submit({ capability: 'wrong' }).error.code, -32602);
+    for (const fields of [{ action: 'set' }, { action: 'clear' }, { explicitConfirmation: false },
+      { card: 'unknown' }, { home: t.root }, { ['__proto__']: {} }]) {
+      const denied = submit(fields);
+      assert.equal(denied.result.isError, true);
+      assert.ok(!JSON.stringify(denied).includes(args.text));
+      assert.ok(!JSON.stringify(denied).includes(capability));
+    }
+    const padded = args.text + 'a'.repeat(8192 - Buffer.byteLength(JSON.stringify(args)));
+    // At the transport limit the separate 400-character validation still applies.
+    assert.equal(submit({ text: padded }).result.isError, true);
+    const tooLarge = submit({ text: padded + 'b' });
+    assert.equal(tooLarge.error.code, -32602);
+    assert.match(tooLarge.error.message, /too large/);
+    assert.ok(!JSON.stringify(tooLarge).includes(args.text));
+    call(handler, 'initialize', { capabilities: appCapabilities });
+    assert.equal(submit({}).error.code, -32602);
+    assert.equal(fs.existsSync(t.env.TAILOR_PROFILE_HOME), false);
   });
 
   test(host + ' app bridge toggles a rule, rejects stale writes and refreshes its fallback', async () => {
@@ -393,6 +457,8 @@ test('mcp UI page embeds state safely and keeps the web fallback hook', () => {
   seed(t.home, t.run, t.root);
   const handler = createMcpHandler({ home: t.home, env: t.env, cwd: t.root });
   const state = call(handler, 'tools/call', { name: 'tailor.open', arguments: {} }, 1).result.structuredContent;
+  const text = '</script><script>unexpected()</script>\u2028\u2029';
+  state.dynamic_profile.entries = [{ card: 'cognition', text }];
   const html = buildMcpUiPage(state);
   assert.ok(html.startsWith('<!doctype html>'));
   assert.ok(html.includes('<script>'));
@@ -402,7 +468,9 @@ test('mcp UI page embeds state safely and keeps the web fallback hook', () => {
   assert.ok(html.includes('.embedded .app'));
   assert.ok(html.includes('--host-safe-bottom'));
   assert.ok(html.includes("classList.add('embedded')"));
-  assert.ok(!html.includes('</script><script>') || true);
+  assert.ok(!html.includes('</script><script>unexpected()'));
+  const embedded = html.match(/var embeddedState = (.+);/)[1];
+  assert.equal(JSON.parse(embedded).dynamic_profile.entries[0].text, text);
 });
 
 test('MCP dashboard marks cached data after refresh failure and clears the warning on recovery', async () => {
@@ -445,18 +513,27 @@ test('mcp stdio transport handles JSON-RPC frames and parse errors', async () =>
   const done = startMcpStdio({ home: t.home, env: t.env, cwd: t.root, input, output });
   input.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) + '\n');
   input.write('this is not json\n');
+  input.write(Buffer.concat([
+    Buffer.from('{"jsonrpc":"2.0","id":"'), Buffer.from([0xff]), Buffer.from('","method":"ping"}\n'),
+  ]));
+  const valid = Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: '卡片', method: 'ping' }) + '\r\n');
+  const split = valid.indexOf('卡') + 1;
+  input.write(valid.subarray(0, split));
+  input.write(valid.subarray(split));
   input.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) + '\n');
   input.end();
   await done;
   await new Promise((resolve) => setImmediate(resolve));
   const lines = buffer.trim().split('\n').map((line) => JSON.parse(line));
-  assert.equal(lines.length, 3);
+  assert.equal(lines.length, 5);
   assert.equal(lines[0].id, 1);
   assert.equal(lines[0].result.serverInfo.name, 'tailor');
   assert.equal(lines[1].id, null);
   assert.equal(lines[1].error.code, -32700);
-  assert.equal(lines[2].id, 2);
-  assert.ok(lines[2].result.tools.some((tool) => tool.name === 'tailor.open'));
+  assert.equal(lines[2].error.code, -32700);
+  assert.equal(lines[3].id, '卡片');
+  assert.equal(lines[4].id, 2);
+  assert.ok(lines[4].result.tools.some((tool) => tool.name === 'tailor.open'));
 });
 
 test('tailor mcp CLI runs over stdio and exits cleanly when stdin closes', async () => {

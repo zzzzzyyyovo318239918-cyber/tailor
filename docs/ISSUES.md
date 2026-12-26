@@ -7,7 +7,7 @@
 | 顺序 | Linear | 工作范围 | 优先级 |
 |---|---|---|---|
 | 1 | ZHE-11 | AI 主动复盘与自主补充规则。[L1 已结项](ACCEPTANCE.md#l1-结项)，[L2 已冻结](LEARNING.md#任务三验收与冻结)，[L3-01 至 L3-05](TRIAL.md#l3-05-评估与审计验收)已通过合成验收并冻结。Antigravity [首轮只读试点](ACCEPTANCE.md#zhe-11-最小真实只读观察88-实机验收)完成 8/8，校准后的效果待验证 | Urgent |
-| 2 | ZHE-12 | 动态用户画像。[三维隔离原型](DYNAMIC_PROFILE.md)的三端只读卡片已通过实机验收。18 键 / 54 值双语词表与 [v1.4](UI_REQUIREMENTS.md) 隔离设置界面已实现，自动化回归通过。当前待验收 DSH、Codex、Antigravity 设置交互与隔离写入 | High |
+| 2 | ZHE-12 | [v2 阶段 1](DYNAMIC_PROFILE.md)按 [UI v1.5](UI_REQUIREMENTS.md)实现隔离文字卡片、历史回退与候选审核。隔离回归通过，旧枚举验收关闭。三端真实路径验收通过后才另议同步，见[当前任务](context/NOW.md) | High |
 
 - **已取消**：ZHE-6 / T-28 真实投递与执行回执评估。已交付的 T-27 本地预览不受影响。
 - **冻结后置**（不纳入当前主线）：ZHE-5 / T-15（规则包）、ZHE-9 / T-16（Git 注册表与托管市场）、完整编辑与同步面板、Tauri/Electron 桌面壳、T-30 统一安装器后续扩展；见[冻结后置项](#冻结后置项不纳入当前主线)。
@@ -366,7 +366,7 @@ L1 [新任务优先](ACCEPTANCE.md#l1-新任务优先)通过取消、去重与�
 - 验收：本地 fixture registry 可 search/install；无效/被篡改包拒绝；无 registry 时核心功能离线正常；文档写清审核与安全限制。
 - 备注：v0 是 Git PR 审核的注册表；托管网页市场与评分同样冻结后置，不纳入当前主线。
 
-- **完整编辑与同步面板、Tauri/Electron 桌面壳（冻结后置）**：保留 [UI 基线 v1.4](UI_REQUIREMENTS.md) 中已批准的 T-34 规则开关和 ZHE-12 隔离画像设置。Web 和 Claude Code 保持只读。
+- **完整编辑与同步面板、Tauri/Electron 桌面壳（冻结后置）**：保留 [UI 基线 v1.5](UI_REQUIREMENTS.md) 中已批准的 T-34 规则开关和 ZHE-12 隔离画像设置。Web 和 Claude Code 保持只读。
 - **T-30 统一安装器后续扩展（冻结后置）**：升级、卸载、非 Windows Codex 启动器及新增宿主适配。
 
 ---

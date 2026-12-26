@@ -4,12 +4,10 @@ import crypto, { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { runCli } from '../dist/cli.js';
 import {
   DYNAMIC_PROFILE_CATALOG,
-  DYNAMIC_PROFILE_DIMENSIONS,
-  PROFILE_ENUM_VALUES,
   buildDynamicProfileUiSnapshot,
   dynamicProfileStore,
 } from '../dist/dynamic-profile.js';
@@ -59,7 +57,7 @@ test('uninitialized user-profile status/list/snapshot do not write files', t => 
   assert.equal(st.exitCode, 0);
   const stData = JSON.parse(st.stdout);
   assert.equal(stData.initialized, false);
-  assert.deepEqual(stData.dimensions, ['communication', 'workflow', 'expertise']);
+  assert.deepEqual(stData.cards, ['background', 'collaboration', 'cognition', 'boundaries']);
   assert.equal(stData.formalRulesTouched, 0);
 
   const list = cli(['user-profile', 'list', '--json'], { env, cwd: root });
@@ -104,215 +102,228 @@ test('isolation guardrails reject --home, Tailor/pilot overlap, and formal marke
   assert.equal(fs.existsSync(profileHome), false);
 });
 
-test('closed 3D enum validation rejects unapproved dimensions, free text, paths, and does not echo input', t => {
-  const { root, env } = makeTempEnv(t);
-  const badInputs = [
-    { dimension: 'decision', key: 'x', value: 'y', scope: 'global', originId: randomUUID() },
-    { dimension: 'risk', key: 'x', value: 'y', scope: 'global', originId: randomUUID() },
-    { dimension: 'expertise', key: 'frontend', value: 'expert-level', scope: 'global', originId: randomUUID() },
-    { dimension: 'communication', key: 'answer-order', value: 'conclusion-first', scope: 'global', originId: randomUUID(), note: 'SECRET-TEXT-123' },
-    { dimension: 'workflow', key: 'edit-mode', value: 'plan-before-edit', scope: 'project', projectId: 'C:\\secret\\repo', originId: randomUUID() },
-    { dimension: 'communication', key: 'length', value: 'concise', scope: 'global', originId: 'not-a-uuid' },
-  ];
+const save = (baseRevision, text = 'Uses structured data.') => ({
+  action: 'save', card: 'background', baseRevision, explicitConfirmation: true, text,
+});
+const observe = (baseRevision = 0, text = 'Familiar with APIs.') => ({
+  action: 'observe', card: 'background', text, baseRevision, basis: 'Implemented an API in the current task.',
+  originId: randomUUID(),
+});
+const decide = (action, id, baseRevision) => ({
+  action, card: 'background', id, baseRevision, explicitConfirmation: true,
+});
 
-  for (const payload of badInputs) {
-    const res = cli(['user-profile', 'observe', '--json'], { env, cwd: root, stdin: JSON.stringify(payload) });
-    assert.equal(res.exitCode, 1);
-    assert.doesNotMatch(res.stderr, /SECRET-TEXT-123|C:\\secret\\repo|expert-level/);
+test('bilingual catalog exposes four optional cards without a preference vocabulary', () => {
+  assert.deepEqual(DYNAMIC_PROFILE_CATALOG.cards.map(c => c.card),
+    ['background', 'collaboration', 'cognition', 'boundaries']);
+  for (const c of DYNAMIC_PROFILE_CATALOG.cards) {
+    for (const key of ['zh', 'en', 'descriptionZh', 'descriptionEn']) assert.ok(c[key].trim());
+    assert.equal(c.keys, undefined);
   }
 });
 
-test('observing never auto-promotes, deduplicates originId, and blocks self-validation counters', t => {
-  const { root, profileHome, env } = makeTempEnv(t);
-  const firstOrigin = randomUUID();
-  const base = {
-    dimension: 'communication',
-    key: 'answer-order',
-    value: 'conclusion-first',
-    scope: 'global',
-  };
-
-  const r1 = cli(['user-profile', 'observe', '--json'], { env, cwd: root, stdin: JSON.stringify({ ...base, originId: firstOrigin }) });
-  assert.equal(r1.exitCode, 0);
-  const created = JSON.parse(r1.stdout);
-  assert.equal(created.status, 'created');
-  assert.equal(created.state, 'observing');
-  assert.equal(created.evidenceCount, 1);
-
-  const dup = cli(['user-profile', 'observe', '--json'], { env, cwd: root, stdin: JSON.stringify({ ...base, originId: firstOrigin }) });
-  assert.equal(dup.exitCode, 0);
-  assert.equal(JSON.parse(dup.stdout).status, 'duplicate');
-  assert.equal(JSON.parse(dup.stdout).evidenceCount, 1);
-
-  for (let i = 0; i < 4; i += 1) {
-    const next = cli(['user-profile', 'observe', '--json'], { env, cwd: root, stdin: JSON.stringify({ ...base, originId: randomUUID() }) });
-    assert.equal(next.exitCode, 0);
-    const parsed = JSON.parse(next.stdout);
-    assert.equal(parsed.state, 'observing');
-  }
-
-  for (const forbidden of ['profile-induced', 'self-rating', 'silence']) {
-    const blocked = cli(['user-profile', 'observe', '--json'], {
-      env,
-      cwd: root,
-      stdin: JSON.stringify({ ...base, originId: randomUUID(), counter: [forbidden] }),
-    });
-    assert.equal(blocked.exitCode, 1);
-    assert.match(blocked.stderr, /Self-validation evidence rejected/);
-  }
-
-  const snap = buildDynamicProfileUiSnapshot(env, root);
-  assert.equal(snap.status, 'ready');
-  assert.equal(snap.totals.observing, 1);
-  assert.equal(snap.totals.confirmed, 0);
-  assert.equal(snap.totals.usable, 0);
-  assert.equal(snap.entries[0].evidenceCount, 5);
-  assert.equal(snap.entries[0].usable, false);
-  assert.equal(fs.existsSync(path.join(profileHome, 'dynamic-profile.json')), true);
-});
-
-test('explicit confirmation, conflict pause, expiration, re-confirmation, and TTL expiry', t => {
+test('manual saves, retraction and restore preserve versions and never restore implicitly', t => {
   const { root, profileHome, env } = makeTempEnv(t);
   const store = dynamicProfileStore(profileHome, env, root);
-  const t0 = 1_700_000_000_000;
-  const projectId = randomUUID();
-
-  // Direct confirm requires explicitConfirmation: true
-  assert.throws(() => store.confirm({
-    explicitConfirmation: false,
-    dimension: 'expertise',
-    key: 'git',
-    value: 'deep-dive',
-    scope: 'project',
-    projectId,
-  }, t0));
-
-  const obs = store.observe({
-    dimension: 'workflow',
-    key: 'verify-cadence',
-    value: 'batch-verify',
-    scope: 'global',
-    originId: randomUUID(),
-  }, t0);
-  const confirmed = store.confirm({ id: obs.id, explicitConfirmation: true }, t0 + 10);
-  assert.equal(confirmed.state, 'confirmed');
-
-  // Conflicting value in the same slot pauses both entries (usable=false)
-  const conflict = store.confirm({
-    explicitConfirmation: true,
-    dimension: 'workflow',
-    key: 'verify-cadence',
-    value: 'step-verify',
-    scope: 'global',
-  }, t0 + 20);
-  let snap = store.snapshot(t0 + 30);
-  assert.equal(snap.totals.conflicts, 2);
-  assert.equal(snap.totals.usable, 0);
-
-  // Expire one entry -> conflict clears and the remaining confirmed entry becomes usable
-  const exp = store.expire(conflict.id, 'user-retracted', t0 + 40);
-  assert.equal(exp.state, 'expired');
-  snap = store.snapshot(t0 + 50);
-  assert.equal(snap.totals.conflicts, 0);
-  assert.equal(snap.totals.expired, 1);
-  assert.equal(snap.totals.usable, 1);
-
-  // Explicit re-confirmation restores an expired entry
-  const reconf = store.confirm({ id: conflict.id, explicitConfirmation: true }, t0 + 60);
-  assert.equal(reconf.state, 'confirmed');
-  assert.equal(store.snapshot(t0 + 70).totals.conflicts, 2);
-
-  // Temporary scope expires automatically at expiresAt
-  const temp = store.confirm({
-    explicitConfirmation: true,
-    dimension: 'communication',
-    key: 'length',
-    value: 'concise',
-    scope: 'temporary',
-    expiresAt: t0 + 1000,
-  }, t0 + 100);
-  assert.equal(store.list({ state: 'confirmed' }, t0 + 500).some(e => e.id === temp.id), true);
-  const afterTtl = store.list({ state: 'expired' }, t0 + 1000).find(e => e.id === temp.id);
-  assert.ok(afterTtl);
-  assert.equal(afterTtl.expireReason, 'ttl-expired');
-  assert.equal(afterTtl.usable, false);
+  const original = store.apply(save(0, '  第一行\r\n第二行  '));
+  const edit = store.apply(save(1, 'Notes on testing'));
+  store.apply(decide('retract', edit.id, 2));
+  assert.deepEqual(store.snapshot().entries.map(e => e.expireReason), ['superseded', 'user-retracted']);
+  assert.equal(store.snapshot().totals.confirmed, 0);
+  const text = store.snapshot().entries[0].text;
+  assert.equal(text, '第一行\n第二行');
+  assert.throws(() => store.apply({ ...save(3, text), restoreId: randomUUID() }));
+  store.apply({ ...save(3, text), restoreId: original.id });
+  const snapshot = store.snapshot();
+  assert.equal(snapshot.revisions.background, 4);
+  assert.equal(snapshot.entries.at(-1).derivedFrom, original.id);
+  assert.equal(snapshot.entries.at(-1).sourceKind, 'user-explicit');
+  assert.equal(snapshot.entries.at(-1).state, 'confirmed');
+  assert.notEqual(snapshot.entries.at(-1).id, original.id);
+  assert.deepEqual(snapshot, buildDynamicProfileUiSnapshot(env, root));
 });
 
-test('corrupted store fails closed in UI snapshot and clear leaves Tailor/pilot homes intact', t => {
-  const { root, tailorHome, pilotHome, profileHome, env } = makeTempEnv(t);
-  fs.mkdirSync(tailorHome, { recursive: true });
-  fs.writeFileSync(path.join(tailorHome, 'sentinel.txt'), 'keep');
-  fs.mkdirSync(pilotHome, { recursive: true });
-  fs.writeFileSync(path.join(pilotHome, 'sentinel.txt'), 'keep');
-  const beforeTailor = snapshotHashes(tailorHome);
-  const beforePilot = snapshotHashes(pilotHome);
+test('one origin per card, rejection, exact acceptance, rewrite and stale proposals', t => {
+  const { root, profileHome, env } = makeTempEnv(t);
+  const store = dynamicProfileStore(profileHome, env, root);
+  const proposal = observe();
+  const first = store.apply(proposal);
+  const other = store.apply({ ...proposal, card: 'collaboration' });
+  const second = store.apply(observe());
+  const third = store.apply(observe());
+  assert.throws(() => store.apply(proposal), /Duplicate/);
+  assert.equal(store.snapshot().totals.confirmed, 0);
+  assert.throws(() => store.apply(decide('reject', other.id, 0)));
+  store.apply(decide('reject', second.id, 0));
+  assert.equal(store.snapshot().revisions.background, 0);
+  assert.throws(() => store.apply(decide('accept', second.id, 0)));
+  store.apply(decide('accept', first.id, 0));
+  const byId = id => store.snapshot().entries.find(e => e.id === id);
+  assert.equal(byId(first.id).expireReason, 'accepted');
+  assert.equal(byId(second.id).expireReason, 'rejected');
+  assert.equal(byId(third.id).expireReason, 'stale');
+  assert.equal(byId(other.id).state, 'observing');
+  assert.equal(store.snapshot().entries.at(-1).text, proposal.text);
+  assert.throws(() => store.apply({ ...proposal, baseRevision: 1 }), /Duplicate/);
+  const next = store.apply(observe(1));
+  store.apply({ ...decide('rewrite-accept', next.id, 1), text: 'Rewritten.' });
+  const current = store.snapshot().entries.at(-1);
+  assert.equal(current.derivedFrom, next.id);
+  assert.equal(current.text, 'Rewritten.');
+  assert.equal(current.state, 'confirmed');
+  assert.equal(byId(next.id).text, proposal.text);
+  assert.throws(() => store.apply({ ...save(2), restoreId: next.id }));
+});
 
-  fs.mkdirSync(profileHome, { recursive: true });
-  fs.writeFileSync(path.join(profileHome, 'dynamic-profile.json'), '{bad json');
+test('separate writers cannot overwrite newer data or approve stale suggestions', t => {
+  const { root, profileHome, env } = makeTempEnv(t);
+  const a = dynamicProfileStore(profileHome, env, root);
+  const b = dynamicProfileStore(profileHome, env, root);
+  const proposal = a.apply(observe());
+  b.apply(save(0));
+  const before = snapshotHashes(profileHome);
+  assert.throws(() => a.apply(save(0)), /Refresh/);
+  assert.throws(() => a.apply(decide('accept', proposal.id, 1)), /Refresh/);
+  assert.throws(() => a.apply(observe(0)), /Refresh/);
+  fs.mkdirSync(path.join(profileHome, '.lock'));
+  assert.throws(() => b.apply(save(1)), /busy/);
+  assert.deepEqual(snapshotHashes(profileHome), before);
+});
 
-  const brokenSnap = buildDynamicProfileUiSnapshot(env, root);
-  assert.equal(brokenSnap.status, 'unavailable');
-  assert.equal(brokenSnap.writeEnabled, false);
-  assert.deepEqual(brokenSnap.grants, []);
-
-  // Replace with valid entry via CLI subprocess check and then clear
-  fs.unlinkSync(path.join(profileHome, 'dynamic-profile.json'));
-  const obs = cli(['user-profile', 'observe', '--json'], {
-    env,
-    cwd: root,
-    stdin: JSON.stringify({
-      dimension: 'expertise',
-      key: 'testing',
-      value: 'deep-dive',
-      scope: 'global',
-      originId: randomUUID(),
-    }),
-  });
-  assert.equal(obs.exitCode, 0);
-
-  const sub = spawnSync(process.execPath, [path.resolve('dist/cli.js'), 'user-profile', 'snapshot', '--json'], {
-    env,
-    cwd: root,
-    encoding: 'utf8',
-  });
-  assert.equal(sub.status, 0);
-  assert.equal(JSON.parse(sub.stdout).totals.observing, 1);
-
-  const cleared = cli(['user-profile', 'clear', '--json'], { env, cwd: root });
-  assert.equal(cleared.exitCode, 0);
-  assert.equal(JSON.parse(cleared.stdout).cleared, true);
+test('Unicode limits include astral characters, basis limit, and sensitive or self-validating inputs fail closed', t => {
+  const { root, profileHome, env } = makeTempEnv(t);
+  const store = dynamicProfileStore(profileHome, env, root);
+  for (const text of ['  ', 'x\u0000y', '\ud800', '\udc00', 'a\tb', '👀'.repeat(401),
+    'password: example', '密钥：样例', '原话：敏感示例', 'Bearer example']) {
+    assert.throws(() => store.apply(save(0, text)));
+  }
+  for (const basis of ['silence', 'self-rating', 'profile-induced', '用户未反对', '用户保持沉默',
+    'AI自评', 'AI 自身输出', 'my own output', '密钥：样例', ' ', '字'.repeat(121)]) {
+    assert.throws(() => store.apply({ ...observe(), basis }));
+  }
   assert.equal(fs.existsSync(profileHome), false);
-  assert.deepEqual(snapshotHashes(tailorHome), beforeTailor);
-  assert.deepEqual(snapshotHashes(pilotHome), beforePilot);
+  store.apply({ ...observe(0, '👀'.repeat(400)), basis: '字'.repeat(120) });
+  store.apply(save(0, '界'.repeat(400)));
+  assert.equal(store.snapshot().entries[0].expireReason, 'stale');
 });
 
-test('DYNAMIC_PROFILE_CATALOG matches PROFILE_ENUM_VALUES 1:1 with non-empty zh/en labels', () => {
-  assert.deepEqual(
-    DYNAMIC_PROFILE_CATALOG.dimensions.map(d => d.dimension),
-    [...DYNAMIC_PROFILE_DIMENSIONS],
-  );
-  let totalKeys = 0;
-  let totalValues = 0;
-  for (const dimDef of DYNAMIC_PROFILE_CATALOG.dimensions) {
-    assert.ok(dimDef.zh.trim().length > 0 && dimDef.en.trim().length > 0);
-    const enumKeys = Object.keys(PROFILE_ENUM_VALUES[dimDef.dimension]);
-    assert.deepEqual(dimDef.keys.map(k => k.key), enumKeys);
-    for (const keyDef of dimDef.keys) {
-      totalKeys += 1;
-      assert.ok(keyDef.zh.trim().length > 0 && keyDef.en.trim().length > 0);
-      const enumValues = [...PROFILE_ENUM_VALUES[dimDef.dimension][keyDef.key]];
-      assert.deepEqual(keyDef.options.map(o => o.value), enumValues);
-      for (const optDef of keyDef.options) {
-        totalValues += 1;
-        assert.ok(optDef.zh.trim().length > 0 && optDef.en.trim().length > 0);
-      }
+test('legacy, corrupt, future and invalid stores never get replaced or exposed', t => {
+  const { root, profileHome, env } = makeTempEnv(t);
+  const store = dynamicProfileStore(profileHome, env, root);
+  store.apply(save(0));
+  const file = path.join(profileHome, 'dynamic-profile.json');
+  const valid = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const [entry] = valid.entries;
+  const invalid = [
+    '{', Buffer.from([0xff]), JSON.stringify({ version: 3, entries: [] }),
+    ...[
+      { ...valid, entries: [entry, { ...entry, id: randomUUID() }] },
+      { ...valid, entries: [{ ...entry, derivedFrom: randomUUID() }] },
+      { ...valid, entries: [{ ...entry, state: 'observing' }] },
+      { ...valid, entries: [{ ...entry, sourceKind: 'ai-suggestion' }] },
+      { ...valid, entries: [{ ...entry, text: ' ' }] },
+      { ...valid, entries: [{ ...entry, createdAt: 'yesterday' }] },
+      { ...valid, revisions: { ...valid.revisions, background: 9 } },
+      { ...valid, grants: ['write'] },
+    ].map(d => JSON.stringify(d)),
+    Buffer.alloc(1024 * 1024 + 1),
+  ];
+  for (const raw of [...invalid, JSON.stringify({ version: 1, entries: [{ private: 'legacy-content' }] })]) {
+    fs.writeFileSync(file, raw);
+    const before = snapshotHashes(profileHome);
+    const snapshot = buildDynamicProfileUiSnapshot(env, root);
+    assert.equal(snapshot.status, invalid.includes(raw) ? 'unavailable' : 'legacy');
+    if (snapshot.status === 'legacy') {
+      assert.equal(snapshot.version, 1);
+      const blocked = cli(['user-profile', 'save'], { env, cwd: root, stdin: JSON.stringify(save(0)) });
+      assert.equal(blocked.exitCode, 1);
+      assert.match(blocked.stderr, /Version 1.*Archive/);
     }
+    assert.deepEqual(snapshot.entries, []);
+    assert.throws(() => store.apply(save(1)));
+    const result = cli(['user-profile', 'clear'], { env, cwd: root });
+    assert.equal(result.exitCode, 1);
+    assert.doesNotMatch(JSON.stringify(snapshot) + result.stderr, /legacy-content/);
+    assert.deepEqual(snapshotHashes(profileHome), before);
   }
-  assert.equal(totalKeys, 18);
-  assert.equal(totalValues, 54);
-  for (const mapName of ['states', 'scopes', 'sourceKinds', 'expireReasons']) {
-    for (const label of Object.values(DYNAMIC_PROFILE_CATALOG[mapName])) {
-      assert.ok(label.zh.trim().length > 0 && label.en.trim().length > 0);
-    }
+});
+
+test('link aliases, blocked parents and pending files cannot redirect a write', t => {
+  const { root, profileHome, env, tailorHome } = makeTempEnv(t);
+  fs.mkdirSync(tailorHome);
+  const alias = path.join(root, 'linked');
+  fs.symlinkSync(tailorHome, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  for (const dir of [root, alias, path.join(alias, 'missing'), path.join(tailorHome, '..nested')]) {
+    assert.throws(() => dynamicProfileStore(dir, env, root).apply(save(0)));
   }
+  assert.deepEqual(fs.readdirSync(tailorHome), []);
+  fs.mkdirSync(profileHome);
+  const file = path.join(profileHome, 'dynamic-profile.json');
+  const protectedFile = path.join(tailorHome, 'protected');
+  fs.writeFileSync(protectedFile, 'unchanged');
+  fs.linkSync(protectedFile, file);
+  const store = dynamicProfileStore(profileHome, env, root);
+  assert.throws(() => store.apply(save(0)));
+  assert.equal(fs.readFileSync(protectedFile, 'utf8'), 'unchanged');
+  fs.writeFileSync(file + '.pending', 'interrupted');
+  assert.throws(() => store.apply(save(0)), /interrupted/);
+});
+
+test('CLI enforces subcommand, filters, stdin byte limits, UTF-8 and safe errors', t => {
+  const { root, env, profileHome } = makeTempEnv(t);
+  const alternate = path.join(root, 'alternate');
+  const exec = (cmd, stdin, extra = []) => cli(['user-profile', cmd, '--json', '--profile-home', alternate, ...extra],
+    { env, cwd: root, stdin });
+  const valid = JSON.stringify(save(0, '用例'));
+  const padded = valid + ' '.repeat(8192 - Buffer.byteLength(valid));
+  for (const [cmd, input] of [['save', padded + ' '], ['observe', valid], ['confirm', valid],
+    ['save', JSON.stringify({ ...save(0), extra: 'private-value' })], ['save', 'private-value']]) {
+    const r = exec(cmd, input);
+    assert.equal(r.exitCode, 1);
+    assert.doesNotMatch(r.stderr, /private-value|用例/);
+  }
+  const bytes = Buffer.from(valid);
+  bytes[bytes.indexOf('用')] = 255;
+  const badUtf8 = spawnSync(process.execPath, ['dist/cli.js', 'user-profile', 'save'], { env, input: bytes });
+  assert.equal(badUtf8.status, 1);
+  assert.equal(fs.existsSync(profileHome), false);
+  assert.equal(fs.existsSync(alternate), false);
+  assert.equal(exec('save', padded).exitCode, 0);
+  const proposal = JSON.parse(exec('observe', JSON.stringify(observe(1))).stdout);
+  const result = exec('accept', JSON.stringify(decide('accept', proposal.id, 1)));
+  assert.equal(result.exitCode, 0, result.stderr);
+  const list = exec('list', '', ['--card', 'background', '--state', 'confirmed']);
+  assert.equal(JSON.parse(list.stdout).entries.length, 1);
+  assert.equal(exec('list', '', ['--card', 'communication']).exitCode, 1);
+  assert.equal(exec('status', '', ['--state', 'confirmed']).exitCode, 1);
+  assert.equal(fs.existsSync(profileHome), false);
+});
+
+test('competing CLI processes can commit only one save against the same revision', async t => {
+  const { env, root, profileHome } = makeTempEnv(t);
+  function write(text) {
+    return new Promise((resolve, reject) => {
+      const proc = spawn(process.execPath, ['dist/cli.js', 'user-profile', 'save', '--json'],
+        { env, windowsHide: true });
+      let out = '';
+      let err = '';
+      proc.stdout.on('data', chunk => { out += chunk; });
+      proc.stderr.on('data', chunk => { err += chunk; });
+      proc.on('error', reject);
+      proc.on('close', code => resolve({ code, out, err, text }));
+      proc.stdin.end(JSON.stringify(save(0, text)));
+    });
+  }
+  const results = await Promise.all([write('First draft 甲'), write('Second draft 乙')]);
+  const winner = results.find(r => r.code === 0);
+  const loser = results.find(r => r.code === 1);
+  assert.ok(winner && loser);
+  assert.match(loser.err, /busy|Refresh/);
+  assert.doesNotMatch(loser.err, /draft/);
+  const data = dynamicProfileStore(profileHome, env, root).snapshot();
+  assert.equal(data.revisions.background, 1);
+  assert.equal(data.entries.length, 1);
+  assert.equal(data.entries[0].text, winner.text);
+  assert.equal(data.entries[0].id, JSON.parse(winner.out).id);
+  assert.deepEqual(fs.readdirSync(profileHome), ['dynamic-profile.json']);
 });

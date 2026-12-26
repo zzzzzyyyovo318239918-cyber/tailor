@@ -191,25 +191,19 @@ window.__ModuleLoader__.load({
         .tailor-dsh-root .shortcuts { grid-column: 1 / -1; }
         .tailor-dsh-root .stats-grid, .tailor-dsh-root .activity-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       }
-      .tailor-dsh-root .dp-dim-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
-      .tailor-dsh-root .dp-dim-card { border: 1px solid var(--dsh-border-subtle, #2d3748); border-radius: 10px; background: var(--dsh-bg-surface-2, rgba(148,163,184,0.06)); padding: 11px 12px; min-width: 0; }
-      .tailor-dsh-root .dp-dim-title { font-size: 13.5px; font-weight: 650; margin: 0 0 8px; }
-      .tailor-dsh-root .dp-slot { display: flex; flex-direction: column; gap: 5px; padding: 7px 0; border-top: 1px solid var(--dsh-border-subtle, #2d3748); }
-      .tailor-dsh-root .dp-slot:first-of-type { border-top: none; padding-top: 2px; }
-      .tailor-dsh-root .dp-slot-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; }
-      .tailor-dsh-root .dp-slot-label { font-weight: 560; }
-      .tailor-dsh-root .dp-slot-controls { display: flex; align-items: center; gap: 6px; }
-      .tailor-dsh-root .dp-select { flex: 1; min-width: 0; border: 1px solid var(--dsh-border-default, #475569); border-radius: 7px; background: var(--dsh-bg-surface, #0f172a); color: inherit; font: inherit; font-size: 12.5px; padding: 4px 7px; }
-      .tailor-dsh-root .dp-select:disabled { opacity: .55; cursor: default; }
-      .tailor-dsh-root .dp-btn { border: 1px solid var(--dsh-border-default, #475569); border-radius: 7px; background: transparent; color: inherit; font: inherit; font-size: 12px; padding: 3px 8px; cursor: pointer; white-space: nowrap; }
-      .tailor-dsh-root .dp-btn:disabled { opacity: .5; cursor: default; }
-      .tailor-dsh-root .dp-btn-primary { border-color: rgba(52,211,153,0.45); background: rgba(16,185,129,0.12); color: var(--dsh-accent, #34d399); font-weight: 600; }
-      .tailor-dsh-root .dp-btn-danger { border-color: rgba(251,191,36,0.45); color: #fcd34d; }
-      .tailor-dsh-root .dp-feedback { margin: 8px 0 10px; border-radius: 9px; background: rgba(245,158,11,0.12); color: #fcd34d; padding: 7px 10px; font-size: 12.5px; }
-      .tailor-dsh-root .dp-actions { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; }
-      @container (max-width: 900px) {
-        .tailor-dsh-root .dp-dim-grid { grid-template-columns: 1fr; }
-      }
+      .tailor-dsh-root .dp-grid { align-items: start; gap: 12px; margin: 14px 0 0; }
+      .tailor-dsh-root .dp-topic { border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; padding: 14px; min-width: 0; background: var(--dsw-alias-bg-base); }
+      .tailor-dsh-root .dp-topic:focus-within { border-color: var(--tailor-accent-line); }
+      .tailor-dsh-root .dp-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; margin: 7px 0 12px; }
+      .tailor-dsh-root .dp-editor { display: block; width: 100%; min-height: 108px; margin: 8px 0; padding: 10px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; resize: vertical; color: inherit; background: var(--dsw-alias-bg-layer-1); font: inherit; }
+      .tailor-dsh-root .dp-editor:focus { outline: 2px solid var(--tailor-accent); outline-offset: 1px; }
+      .tailor-dsh-root .dp-save { font-weight: 600; color: var(--tailor-accent); border-color: var(--tailor-accent-line); background: var(--tailor-accent-soft); }
+      .tailor-dsh-root .dp-count { margin-inline-start: auto; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+      .tailor-dsh-root .dp-count.invalid { color: var(--dsw-alias-state-error-primary); }
+      .tailor-dsh-root .dp-review { margin-top: 12px; padding: 12px; background: var(--tailor-accent-soft); border-radius: 8px; }
+      .tailor-dsh-root .dp-history { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--dsw-alias-border-l1); }
+      .tailor-dsh-root .dp-history summary { cursor: pointer; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+      .tailor-dsh-root .dp-topic .error-box { margin-top: 10px; }
       @container (max-width: 700px) {
         .tailor-dsh-root .cols-2, .tailor-dsh-root .dup-grid { grid-template-columns: 1fr; }
         .tailor-dsh-root .tab { padding: 6px 8px; flex: 1; }
@@ -728,175 +722,130 @@ window.__ModuleLoader__.load({
           legacyCard);
       }
 
+      // The draft lives above the language-dependent view so language changes, tab
+      // switches and refreshes do not discard edits or rebase them silently.
+      function profileTopic(topic, props) {
+        const dp = props.data.dynamic_profile;
+        const key = topic.card;
+        const title = t(topic.zh, topic.en);
+        const revision = dp.revisions[key];
+        const entries = dp.entries.filter(item => item.card === key);
+        const current = entries.find(item => item.state === 'confirmed');
+        const suggestions = entries.filter(item => item.state === 'observing');
+        const history = entries.filter(item => item.state === 'expired').reverse();
+        const canWrite = !!props.updateProfile && ['ready', 'uninitialized'].includes(dp.status);
+        const draft = props.drafts[key];
+        const setDraft = value => props.setDraft(key, value);
+        const submit = (action, fields) => props.updateProfile({
+          action, card: key, baseRevision: revision, explicitConfirmation: true, ...fields,
+        });
+        const button = (id, label, onClick, disabled = false, primary = false) =>
+          h('button', { id: 'dp-' + id, type: 'button', className: primary ? 'btn dp-save' : 'btn',
+            disabled: props.profileBusy || disabled, onClick }, label);
+        const text = value => h('p', { className: 'dp-text', ref: node => {
+          if (node && node.textContent !== value) node.textContent = value;
+        } });
+        const begin = (value, extra) => setDraft({ text: value, baseRevision: revision, ...extra });
+        const reasons = {
+          'user-retracted': t('已撤回', 'Retracted'), superseded: t('已取代', 'Superseded'),
+          accepted: t('已采用', 'Accepted'), rejected: t('已驳回', 'Rejected'), stale: t('已过期', 'Outdated'),
+        };
+
+        let editor = null;
+        if (draft) {
+          const normalized = draft.text.replace(/\r\n?/g, '\n').trim();
+          const count = Array.from(normalized).length;
+          const invalid = !count || count > 400 || /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\ud800-\udfff]/u.test(normalized);
+          const stale = draft.baseRevision !== revision ||
+            (draft.id && !suggestions.some(item => item.id === draft.id));
+          const save = () => {
+            if (invalid || stale || !canWrite) return;
+            if (draft.id) return submit('rewrite-accept', { id: draft.id, text: normalized });
+            return submit('save', draft.restoreId
+              ? { text: normalized, restoreId: draft.restoreId } : { text: normalized });
+          };
+          editor = h('div', null,
+            h('label', { className: 'subrow', htmlFor: 'dp-text-' + key },
+              draft.id ? t('改写建议，确认最终内容', 'Review your revised suggestion') :
+                draft.restoreId ? t('历史版本草稿', 'Restored draft') : t('编辑草稿', 'Edit draft')),
+            h('textarea', {
+              id: 'dp-text-' + key, className: 'dp-editor', rows: 5, value: draft.text, autoFocus: true,
+              'aria-label': title, 'aria-invalid': invalid, 'aria-describedby': 'dp-count-' + key,
+              spellCheck: false, autoComplete: 'off', disabled: props.profileBusy,
+              onChange: event => setDraft({ ...draft, text: event.target.value }),
+            }),
+            h('div', { className: 'toolbar' },
+              canWrite && button('save-' + key, draft.id ? t('确认采用', 'Confirm adoption') : t('保存', 'Save'),
+                save, !!stale || invalid, true),
+              button('cancel-' + key, t('取消', 'Cancel'), () => setDraft(null)),
+              h('span', { id: 'dp-count-' + key, className: 'dp-count' + (invalid ? ' invalid' : '') },
+                count + ' / 400')),
+            invalid && count > 0 && h('div', { className: 'subrow', role: 'status' },
+              count > 400 ? t('每张卡最多 400 字。', 'Limit each card to 400 characters.') :
+                t('请去除无效字符。', 'Remove invalid characters.')),
+            stale && h('div', { className: 'error-box', role: 'alert' },
+              t('内容或建议已变化。请复制需要保留的草稿，取消后重新核对。',
+                'The card or suggestion changed. Copy any draft you need, then cancel and review again.')));
+        }
+
+        return h('section', { key, className: 'dp-topic', 'aria-labelledby': 'dp-title-' + key },
+          h('div', { className: 'card-head' },
+            h('h3', { className: 'card-title', id: 'dp-title-' + key }, title),
+            current ? pill(t('已确认', 'Confirmed'), 'ok') : pill(t('选填', 'Optional'))),
+          h('p', { className: 'scope-note' }, t(topic.descriptionZh, topic.descriptionEn)),
+          current ? text(current.text) : empty(t('尚未填写', 'No entry yet')),
+          canWrite && !draft && h('div', { className: 'toolbar' },
+            button('edit-' + key, current ? t('编辑', 'Edit') : t('填写', 'Write'),
+              () => begin(current?.text || ''), false, true),
+            current && button('retract-' + key, t('撤回', 'Retract'),
+              () => submit('retract', { id: current.id }))),
+          editor,
+          props.profileError?.card === key && h('div', { className: 'error-box', role: 'alert' },
+            props.profileError.status === 409
+              ? t('当前版本已变化，请刷新并重新核对。', 'This version changed. Refresh and review again.')
+              : t('未能确认保存。请检查内容，刷新后核对。', 'Save unconfirmed. Check the text and refresh to review.'),
+            props.profileError.status ? ' (HTTP ' + props.profileError.status + ')' : null),
+          suggestions.map(item => h('section', { key: item.id, className: 'dp-review' },
+            pill(t('AI 建议 · 待审核', 'AI suggestion · Pending review'), 'accent'),
+            text(item.text),
+            h('div', { className: 'subrow' }, t('依据', 'Basis')), text(item.basis),
+            canWrite && !draft && item.baseRevision === revision && h('div', { className: 'toolbar' },
+              button('accept-' + item.id, t('采用', 'Accept'), () => submit('accept', { id: item.id }), false, true),
+              button('rewrite-' + item.id, t('改写后采用', 'Edit and accept'), () => begin(item.text, { id: item.id })),
+              button('reject-' + item.id, t('驳回', 'Reject'), () => submit('reject', { id: item.id }))))),
+          history.length > 0 && h('details', { className: 'dp-history' },
+            h('summary', null, t('历史记录', 'History') + ' (' + history.length + ')'),
+            history.map(item => h('div', { key: item.id, className: 'dp-history' },
+              h('div', { className: 'subrow' },
+                item.sourceKind === 'user-explicit' ? t('我的版本', 'My version') : t('AI 建议', 'AI suggestion'),
+                pill(reasons[item.expireReason]), fmtTime(item.expiredAt) + ' UTC'),
+              text(item.text),
+              canWrite && !draft && item.sourceKind === 'user-explicit' &&
+                button('restore-' + item.id, t('回退到草稿', 'Restore as draft'),
+                  () => begin(item.text, { restoreId: item.id }))))));
+      }
+
       function ProfileView(props) {
         const data = props.data;
-        const updateProfile = props.updateProfile;
-        const profileBusy = !!props.profileBusy;
-        const profileError = props.profileError;
         const pr = data.profile;
         const dp = data.dynamic_profile;
-        let dpCard = null;
-        if (dp) {
-          const cat = dp.catalog || null;
-          const dimMap = {};
-          const keyMap = {};
-          const optMap = {};
-          if (cat && cat.dimensions) {
-            for (const dimObj of cat.dimensions) {
-              dimMap[dimObj.dimension] = t(dimObj.zh, dimObj.en);
-              for (const keyObj of dimObj.keys) {
-                keyMap[dimObj.dimension + '.' + keyObj.key] = t(keyObj.zh, keyObj.en);
-                for (const optObj of keyObj.options) {
-                  optMap[dimObj.dimension + '.' + keyObj.key + '=' + optObj.value] = t(optObj.zh, optObj.en);
-                }
-              }
-            }
-          }
-          const dpLabel = (map, code, fallback) => (map && map[code] ? t(map[code].zh, map[code].en) : fallback);
-          const dpDimLabel = (dim) => dimMap[dim] || dim;
-          const dpKeyLabel = (dim, key) => keyMap[dim + '.' + key] || key;
-          const dpValLabel = (dim, key, value) => optMap[dim + '.' + key + '=' + value] || value;
-          const canWrite = typeof updateProfile === 'function' && dp.status !== 'unavailable';
-          const dpEntries = dp.entries || [];
-          const statusLabel = dp.status === 'ready'
-            ? (canWrite ? t('已接入 · 隔离设置', 'Ready · Isolated settings') : t('已接入 · 只读', 'Ready · Read-only'))
-            : dp.status === 'unavailable'
-              ? t('暂不可用', 'Unavailable')
-              : (canWrite ? t('未初始化 · 设置后自动创建', 'Uninitialized · Created on save') : t('预留槽 · 未初始化', 'Reserved slot · Uninitialized'));
-          const dimGrid = cat && cat.dimensions && cat.dimensions.length > 0
-            ? h('div', { className: 'dp-dim-grid', key: 'dp-grid' },
-                ...cat.dimensions.map((dimDef) => h('div', { className: 'dp-dim-card', key: 'dim-' + dimDef.dimension },
-                  h('div', { className: 'dp-dim-title' }, t(dimDef.zh, dimDef.en)),
-                  ...dimDef.keys.map((keyDef) => {
-                    const slotRows = dpEntries.filter(
-                      (se) => se.dimension === dimDef.dimension && se.key === keyDef.key && se.scope === 'global' && se.effectiveState !== 'expired',
-                    );
-                    const confirmedRows = slotRows.filter((se) => se.effectiveState === 'confirmed');
-                    const hasConflict = slotRows.some((se) => se.conflict);
-                    const activeEntry = !hasConflict && confirmedRows.length === 1 ? confirmedRows[0] : null;
-                    const badge = hasConflict
-                      ? pill(t('冲突暂停', 'Conflict'), 'warn')
-                      : activeEntry
-                        ? pill(t('已确认', 'Confirmed'), 'ok')
-                        : slotRows.length > 0
-                          ? pill(t('观察中', 'Observing'), 'accent')
-                          : pill(t('未设置', 'Unset'), 'muted');
-                    return h('div', { className: 'dp-slot', key: 'slot-' + dimDef.dimension + '-' + keyDef.key },
-                      h('div', { className: 'dp-slot-head' },
-                        h('span', { className: 'dp-slot-label' }, t(keyDef.zh, keyDef.en)),
-                        badge),
-                      canWrite
-                        ? h('div', { className: 'dp-slot-controls' },
-                            h('select', {
-                              className: 'dp-select dp-control',
-                              id: 'dp-select-' + dimDef.dimension + '-' + keyDef.key,
-                              value: activeEntry ? activeEntry.value : '',
-                              disabled: profileBusy,
-                              'aria-label': t(dimDef.zh, dimDef.en) + ' - ' + t(keyDef.zh, keyDef.en),
-                              onChange: (ev) => {
-                                const nextVal = ev && ev.target ? ev.target.value : '';
-                                if (!nextVal) return;
-                                updateProfile({
-                                  action: 'set',
-                                  dimension: dimDef.dimension,
-                                  key: keyDef.key,
-                                  value: nextVal,
-                                  explicitConfirmation: true,
-                                });
-                              },
-                            },
-                              h('option', { value: '', key: 'unset' }, t('— 未设置 —', '— Unset —')),
-                              ...keyDef.options.map((oDef) => h('option', { value: oDef.value, key: oDef.value }, t(oDef.zh, oDef.en)))),
-                            activeEntry
-                              ? h('button', {
-                                  type: 'button',
-                                  className: 'dp-btn dp-btn-danger dp-control',
-                                  id: 'dp-retract-' + dimDef.dimension + '-' + keyDef.key,
-                                  disabled: profileBusy,
-                                  onClick: () => updateProfile({ action: 'retract', id: activeEntry.id, explicitConfirmation: true }),
-                                }, t('撤回', 'Retract'))
-                              : null)
-                        : h('div', { className: 'dp-slot-controls' },
-                            h('span', { className: 'subrow' },
-                              activeEntry ? dpValLabel(dimDef.dimension, keyDef.key, activeEntry.value) : t('未设置', 'Unset'))));
-                  }))))
-            : null;
-          dpCard = card(
-            t('动态用户画像 (ZHE-12)', 'Dynamic User Profile (ZHE-12)'),
-            statusLabel,
-            [
-              h('p', { className: 'scope-note', key: 'dp-note' },
-                canWrite
-                  ? t(
-                      '独立隔离于 ~/.tailor-profile/（三维封闭枚举，零自由文本，禁止自我验证，不触碰正式 ~/.tailor/ 规则库与同步目标）。切换全局选项会自动将同槽旧值标为已失效（被取代）。',
-                      'Isolated in ~/.tailor-profile/ (3D closed enums, zero free text, no self-validation; never touches ~/.tailor/ rules or sync targets). Changing a global option automatically marks prior entries in that slot as superseded.',
-                    )
-                  : t(
-                      '独立隔离于 ~/.tailor-profile/（三维封闭枚举，零自由文本，禁止自我验证）。当前面板仅提供只读展示。',
-                      'Isolated in ~/.tailor-profile/ (3D closed enums, zero free text, no self-validation). This view is strictly read-only.',
-                    )),
-              statGrid([
-                [t('已确认', 'Confirmed'), dp.totals.confirmed, t('仅显式确认可进入', 'Explicit user confirmation only')],
-                [t('观察中', 'Observing'), dp.totals.observing, t('不自动升级', 'Never auto-promotes')],
-                [t('已失效', 'Expired'), dp.totals.expired, t('停止引用', 'Stopped from use')],
-                [t('冲突暂停', 'Conflicts'), dp.totals.conflicts, t('等待人工核对', 'Paused for review')],
-              ], 'dp-stats'),
-              profileError
-                ? h('div', { className: 'dp-feedback', role: 'alert', key: 'dp-error' },
-                    t('保存失败：', 'Save failed: ') + (typeof profileError === 'string' ? profileError : t('请刷新后重试。', 'Refresh and try again.')))
-                : null,
-              dimGrid,
-              ...(dpEntries.length === 0
-                ? [empty(
-                    canWrite
-                      ? t('尚无动态画像记录。上方选择任意全局偏好即可显式确认并写入 ~/.tailor-profile/。', 'No dynamic profile entries yet. Pick any global option above to confirm and save to ~/.tailor-profile/.')
-                      : t('尚无动态画像记录。可通过 tailor user-profile observe|confirm 在隔离目录记录。', 'No dynamic profile entries yet. Use tailor user-profile observe|confirm against the isolated store.'),
-                    'dp-empty',
-                  )]
-                : dpEntries.map((item, i) => {
-                    const stateTone = item.effectiveState === 'confirmed'
-                      ? (item.conflict ? 'warn' : 'ok')
-                      : item.effectiveState === 'observing' ? 'accent' : 'muted';
-                    const reasonText = item.expireReason
-                      ? ' · ' + t('原因：', 'Reason: ') + dpLabel(cat && cat.expireReasons, item.expireReason, item.expireReason)
-                      : '';
-                    return h('div', { className: 'recurring-item', key: 'dp-' + (item.id || i) },
-                      h('div', { className: 'row' },
-                        h('span', null, dpDimLabel(item.dimension) + ' · ' + dpKeyLabel(item.dimension, item.key) + (english ? ': ' : '：') + dpValLabel(item.dimension, item.key, item.value)),
-                        pill(dpLabel(cat && cat.states, item.effectiveState, item.effectiveState), stateTone),
-                        pill(dpLabel(cat && cat.scopes, item.scope, item.scope), 'muted'),
-                        item.conflict ? pill(t('冲突暂停', 'Conflict'), 'warn') : null,
-                        canWrite
-                          ? h('span', { className: 'dp-actions' },
-                              (item.effectiveState === 'observing' || item.effectiveState === 'expired')
-                                ? h('button', {
-                                    type: 'button',
-                                    className: 'dp-btn dp-btn-primary dp-control',
-                                    id: 'dp-confirm-' + item.id,
-                                    disabled: profileBusy,
-                                    onClick: () => updateProfile({ action: 'confirm', id: item.id, explicitConfirmation: true }),
-                                  }, t('确认生效', 'Confirm'))
-                                : null,
-                              (item.effectiveState === 'observing' || item.effectiveState === 'confirmed')
-                                ? h('button', {
-                                    type: 'button',
-                                    className: 'dp-btn dp-btn-danger dp-control',
-                                    id: 'dp-expire-' + item.id,
-                                    disabled: profileBusy,
-                                    onClick: () => updateProfile({ action: 'retract', id: item.id, explicitConfirmation: true }),
-                                  }, item.effectiveState === 'observing' ? t('忽略', 'Dismiss') : t('撤回', 'Retract'))
-                                : null)
-                          : null),
-                      h('div', { className: 'subrow' },
-                        t('来源：', 'Source: ') + dpLabel(cat && cat.sourceKinds, item.sourceKind, item.sourceKind) +
-                        ' · ' + t('独立证据：', 'Evidence: ') + item.evidenceCount +
-                        ' · ' + t('可引用：', 'Usable: ') + (item.usable ? t('是', 'yes') : t('否', 'no')) +
-                        reasonText));
-                  })),
-            ],
-            'dynamic-profile',
-          );
-        }
+        const available = dp?.catalog?.cards && dp.revisions;
+        const writable = available && props.updateProfile && ['ready', 'uninitialized'].includes(dp.status);
+        const dpCard = card(t('动态用户画像', 'Dynamic user profile'),
+          writable ? t('仅本地保存 · 不同步', 'Local only · No sync') : t('只读', 'Read-only'),
+          h(React.Fragment, null,
+            h('p', { className: 'scope-note' },
+              t('只写客观的工作背景和协作特点。请勿填写性格判断、密钥、凭据或敏感原话。刚性指令请放入规则。',
+                'Describe work context and collaboration only. Omit personality labels, secrets, credentials and sensitive quotes. Keep binding instructions in Rules.')),
+            dp?.status === 'legacy'
+              ? h('div', { className: 'error-box', role: 'alert' }, t(
+                '检测到旧版画像，已保护原文件。请另行授权手动归档后再编辑。',
+                'Legacy profile protected. Authorize manual archiving separately before editing.'))
+              : (!available || dp.status === 'unavailable') && h('div', { className: 'error-box', role: 'alert' },
+                t('画像不可用，已停止写入。', 'Profile unavailable. Editing is disabled.')),
+            available && h('div', { className: 'grid cols-2 dp-grid' },
+              dp.catalog.cards.map(topic => profileTopic(topic, props)))),
+          'dynamic-profile');
         const cards = [];
         if (pr.totals.active_global_rules > 0) {
           for (const cat of CATS) {
@@ -943,7 +892,12 @@ window.__ModuleLoader__.load({
       const [saving, setSaving] = React.useState(false);
       const [saveError, setSaveError] = React.useState(false);
       const [profileSaving, setProfileSaving] = React.useState(false);
-      const [profileError, setProfileError] = React.useState('');
+      const [profileError, setProfileError] = React.useState(null);
+      const [drafts, setDrafts] = React.useState({});
+      function setDraft(card, draft) {
+        setDrafts(prev => ({ ...prev, [card]: draft }));
+        setProfileError(prev => prev?.card === card ? null : prev);
+      }
       const writing = React.useRef(false);
       const profileWriting = React.useRef(false);
       function changeLanguage(event) {
@@ -962,9 +916,10 @@ window.__ModuleLoader__.load({
       const session = React.useRef('');
 
       const load = React.useCallback(() => {
+        if (writing.current || profileWriting.current) return;
         const seq = ++loadSeq.current;
         setSaveError(false);
-        setProfileError('');
+        setProfileError(null);
         setLoading(true);
         setError(null);
         fetch(STATE_URL, { cache: 'no-store', headers: { Accept: 'application/json' } })
@@ -998,7 +953,7 @@ window.__ModuleLoader__.load({
       }, [load]);
 
       async function toggleRule(rule) {
-        if (writing.current || loading) return;
+        if (writing.current || profileWriting.current || loading) return;
         writing.current = true;
         setSaving(true);
         setSaveError(false);
@@ -1025,10 +980,10 @@ window.__ModuleLoader__.load({
       }
 
       async function updateProfile(payload) {
-        if (profileWriting.current || loading) return;
+        if (writing.current || profileWriting.current || loading || !session.current) return;
         profileWriting.current = true;
         setProfileSaving(true);
-        setProfileError('');
+        setProfileError(null);
         const seq = ++loadSeq.current;
         try {
           const response = await fetch('/tailor-dsh/api/profile', {
@@ -1041,22 +996,19 @@ window.__ModuleLoader__.load({
             body: JSON.stringify(payload),
           });
           if (!response.ok) {
-            let reason = '';
-            try {
-              const body = await response.json();
-              if (body && body.error) reason = body.error;
-            } catch { /* ignore non-JSON errors */ }
-            if (loadSeq.current === seq) setProfileError('HTTP ' + response.status + (reason ? ' ' + reason : ''));
+            if (loadSeq.current === seq) setProfileError({ card: payload.card, status: response.status });
             return;
           }
           const fresh = await response.json();
           const nextSession = response.headers?.get('X-Tailor-Session');
           if (loadSeq.current === seq) {
             if (nextSession) session.current = nextSession;
+            if (!fresh?.dynamic_profile) throw new Error('Invalid response');
+            setDraft(payload.card, null);
             setData(fresh);
           }
         } catch {
-          if (loadSeq.current === seq) setProfileError(true);
+          if (loadSeq.current === seq) setProfileError({ card: payload.card });
         } finally {
           profileWriting.current = false;
           if (loadSeq.current === seq) setProfileSaving(false);
@@ -1086,7 +1038,7 @@ window.__ModuleLoader__.load({
         body = h(RulesView, {
           data,
           filters,
-          toggleRule, busy: saving || loading,
+          toggleRule, busy: saving || profileSaving || loading,
           onFilters: (patch) => setFilters((prev) => Object.assign({}, prev, patch)),
         });
       } else if (tab === 'growth') {
@@ -1094,7 +1046,8 @@ window.__ModuleLoader__.load({
       } else if (tab === 'health') {
         body = h(HealthView, { data });
       } else if (tab === 'profile') {
-        body = h(ProfileView, { data, updateProfile, profileBusy: profileSaving || loading, profileError });
+        body = h(ProfileView, { data, drafts, setDraft, updateProfile: session.current ? updateProfile : null,
+          profileBusy: saving || profileSaving || loading, profileError });
       } else {
         body = h(OverviewView, { data, goTab, showRules: (state) => {
           setFilters({ q: '', scope: 'all', category: 'all', state });
@@ -1118,7 +1071,7 @@ window.__ModuleLoader__.load({
                   h('option', { value: 'en' }, 'English'))),
               data ? h('span', { className: 'chip' }, 'v' + data.version) : null,
               data ? h('span', { className: 'chip' }, t('数据生成 ', 'Generated ') + fmtTime(data.generated_at)) : null,
-              h('button', { className: 'btn', type: 'button', onClick: load, disabled: loading || saving }, loading ? t('刷新中…', 'Refreshing…') : t('刷新数据', 'Refresh')))),
+              h('button', { className: 'btn', type: 'button', onClick: load, disabled: loading || saving || profileSaving }, loading ? t('刷新中…', 'Refreshing…') : t('刷新数据', 'Refresh')))),
           h('nav', { className: 'tabs', 'aria-label': t('视图', 'Views'), role: 'tablist' },
             TABS.map((def, index) => h('button', {
               key: def[0],
@@ -1147,7 +1100,7 @@ window.__ModuleLoader__.load({
             typeof saveError === 'string' ? ' (' + saveError + ', ' + window.location.origin + ')' : null) : null,
           h('main', { key: tab, id: 'tailor-view', className: 'view', role: 'tabpanel', 'aria-labelledby': 'tailor-tab-' + tab }, body),
           h('footer', { className: 'footer' },
-            h('span', null, t('规则开关保存到本地。运行 tailor sync 更新目标文件。', 'Changes are saved locally. Run tailor sync to update the target files.')),
+            h('span', null, t('规则开关仅在本地生效。tailor sync 只同步规则。', 'Rule switches apply locally. Only rules are included in tailor sync.')),
             data ? h('span', { className: 'mono' }, data.home) : null)));
     }
 

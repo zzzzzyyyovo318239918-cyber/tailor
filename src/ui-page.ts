@@ -185,24 +185,24 @@ export const UI_PAGE = `<!doctype html>
   .rule-switch[aria-checked="true"] { background: linear-gradient(180deg, #10b981 0%, #059669 100%); border-color: rgba(52, 211, 153, 0.35); box-shadow: 0 0 12px rgba(16, 185, 129, 0.24); }
   .rule-switch[aria-checked="true"]::before { transform: translateX(18px); }
   .rule-switch:disabled { opacity: .5; cursor: default; }
-  .dp-dim-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
-  .dp-dim-card { border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); padding: 11px 12px; min-width: 0; }
-  .dp-dim-title { font-size: 13.5px; font-weight: 650; margin: 0 0 8px; }
-  .dp-slot { display: flex; flex-direction: column; gap: 5px; padding: 7px 0; border-top: 1px solid var(--line); }
-  .dp-slot:first-of-type { border-top: none; padding-top: 2px; }
-  .dp-slot-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; }
-  .dp-slot-label { font-weight: 560; color: var(--ink); }
-  .dp-slot-controls { display: flex; align-items: center; gap: 6px; }
-  .dp-select { flex: 1; min-width: 0; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--panel); color: var(--ink); font: inherit; font-size: 12.5px; padding: 4px 7px; }
-  .dp-select:disabled { opacity: .55; cursor: default; }
-  .dp-btn { border: 1px solid var(--line-strong); border-radius: 7px; background: var(--panel); color: var(--ink); font: inherit; font-size: 12px; padding: 3px 8px; cursor: pointer; white-space: nowrap; }
-  .dp-btn:hover { border-color: var(--accent-line); background: var(--panel-3); }
-  .dp-btn:disabled { opacity: .5; cursor: default; }
-  .dp-btn-primary { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-  .dp-btn-danger { border-color: var(--warn-line); color: var(--warn); }
+  .dp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  @container (max-width: 760px) { .dp-grid { grid-template-columns: 1fr; } }
+  .dp-card { min-width: 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: 11px; padding: 14px; }
+  .dp-card h3 { font-size: 15px; margin: 0 auto 0 0; }
+  .dp-card .card-note { margin: 5px 0; line-height: 1.55; }
+  .dp-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 9px 0; font-size: 14px; }
+  .dp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+  .dp-actions .card-note { margin-inline-start: auto; }
+  .dp-btn { min-height: 34px; padding: 5px 11px; }
+  .dp-btn:disabled { opacity: .55; cursor: default; }
+  .dp-primary { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .dp-editor { width: 100%; font: inherit; font-size: 14px; padding: 9px; border-radius: 8px; background: var(--panel); color: var(--ink); border: 1px solid var(--line-strong); resize: vertical; }
+  .dp-editor:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .dp-review { padding: 10px 12px; background: var(--panel); border-radius: 8px; margin-top: 12px; }
+  .dp-history { margin-top: 12px; font-size: 13px; }
+  .dp-history summary { cursor: pointer; color: var(--muted); }
+  .dp-history .card-note { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
   .dp-feedback { margin: 8px 0 10px; border-radius: 9px; background: var(--warn-soft); color: var(--warn); padding: 7px 10px; font-size: 12.5px; }
-  .dp-actions { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; }
-  @media (max-width: 1040px) { .dp-dim-grid { grid-template-columns: 1fr; } }
   @media (prefers-reduced-motion: no-preference) { .rule-switch { transition: background-color .16s, box-shadow .16s, border-color .16s; } .rule-switch::before { transition: transform .16s cubic-bezier(.22, 1, .36, 1); } }
   #rule-feedback, #snapshot { margin-bottom: 12px; border-radius: 9px; background: var(--warn-soft); color: var(--warn); padding: 8px 12px; font-size: 13px; }
   .error-box { border: 1px solid var(--danger); background: var(--danger-soft); color: var(--danger); border-radius: 11px; padding: 12px 14px; font-size: 13.5px; overflow-wrap: anywhere; }
@@ -322,6 +322,7 @@ export const UI_PAGE = `<!doctype html>
   var saving = false;
   var profileSaving = false;
   var profileFeedback = '';
+  var profileDrafts = Object.create(null);
   var tabsDef, CATS, CAT_LABELS, ACTIVITY;
   var english = false;
   try { english = localStorage.getItem('tailor.language') === 'en'; } catch (_) {}
@@ -342,7 +343,7 @@ export const UI_PAGE = `<!doctype html>
       : t('只读面板 · 通过 CLI 或 DSH skill 修改规则。', 'Read-only dashboard. Use the CLI or DSH skill to change rules.');
     document.getElementById('tabs').setAttribute('aria-label', t('视图', 'Views'));
     var refresh = document.getElementById('refresh');
-    refresh.textContent = refresh.disabled && !saving ? t('刷新中…', 'Refreshing…') : t('刷新数据', 'Refresh');
+    refresh.textContent = refresh.disabled && !saving && !profileSaving ? t('刷新中…', 'Refreshing…') : t('刷新数据', 'Refresh');
     var snapshot = document.getElementById('snapshot');
     if (!snapshot.hidden) snapshot.textContent = t('未能刷新，当前显示上次快照。请点击「刷新数据」重试。', 'Refresh failed. Showing the last snapshot. Select Refresh to try again.');
     tabsDef = [
@@ -1123,6 +1124,184 @@ export const UI_PAGE = `<!doctype html>
     view.appendChild(legacyCard);
   }
 
+  // Unsaved edits stay in this panel only, including across refreshes and language changes.
+  async function submitProfile(payload) {
+    var refresh = document.getElementById('refresh');
+    if (profileSaving || !profileWritable || refresh.disabled || !document.getElementById('snapshot').hidden) return;
+    profileSaving = true;
+    refresh.disabled = true;
+    profileFeedback = '';
+    render();
+    try {
+      var next = await window.__tailorSetProfile(payload);
+      var dp = next && next.dynamic_profile;
+      if (!dp || dp.status !== 'ready') throw new Error();
+      var current = dp.entries.find(function (entry) {
+        return entry.card === payload.card && entry.state === 'confirmed';
+      });
+      var rejected = payload.action === 'reject';
+      if (dp.revisions[payload.card] !== payload.baseRevision + (rejected ? 0 : 1)) throw new Error();
+      if (rejected) {
+        if (!dp.entries.some(function (e) { return e.id === payload.id && e.expireReason === 'rejected'; })) throw new Error();
+      } else if (payload.action === 'retract') {
+        if (current) throw new Error();
+      } else if (!current || (payload.text && current.text !== payload.text) ||
+                 (payload.id && current.derivedFrom !== payload.id)) throw new Error();
+      state = next;
+      delete profileDrafts[payload.card];
+    } catch (_) {
+      profileFeedback = payload.card;
+    } finally {
+      refresh.disabled = false;
+      profileSaving = false;
+      render();
+      if (writable) updateSwitches();
+      if (tab === 'profile') document.getElementById('dp-card-' + payload.card).focus({ preventScroll: true });
+    }
+  }
+
+  function renderProfileCard(dp, definition, canWrite) {
+    var key = definition.card;
+    var title = t(definition.zh, definition.en);
+    var revision = dp.revisions[key];
+    var entries = dp.entries.filter(function (item) { return item.card === key; });
+    var current = entries.find(function (item) { return item.state === 'confirmed'; });
+    var suggestions = entries.filter(function (item) { return item.state === 'observing'; });
+    var history = entries.filter(function (item) { return item.state === 'expired' && item.sourceKind === 'user-explicit'; }).reverse();
+    var draft = canWrite && profileDrafts[key];
+    var box = el('article', 'dp-card');
+    box.id = 'dp-card-' + key;
+    box.tabIndex = -1;
+    var head = el('div', 'dp-actions');
+    add(head, el('h3', '', title), current ? pill(t('已确认', 'Confirmed'), 'ok') : pill(t('选填', 'Optional')));
+    add(box, head, el('p', 'card-note', t(definition.descriptionZh, definition.descriptionEn)),
+      el('div', current ? 'dp-text' : 'dp-text card-note', current ? current.text : t('尚未填写', 'No entry yet')));
+
+    function control(label, action, onClick, style) {
+      var b = button(label, onClick, 'dp-btn ' + (style || ''));
+      b.id = 'dp-' + action + '-' + key;
+      b.disabled = profileSaving;
+      return b;
+    }
+
+    function begin(text, suggestionId, restoreId) {
+      profileDrafts[key] = { text: text, revision: revision, suggestionId: suggestionId, restoreId: restoreId };
+      profileFeedback = '';
+      render();
+      document.getElementById('dp-input-' + key).focus();
+    }
+
+    function send(action, fields) {
+      submitProfile(Object.assign({ action: action, card: key, baseRevision: revision, explicitConfirmation: true }, fields));
+    }
+
+    if (profileFeedback === key) {
+      var error = el('p', 'dp-feedback', t('未能确认更改。请刷新后核对内容，再试一次。', 'Could not confirm the change. Refresh and review before trying again.'));
+      error.setAttribute('role', 'alert');
+      box.appendChild(error);
+    }
+    if (draft) {
+      var stale = revision !== draft.revision || (!!draft.suggestionId && !suggestions.some(function (s) { return s.id === draft.suggestionId; }));
+      var editor = el('textarea', 'dp-editor');
+      editor.id = 'dp-input-' + key;
+      editor.rows = 5;
+      editor.value = draft.text;
+      editor.disabled = profileSaving;
+      editor.setAttribute('aria-label', title);
+      var count = el('span', 'card-note');
+      count.id = 'dp-count-' + key;
+      editor.setAttribute('aria-describedby', count.id);
+      var save = control(draft.suggestionId ? t('确认改写后采用', 'Accept edited version') : t('保存', 'Save'), 'save', function () {
+        if (save.disabled) return;
+        var fields = { text: normalized() };
+        if (draft.restoreId) fields.restoreId = draft.restoreId;
+        if (draft.suggestionId) fields.id = draft.suggestionId;
+        send(draft.suggestionId ? 'rewrite-accept' : 'save', fields);
+      }, 'dp-primary');
+      var cancel = control(t('取消', 'Cancel'), 'cancel', function () {
+        delete profileDrafts[key];
+        profileFeedback = '';
+        render();
+        document.getElementById('dp-card-' + key).focus({ preventScroll: true });
+      });
+      function normalized() {
+        return editor.value.replace(/\\r\\n?/g, '\\n').trim();
+      }
+      function validate() {
+        draft.text = editor.value;
+        var text = normalized();
+        var length = Array.from(text).length;
+        var invalid = !length || length > 400 || /[\\u0000-\\u0009\\u000b-\\u001f\\u007f-\\u009f\\ud800-\\udfff]/u.test(text);
+        count.textContent = length + ' / 400';
+        count.style.color = invalid && length ? 'var(--danger)' : '';
+        editor.setAttribute('aria-invalid', invalid ? 'true' : 'false');
+        save.disabled = profileSaving || invalid || stale;
+      }
+      editor.addEventListener('input', validate);
+      validate();
+      if (stale) {
+        add(box, el('p', 'dp-feedback', t('此卡或建议已更新。草稿已保留，请复制所需内容，取消后重新编辑。', 'This card or suggestion changed. Copy any draft text you need, cancel and edit again.')));
+      }
+      add(box, editor, add(el('div', 'dp-actions'), save, cancel, count));
+    } else if (canWrite) {
+      var actions = el('div', 'dp-actions');
+      add(actions, control(current ? t('编辑', 'Edit') : t('填写', 'Write'), 'edit', function () {
+        begin(current ? current.text : '');
+      }, 'dp-primary'));
+      if (current) add(actions, control(t('撤回', 'Retract'), 'retract', function () {
+        send('retract', { id: current.id });
+      }));
+      box.appendChild(actions);
+    }
+
+    suggestions.forEach(function (item) {
+      var review = el('div', 'dp-review');
+      add(review, pill(t('待审核建议', 'Suggested update'), 'warn'),
+        el('div', 'dp-text', item.text), el('div', 'card-note', t('依据 · ', 'Basis · ') + item.basis));
+      if (canWrite && !draft && item.baseRevision === revision) {
+        add(review, add(el('div', 'dp-actions'),
+          control(t('采用', 'Accept'), 'accept-' + item.id, function () { send('accept', { id: item.id }); }, 'dp-primary'),
+          control(t('改写后采用', 'Edit and accept'), 'rewrite-' + item.id, function () { begin(item.text, item.id); }),
+          control(t('驳回', 'Reject'), 'reject-' + item.id, function () { send('reject', { id: item.id }); })));
+      }
+      box.appendChild(review);
+    });
+    if (canWrite && history.length) {
+      var versions = el('details', 'dp-history');
+      versions.appendChild(el('summary', '', t('历史版本', 'History') + ' (' + history.length + ')'));
+      history.forEach(function (item) {
+        add(versions, el('div', 'card-note', fmtTime(item.createdAt) + ' UTC'),
+          el('div', 'dp-text', item.text));
+        if (!draft) versions.appendChild(control(t('载入草稿', 'Restore as draft'), 'restore-' + item.id, function () {
+          begin(item.text, undefined, item.id);
+        }));
+      });
+      box.appendChild(versions);
+    }
+    return box;
+  }
+
+  function renderDynamicProfile(view, dp) {
+    var ready = dp.status === 'ready' || dp.status === 'uninitialized';
+    var canWrite = ready && profileWritable && document.getElementById('snapshot').hidden;
+    var section = sectionCard(t('动态用户画像', 'User profile'), canWrite ? t('本地保存 · 不同步', 'Local only') : t('只读', 'Read-only'));
+    view.appendChild(section);
+    if (!ready || !dp.catalog || !Array.isArray(dp.catalog.cards)) {
+      var notice = dp.status === 'legacy'
+        ? t('检测到旧版画像。为保留原数据，已暂停写入。请先授权手动归档旧文件。', 'Legacy profile detected. Writes are blocked until you authorize manual archival.')
+        : t('画像暂不可用，请核对隔离存储后刷新。', 'Profile unavailable. Check the isolated store and refresh.');
+      add(section, el('div', 'dp-feedback', notice));
+      return;
+    }
+    add(section, el('p', 'scope-note', t(
+      '只记录客观工作背景与协作特征。请勿填写性格标签、凭据或敏感原话。行为要求请写入规则。',
+      'Describe work context and observable collaboration habits. Omit personality labels, secrets and sensitive quotes. Use Rules for instructions.'
+    )));
+    var grid = el('div', 'dp-grid');
+    dp.catalog.cards.forEach(function (definition) { grid.appendChild(renderProfileCard(dp, definition, canWrite)); });
+    section.appendChild(grid);
+  }
+
   function renderProfile(view) {
     var pr = state.profile;
     add(view, statGrid([
@@ -1138,252 +1317,7 @@ export const UI_PAGE = `<!doctype html>
     add(noteCard, el('p', 'scope-note', pr.scope_note));
     view.appendChild(noteCard);
 
-    var dp = state.dynamic_profile;
-    if (dp) {
-      var cat = dp.catalog || null;
-      var dimMap = {};
-      var keyMap = {};
-      var optMap = {};
-      if (cat && cat.dimensions) {
-        for (var cdi = 0; cdi < cat.dimensions.length; cdi += 1) {
-          var dimObj = cat.dimensions[cdi];
-          dimMap[dimObj.dimension] = t(dimObj.zh, dimObj.en);
-          for (var cki = 0; cki < dimObj.keys.length; cki += 1) {
-            var keyObj = dimObj.keys[cki];
-            keyMap[dimObj.dimension + '.' + keyObj.key] = t(keyObj.zh, keyObj.en);
-            for (var coi = 0; coi < keyObj.options.length; coi += 1) {
-              var optObj = keyObj.options[coi];
-              optMap[dimObj.dimension + '.' + keyObj.key + '=' + optObj.value] = t(optObj.zh, optObj.en);
-            }
-          }
-        }
-      }
-      function dpLabel(map, code, fallback) {
-        if (map && map[code]) return t(map[code].zh, map[code].en);
-        return fallback;
-      }
-      function dpDimLabel(dim) {
-        return dimMap[dim] || dim;
-      }
-      function dpKeyLabel(dim, key) {
-        return keyMap[dim + '.' + key] || key;
-      }
-      function dpValLabel(dim, key, value) {
-        return optMap[dim + '.' + key + '=' + value] || value;
-      }
-
-      var canWriteProfile = profileWritable && dp.status !== 'unavailable';
-      var dpStatusLabel = dp.status === 'ready'
-        ? (canWriteProfile ? t('已接入 · 隔离设置', 'Ready · Isolated settings') : t('已接入 · 只读', 'Ready · Read-only'))
-        : dp.status === 'unavailable'
-          ? t('暂不可用', 'Unavailable')
-          : (canWriteProfile ? t('未初始化 · 设置后自动创建', 'Uninitialized · Created on save') : t('预留槽 · 未初始化', 'Reserved slot · Uninitialized'));
-      var dpCard = sectionCard(
-        t('动态用户画像 (ZHE-12)', 'Dynamic User Profile (ZHE-12)'),
-        dpStatusLabel
-      );
-      add(dpCard, el(
-        'p',
-        'scope-note',
-        canWriteProfile
-          ? t(
-              '独立隔离于 ~/.tailor-profile/（三维封闭枚举，零自由文本，禁止自我验证，不触碰正式 ~/.tailor/ 规则库与同步目标）。切换全局选项会自动将同槽旧值标为已失效（被取代）。',
-              'Isolated in ~/.tailor-profile/ (3D closed enums, zero free text, no self-validation; never touches ~/.tailor/ rules or sync targets). Changing a global option automatically marks prior entries in that slot as superseded.'
-            )
-          : t(
-              '独立隔离于 ~/.tailor-profile/（三维封闭枚举，零自由文本，禁止自我验证）。当前面板仅提供只读展示。',
-              'Isolated in ~/.tailor-profile/ (3D closed enums, zero free text, no self-validation). This view is strictly read-only.'
-            )
-      ));
-      add(dpCard, statGrid([
-        [t('已确认', 'Confirmed'), dp.totals.confirmed, t('仅显式确认可进入', 'Explicit user confirmation only')],
-        [t('观察中', 'Observing'), dp.totals.observing, t('不自动升级', 'Never auto-promotes')],
-        [t('已失效', 'Expired'), dp.totals.expired, t('停止引用', 'Stopped from use')],
-        [t('冲突暂停', 'Conflicts'), dp.totals.conflicts, t('等待人工核对', 'Paused for review')]
-      ]));
-
-      if (profileFeedback) {
-        var fb = el('div', 'dp-feedback', profileFeedback);
-        fb.setAttribute('role', 'alert');
-        dpCard.appendChild(fb);
-      }
-
-      var dpEntries = dp.entries || [];
-      function runProfileChange(payload) {
-        if (!profileWritable || profileSaving) return;
-        profileSaving = true;
-        profileFeedback = '';
-        render();
-        Promise.resolve(window.__tailorSetProfile(payload)).then(function (next) {
-          state = next;
-          profileSaving = false;
-          render();
-        }, function (err) {
-          profileSaving = false;
-          profileFeedback = t('保存失败：', 'Save failed: ') + (err && err.message ? err.message : t('请刷新后重试。', 'Refresh and try again.'));
-          render();
-        });
-      }
-
-      if (cat && cat.dimensions && cat.dimensions.length > 0) {
-        var dimGrid = el('div', 'dp-dim-grid');
-        for (var dmi = 0; dmi < cat.dimensions.length; dmi += 1) {
-          var dimDef = cat.dimensions[dmi];
-          var dimCard = el('div', 'dp-dim-card');
-          dimCard.appendChild(el('div', 'dp-dim-title', t(dimDef.zh, dimDef.en)));
-          for (var ki = 0; ki < dimDef.keys.length; ki += 1) {
-            var keyDef = dimDef.keys[ki];
-            var slotRows = [];
-            for (var si = 0; si < dpEntries.length; si += 1) {
-              var se = dpEntries[si];
-              if (se.dimension === dimDef.dimension && se.key === keyDef.key && se.scope === 'global' && se.effectiveState !== 'expired') {
-                slotRows.push(se);
-              }
-            }
-            var confirmedRows = [];
-            for (var cr = 0; cr < slotRows.length; cr += 1) {
-              if (slotRows[cr].effectiveState === 'confirmed') confirmedRows.push(slotRows[cr]);
-            }
-            var hasSlotConflict = false;
-            for (var sc = 0; sc < slotRows.length; sc += 1) {
-              if (slotRows[sc].conflict) hasSlotConflict = true;
-            }
-            var activeEntry = !hasSlotConflict && confirmedRows.length === 1 ? confirmedRows[0] : null;
-            var slotBox = el('div', 'dp-slot');
-            var slotHead = el('div', 'dp-slot-head');
-            slotHead.appendChild(el('span', 'dp-slot-label', t(keyDef.zh, keyDef.en)));
-            if (hasSlotConflict) {
-              slotHead.appendChild(pill(t('冲突暂停', 'Conflict'), 'warn'));
-            } else if (activeEntry) {
-              slotHead.appendChild(pill(t('已确认', 'Confirmed'), 'ok'));
-            } else if (slotRows.length > 0) {
-              slotHead.appendChild(pill(t('观察中', 'Observing'), 'accent'));
-            } else {
-              slotHead.appendChild(pill(t('未设置', 'Unset'), 'muted'));
-            }
-            slotBox.appendChild(slotHead);
-
-            var controls = el('div', 'dp-slot-controls');
-            if (canWriteProfile) {
-              var sel = el('select', 'dp-select dp-control');
-              sel.id = 'dp-select-' + dimDef.dimension + '-' + keyDef.key;
-              sel.disabled = profileSaving;
-              sel.setAttribute('aria-label', t(dimDef.zh, dimDef.en) + ' - ' + t(keyDef.zh, keyDef.en));
-              var unsetOpt = el('option', null, t('— 未设置 —', '— Unset —'));
-              unsetOpt.value = '';
-              sel.appendChild(unsetOpt);
-              for (var oi = 0; oi < keyDef.options.length; oi += 1) {
-                var oDef = keyDef.options[oi];
-                var oEl = el('option', null, t(oDef.zh, oDef.en));
-                oEl.value = oDef.value;
-                sel.appendChild(oEl);
-              }
-              sel.value = activeEntry ? activeEntry.value : '';
-              (function (dimName, keyName) {
-                sel.addEventListener('change', function (ev) {
-                  var nextVal = ev && ev.target ? ev.target.value : '';
-                  if (!nextVal) return;
-                  runProfileChange({
-                    action: 'set',
-                    dimension: dimName,
-                    key: keyName,
-                    value: nextVal,
-                    explicitConfirmation: true
-                  });
-                });
-              })(dimDef.dimension, keyDef.key);
-              controls.appendChild(sel);
-              if (activeEntry) {
-                var rBtn = el('button', 'dp-btn dp-btn-danger dp-control', t('撤回', 'Retract'));
-                rBtn.type = 'button';
-                rBtn.id = 'dp-retract-' + dimDef.dimension + '-' + keyDef.key;
-                rBtn.disabled = profileSaving;
-                (function (entryId) {
-                  rBtn.addEventListener('click', function () {
-                    runProfileChange({ action: 'retract', id: entryId, explicitConfirmation: true });
-                  });
-                })(activeEntry.id);
-                controls.appendChild(rBtn);
-              }
-            } else {
-              controls.appendChild(el(
-                'span',
-                'subrow',
-                activeEntry ? dpValLabel(dimDef.dimension, keyDef.key, activeEntry.value) : t('未设置', 'Unset')
-              ));
-            }
-            slotBox.appendChild(controls);
-            dimCard.appendChild(slotBox);
-          }
-          dimGrid.appendChild(dimCard);
-        }
-        dpCard.appendChild(dimGrid);
-      }
-
-      if (dpEntries.length === 0) {
-        dpCard.appendChild(empty(
-          canWriteProfile
-            ? t('尚无动态画像记录。上方选择任意全局偏好即可显式确认并写入 ~/.tailor-profile/。', 'No dynamic profile entries yet. Pick any global option above to confirm and save to ~/.tailor-profile/.')
-            : t('尚无动态画像记录。可通过 tailor user-profile observe|confirm 在隔离目录记录。', 'No dynamic profile entries yet. Use tailor user-profile observe|confirm against the isolated store.')
-        ));
-      } else {
-        for (var di = 0; di < dpEntries.length; di += 1) {
-          var item = dpEntries[di];
-          var dBox = el('div', 'recurring-item');
-          var dRow = el('div', 'row');
-          var stateTone = item.effectiveState === 'confirmed'
-            ? (item.conflict ? 'warn' : 'ok')
-            : item.effectiveState === 'observing' ? 'accent' : 'muted';
-          add(dRow,
-            el('span', null, dpDimLabel(item.dimension) + ' · ' + dpKeyLabel(item.dimension, item.key) + '：' + dpValLabel(item.dimension, item.key, item.value)),
-            pill(dpLabel(cat && cat.states, item.effectiveState, item.effectiveState), stateTone),
-            pill(dpLabel(cat && cat.scopes, item.scope, item.scope), 'muted'),
-            item.conflict ? pill(t('冲突暂停', 'Conflict'), 'warn') : null
-          );
-          if (canWriteProfile) {
-            var actions = el('span', 'dp-actions');
-            if (item.effectiveState === 'observing' || item.effectiveState === 'expired') {
-              var cBtn = el('button', 'dp-btn dp-btn-primary dp-control', t('确认生效', 'Confirm'));
-              cBtn.type = 'button';
-              cBtn.id = 'dp-confirm-' + item.id;
-              cBtn.disabled = profileSaving;
-              (function (entryId) {
-                cBtn.addEventListener('click', function () {
-                  runProfileChange({ action: 'confirm', id: entryId, explicitConfirmation: true });
-                });
-              })(item.id);
-              actions.appendChild(cBtn);
-            }
-            if (item.effectiveState === 'observing' || item.effectiveState === 'confirmed') {
-              var xBtn = el('button', 'dp-btn dp-btn-danger dp-control', item.effectiveState === 'observing' ? t('忽略', 'Dismiss') : t('撤回', 'Retract'));
-              xBtn.type = 'button';
-              xBtn.id = 'dp-expire-' + item.id;
-              xBtn.disabled = profileSaving;
-              (function (entryId) {
-                xBtn.addEventListener('click', function () {
-                  runProfileChange({ action: 'retract', id: entryId, explicitConfirmation: true });
-                });
-              })(item.id);
-              actions.appendChild(xBtn);
-            }
-            if (actions.children.length > 0) dRow.appendChild(actions);
-          }
-          var reasonText = item.expireReason
-            ? ' · ' + t('原因：', 'Reason: ') + dpLabel(cat && cat.expireReasons, item.expireReason, item.expireReason)
-            : '';
-          add(dBox, dRow, el(
-            'div',
-            'subrow',
-            t('来源：', 'Source: ') + dpLabel(cat && cat.sourceKinds, item.sourceKind, item.sourceKind) +
-            ' · ' + t('独立证据：', 'Evidence: ') + item.evidenceCount +
-            ' · ' + t('可引用：', 'Usable: ') + (item.usable ? t('是', 'yes') : t('否', 'no')) +
-            reasonText
-          ));
-          dpCard.appendChild(dBox);
-        }
-      }
-      view.appendChild(dpCard);
-    }
+    if (state.dynamic_profile) renderDynamicProfile(view, state.dynamic_profile);
 
     if (pr.totals.active_global_rules === 0) {
       view.appendChild(empty(t('还没有 active 的全局规则。', 'No active global rules yet.')));

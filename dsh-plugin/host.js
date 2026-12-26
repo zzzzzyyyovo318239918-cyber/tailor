@@ -1,5 +1,5 @@
 /**
- * Local dashboard reads plus explicit rule state changes from the DSH panel.
+ * Local dashboard with explicit rule switches and isolated profile edits.
  */
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -110,21 +110,25 @@ async function updateProfile(req, res, options, session) {
   const desktop = !origin || origin === 'null' || origin === 'dsh-app://app';
   if (!local.includes(req.socket.remoteAddress)) return sendJson(res, 403, { error: 'Local only' });
   if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host ?? '')) return sendJson(res, 403, { error: 'Host' });
-  if (desktop ? req.headers['x-tailor-session'] !== session : origin !== `${scheme}://${host}`) {
-    return sendJson(res, 403, { error: desktop ? 'Session' : 'Origin' });
-  }
+  if (!desktop && origin !== `${scheme}://${host}`) return sendJson(res, 403, { error: 'Origin' });
+  if (req.headers['x-tailor-session'] !== session) return sendJson(res, 403, { error: 'Session' });
   if (req.headers['x-tailor-panel'] !== 'profile' || req.headers['content-type'] !== 'application/json') {
     return sendJson(res, 403, { error: 'Request headers' });
   }
-  let body = '';
-  req.setEncoding('utf8');
-  for await (const chunk of req) {
-    body += chunk;
-    if (body.length > 1024) return sendJson(res, 413, { error: 'Request too large.' });
+  // Count wire bytes before decoding. Reject malformed UTF-8 instead of saving replacement characters.
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    bytes += chunk.length;
+    if (bytes > 8192) {
+      req.resume();
+      return sendJson(res, 413, { error: 'Request too large.' });
+    }
+    chunks.push(chunk);
   }
   let parsed;
   try {
-    parsed = JSON.parse(body);
+    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
   } catch {
     return sendJson(res, 400, { error: 'Invalid dynamic profile input.' });
   }
@@ -132,9 +136,10 @@ async function updateProfile(req, res, options, session) {
   const version = fs.statSync(file).mtimeMs;
   const { setPanelProfile } = await import(`${pathToFileURL(file).href}?build=${version}`);
   try {
-    setPanelProfile(options.env, options.cwd, parsed);
+    setPanelProfile(options.env, options.cwd, parsed, Date.now(), options.home);
   } catch (error) {
-    return sendJson(res, 400, { error: error instanceof Error ? error.message : 'Invalid dynamic profile request.' });
+    const conflict = error?.message === 'Dynamic profile changed. Refresh and review before saving.';
+    return sendJson(res, conflict ? 409 : 400, { error: conflict ? error.message : 'Invalid or unavailable profile.' });
   }
   sendJson(res, 200, await buildState(options), { 'X-Tailor-Session': session });
 }

@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { runCli } from '../dist/cli.js';
 import { buildUiState, startUiServer } from '../dist/ui.js';
 import { UI_PAGE } from '../dist/ui-page.js';
+import { dynamicProfileStore } from '../dist/dynamic-profile.js';
+import { setPanelProfile } from '../dist/panel-profile.js';
 import vm from 'node:vm';
 
 test('panel switches language across views and saves only explicit rule changes', async () => {
@@ -70,7 +72,10 @@ function makeEnv() {
   const home = path.join(root, 'tailor-home');
   const userHome = path.join(root, 'user-home');
   fs.mkdirSync(userHome, { recursive: true });
-  const env = { ...process.env, TAILOR_HOME: home, USERPROFILE: userHome, HOME: userHome };
+  const env = {
+    ...process.env, TAILOR_HOME: home, USERPROFILE: userHome, HOME: userHome,
+    TAILOR_PROFILE_HOME: path.join(root, 'profile-home'), TAILOR_PILOT_HOME: path.join(root, 'pilot-home'),
+  };
   delete env.DSH_HOME;
   delete env.CODEX_HOME;
   delete env.CLAUDE_CONFIG_DIR;
@@ -396,126 +401,210 @@ test('tailor ui starts from the CLI entry and serves /api/state', async () => {
   }
 });
 
-test('buildUiState exposes read-only dynamic_profile reservation without mutating stores', () => {
+function profileFixture() {
   const t = makeEnv();
   seed(t.home, t.run, t.root);
-  const profileHome = path.join(t.root, 'dynamic-profile-home');
-  const env = { ...t.env, TAILOR_PROFILE_HOME: profileHome };
+  const home = t.env.TAILOR_PROFILE_HOME;
+  const store = dynamicProfileStore(home, t.env, t.root);
+  const snapshot = () => buildUiState({ home: t.home, env: t.env, cwd: t.root });
+  const save = payload => {
+    setPanelProfile(t.env, t.root, { ...payload });
+    return snapshot();
+  };
+  const observe = (card, text, baseRevision = 0, basis = 'Reviewed a sample task.') => {
+    store.apply({ action: 'observe', card, text, basis, baseRevision, originId: crypto.randomUUID() });
+    return snapshot().dynamic_profile.entries.find(entry => entry.state === 'observing' && entry.text === text).id;
+  };
+  return { ...t, profileHome: home, snapshot, save, observe };
+}
 
-  const uninit = buildUiState({ home: t.home, env, cwd: t.root });
-  assert.equal(uninit.dynamic_profile.status, 'uninitialized');
-  assert.equal(uninit.dynamic_profile.writeEnabled, false);
-  assert.deepEqual(uninit.dynamic_profile.grants, []);
-  assert.deepEqual(uninit.dynamic_profile.dimensions, ['communication', 'workflow', 'expertise']);
-  assert.equal(fs.existsSync(profileHome), false);
+const painted = () => new Promise(resolve => setImmediate(resolve));
 
-  const obs = runCli(['user-profile', 'observe', '--json'], {
-    env,
-    cwd: t.root,
-    readStdin: () => JSON.stringify({
-      dimension: 'communication',
-      key: 'answer-order',
-      value: 'conclusion-first',
-      scope: 'global',
-      originId: crypto.randomUUID(),
-    }),
-  });
-  assert.equal(obs.exitCode, 0);
+async function mountProfile(snapshot, setProfile, cached = false) {
+  const nodes = new Map();
+  class Element {
+    children = [];
+    style = { setProperty() {} };
+    constructor(tag) { this.tag = tag; }
+    set id(value) { this.name = value; nodes.set(value, this); }
+    get id() { return this.name; }
+    appendChild(child) { this.children.push(child); }
+    removeChild() { this.children.shift(); }
+    get firstChild() { return this.children[0]; }
+    addEventListener(type, handler) { this[type] = handler; }
+    setAttribute(key, value) { this[key] = value; }
+    focus() {}
+    set innerHTML(_) { assert.fail('Dynamic text must not use markup'); }
+  }
+  for (const [, id] of UI_PAGE.matchAll(/ id="([^"]+)"/g)) new Element('static').id = id;
+  const document = {
+    documentElement: {},
+    getElementById: id => nodes.get(id),
+    createElement: tag => new Element(tag),
+    createTextNode: textContent => ({ textContent }),
+    querySelector: () => new Element('q'),
+    querySelectorAll: () => [],
+  };
+  const window = {
+    __tailorLoadState: () => ({ ok: true, snapshot: cached, json: async () => snapshot() }),
+    ...(setProfile ? { __tailorSetProfile: setProfile } : {}),
+  };
+  vm.runInNewContext(UI_PAGE.split('<script>')[1].split('</script>')[0], { document, window });
+  await painted();
+  nodes.get('tab-profile').click();
+  function flatten(node) {
+    return [node, ...(node.children ?? []).flatMap(flatten)];
+  }
+  const view = () => flatten(nodes.get('view'));
+  const get = id => view().find(n => n.id === 'dp-' + id);
+  const type = (key, value) => {
+    const input = get('input-' + key);
+    input.value = value;
+    input.input();
+  };
+  const refresh = async () => {
+    nodes.get('refresh').click();
+    await painted();
+  };
+  return { nodes, view, get, type, refresh };
+}
 
-  const ready = buildUiState({ home: t.home, env, cwd: t.root });
-  assert.equal(ready.dynamic_profile.status, 'ready');
-  assert.equal(ready.dynamic_profile.writeEnabled, false);
-  assert.equal(ready.dynamic_profile.totals.observing, 1);
-  assert.equal(ready.dynamic_profile.totals.usable, 0);
-  assert.equal(ready.dynamic_profile.catalog.dimensions.length, 3);
+test('read-only profile snapshot has four empty cards, and Web and cached views never expose editing', async () => {
+  const t = profileFixture();
+  const empty = t.snapshot().dynamic_profile;
+  assert.equal(empty.status, 'uninitialized');
+  assert.equal(empty.writeEnabled, false);
+  assert.deepEqual(empty.grants, []);
+  assert.deepEqual(empty.catalog.cards.map(c => c.card), ['background', 'collaboration', 'cognition', 'boundaries']);
+  assert.ok(empty.catalog.cards.every(c => c.zh && c.en && c.descriptionZh && c.descriptionEn));
+  assert.equal(fs.existsSync(t.profileHome), false);
+  const text = '<script>alert(1)</script>';
+  const basis = '<img src=x onerror=alert(2)>'.padEnd(120, '中');
+  assert.throws(() => t.observe('background', text, 0, basis + 'a'));
+  assert.equal(fs.existsSync(t.profileHome), false);
+  t.observe('background', text, 0, basis);
+  const before = treeSnapshot(t.root);
+  assert.equal(t.snapshot().dynamic_profile.totals.observing, 1);
+  assert.equal(t.snapshot().dynamic_profile.totals.confirmed, 0);
+  for (const ui of [await mountProfile(t.snapshot), await mountProfile(t.snapshot, t.save, true)]) {
+    assert.equal(ui.view().filter(n => n.className === 'dp-card').length, 4);
+    assert.ok(ui.view().some(n => n.textContent === text));
+    assert.ok(ui.view().some(n => n.textContent?.includes(basis)));
+    assert.ok(!ui.view().some(n => ['textarea', 'select', 'button', 'script', 'img'].includes(n.tag)));
+  }
+  assert.deepEqual(treeSnapshot(t.root), before);
+  assert.doesNotMatch(UI_PAGE, /window\.__tailorSetProfile\s*=(?!=)|innerHTML|dp-select/);
 });
 
-test('UI page keeps Web profile read-only and invokes __tailorSetProfile only when host provides it', async () => {
-  function mountPage(state, setProfile) {
-    const nodes = new Map();
-    const allElements = [];
-    class Element {
-      children = [];
-      style = { setProperty() {} };
-      constructor(tag) { this.tag = tag; allElements.push(this); }
-      set id(value) { this.name = value; nodes.set(value, this); }
-      get id() { return this.name; }
-      appendChild(child) { this.children.push(child); }
-      removeChild() { this.children.shift(); }
-      get firstChild() { return this.children[0]; }
-      addEventListener(type, handler) { this[type] = handler; }
-      setAttribute(key, value) { this[key] = value; }
-      focus() {}
-    }
-    for (const [, id] of UI_PAGE.matchAll(/ id="([^"]+)"/g)) new Element('static').id = id;
-    const document = {
-      documentElement: {},
-      getElementById: id => nodes.get(id),
-      createElement: tag => new Element(tag),
-      createTextNode: textContent => ({ textContent }),
-      querySelector: () => new Element('q'),
-      querySelectorAll: () => [...nodes.values()].filter(node => node.role === 'switch'),
-    };
-    const window = {
-      __tailorLoadState: () => ({ ok: true, json: async () => state }),
-      ...(setProfile ? { __tailorSetProfile: setProfile } : {}),
-    };
-    vm.runInNewContext(UI_PAGE.split('<script>')[1].split('</script>')[0], { document, window });
-    return { nodes, allElements };
-  }
-
-  const t = makeEnv();
-  const profileHome = path.join(t.root, 'profile-home');
-  const env = { ...t.env, TAILOR_PROFILE_HOME: profileHome };
-  seed(t.home, t.run, t.root);
-  const state = buildUiState({ home: t.home, env, cwd: t.root });
-
-  // Web mode: no __tailorSetProfile -> zero profile selects or write buttons.
-  const web = mountPage(state, null);
-  await new Promise(resolve => setImmediate(resolve));
-  web.nodes.get('tab-profile').click();
-  assert.equal(web.allElements.filter(e => typeof e.id === 'string' && e.id.startsWith('dp-select-')).length, 0);
-  assert.equal(web.allElements.filter(e => typeof e.id === 'string' && (e.id.startsWith('dp-retract-') || e.id.startsWith('dp-confirm-'))).length, 0);
-  assert.equal(fs.existsSync(profileHome), false);
-
-  // MCP writable mode: explicit select invokes __tailorSetProfile once.
+test('profile edits require explicit save, preserve Unicode drafts and restore only on confirmation', async () => {
+  const t = profileFixture();
+  const before = homeSnapshot(t.home);
   const calls = [];
-  const mcp = mountPage(state, async payload => {
-    calls.push(payload);
-    return {
-      ...state,
-      dynamic_profile: {
-        ...state.dynamic_profile,
-        status: 'ready',
-        totals: { ...state.dynamic_profile.totals, total: 1, confirmed: 1, usable: 1 },
-        entries: [{
-          id: 'dp-1',
-          dimension: payload.dimension,
-          key: payload.key,
-          value: payload.value,
-          scope: 'global',
-          effectiveState: 'confirmed',
-          conflict: false,
-          sourceKind: 'user-explicit',
-          evidenceCount: 0,
-          usable: true,
-          expireReason: null,
-        }],
-      },
-    };
+  const ui = await mountProfile(t.snapshot, async change => {
+    calls.push({ ...change });
+    return t.save(change);
   });
-  await new Promise(resolve => setImmediate(resolve));
-  mcp.nodes.get('tab-profile').click();
-  const sel = mcp.nodes.get('dp-select-communication-answer-order');
-  assert.ok(sel);
-  sel.change({ target: { value: 'conclusion-first' } });
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(calls.map(c => ({ ...c })), [{
-    action: 'set',
-    dimension: 'communication',
-    key: 'answer-order',
-    value: 'conclusion-first',
-    explicitConfirmation: true,
-  }]);
-  assert.ok(mcp.nodes.get('dp-retract-communication-answer-order'));
+  const { get, type, nodes } = ui;
+  get('edit-cognition').click();
+  type('cognition', 'Draft for another card');
+  get('edit-background').click();
+  for (const invalid of ['   ', 'a\x00b', '\ud800', '🍀'.repeat(401)]) {
+    type('background', invalid);
+    assert.ok(get('save-background').disabled);
+  }
+  const text = '🍀'.repeat(396) + '\nabc';
+  type('background', '  ' + text + ' ');
+  assert.equal(get('count-background').textContent, '400 / 400');
+  assert.equal(get('save-background').disabled, false);
+  nodes.get('language').value = 'en';
+  nodes.get('language').change();
+  await ui.refresh();
+  assert.equal(get('input-background').value.trim(), text);
+  assert.equal(get('input-cognition').value, 'Draft for another card');
+  assert.equal(get('save-background').textContent, 'Save');
+  assert.equal(calls.length, 0);
+  const save = get('save-background');
+  save.click();
+  save.click();
+  await painted();
+  assert.deepEqual(calls, [{ action: 'save', card: 'background', text, baseRevision: 0, explicitConfirmation: true }]);
+  const original = t.snapshot().dynamic_profile.entries[0];
+  get('edit-background').click();
+  type('background', 'unsaved');
+  get('cancel-background').click();
+  assert.equal(calls.length, 1);
+  get('edit-background').click();
+  type('background', 'Updated context');
+  get('save-background').click();
+  await painted();
+  get('retract-background').click();
+  await painted();
+  assert.equal(t.snapshot().dynamic_profile.totals.confirmed, 0);
+  get('restore-' + original.id + '-background').click();
+  assert.equal(get('input-background').value, text);
+  assert.equal(calls.length, 3);
+  get('save-background').click();
+  await painted();
+  assert.equal(calls[3].restoreId, original.id);
+  assert.equal(t.snapshot().dynamic_profile.entries.find(e => e.state === 'confirmed').text, text);
+  assert.equal(get('input-cognition').value, 'Draft for another card');
+  assert.equal(t.snapshot().dynamic_profile.revisions.cognition, 0);
+  assert.deepEqual(homeSnapshot(t.home), before);
+});
+
+test('profile review accepts, edits or rejects a specific proposal without applying other suggestions', async () => {
+  const t = profileFixture();
+  const first = t.observe('cognition', 'First suggestion');
+  const second = t.observe('cognition', 'Second suggestion');
+  const third = t.observe('collaboration', 'Third suggestion');
+  const stale = t.observe('collaboration', 'Stale suggestion');
+  const calls = [];
+  const ui = await mountProfile(t.snapshot, change => {
+    calls.push({ ...change });
+    return t.save(change);
+  });
+  ui.get('reject-' + first + '-cognition').click();
+  await painted();
+  assert.equal(t.snapshot().dynamic_profile.totals.confirmed, 0);
+  ui.get('accept-' + second + '-cognition').click();
+  await painted();
+  ui.get('rewrite-' + third + '-collaboration').click();
+  assert.equal(ui.get('input-collaboration').value, 'Third suggestion');
+  ui.type('collaboration', 'Edited suggestion');
+  assert.equal(calls.length, 2);
+  ui.get('save-collaboration').click();
+  await painted();
+  assert.deepEqual(calls.map(c => c.action), ['reject', 'accept', 'rewrite-accept']);
+  assert.ok(calls.every(c => c.explicitConfirmation === true && c.baseRevision === 0));
+  assert.equal(calls[1].text, undefined);
+  assert.equal(calls[2].text, 'Edited suggestion');
+  assert.equal(calls[2].id, third);
+  assert.equal(ui.get('accept-' + stale + '-collaboration'), undefined);
+  assert.equal(t.snapshot().dynamic_profile.totals.confirmed, 2);
+});
+
+test('legacy data, write errors and concurrent edits cannot silently replace profile content', async () => {
+  const t = profileFixture();
+  const ui = await mountProfile(t.snapshot, () => { throw new Error('private error'); });
+  ui.get('edit-boundaries').click();
+  ui.type('boundaries', 'Draft');
+  ui.get('save-boundaries').click();
+  await painted();
+  assert.equal(ui.get('input-boundaries').value, 'Draft');
+  assert.ok(ui.view().some(n => n.role === 'alert'));
+  assert.ok(!ui.view().some(n => n.textContent?.includes('private error')));
+  t.save({ action: 'save', card: 'boundaries', text: 'Changed elsewhere', baseRevision: 0, explicitConfirmation: true });
+  await ui.refresh();
+  assert.equal(ui.get('input-boundaries').value, 'Draft');
+  assert.equal(ui.get('save-boundaries').disabled, true);
+  assert.ok(ui.view().some(n => n.textContent === 'Changed elsewhere'));
+
+  const old = profileFixture();
+  fs.mkdirSync(old.profileHome);
+  fs.writeFileSync(path.join(old.profileHome, 'dynamic-profile.json'), JSON.stringify({ version: 1, entries: [] }));
+  const before = treeSnapshot(old.root);
+  const legacy = await mountProfile(old.snapshot, old.save);
+  assert.ok(legacy.view().some(n => n.textContent?.includes('旧版画像')));
+  assert.equal(legacy.get('edit-background'), undefined);
+  assert.deepEqual(treeSnapshot(old.root), before);
 });

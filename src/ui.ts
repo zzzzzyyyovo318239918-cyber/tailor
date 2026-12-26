@@ -153,7 +153,7 @@ export function buildUiState(options: UiStateOptions): UiState {
   const prune = buildPruneReport({ home, env: options.env, cwd: options.cwd, now });
   const doctor = runDoctor({ home, env: options.env, cwd: options.cwd });
   const profile = buildProfile(home, now);
-  const dynamic_profile = buildDynamicProfileUiSnapshot(options.env, options.cwd, now.getTime());
+  const dynamic_profile = buildDynamicProfileUiSnapshot(options.env, options.cwd, home);
   return {
     version: VERSION,
     generated_at: nowIso(now),

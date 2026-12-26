@@ -1,5 +1,7 @@
 import test from 'node:test';
 import vm from 'node:vm';
+import { randomUUID } from 'node:crypto';
+import { dynamicProfileStore } from '../dist/dynamic-profile.js';
 import { buildUiState } from '../dist/ui.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -27,7 +29,8 @@ function makeEnv() {
   const home = path.join(root, 'tailor-home');
   const userHome = path.join(root, 'user-home');
   fs.mkdirSync(userHome, { recursive: true });
-  const env = { ...process.env, TAILOR_HOME: home, USERPROFILE: userHome, HOME: userHome };
+  const env = { ...process.env, TAILOR_HOME: home, USERPROFILE: userHome, HOME: userHome,
+    TAILOR_PROFILE_HOME: path.join(root, 'profile-home'), TAILOR_PILOT_HOME: path.join(root, 'pilot-home') };
   delete env.DSH_HOME;
   delete env.CODEX_HOME;
   delete env.CLAUDE_CONFIG_DIR;
@@ -95,7 +98,7 @@ test('plugin manifest, locales, icon and client entry are valid', () => {
   assert.match(client, /ctx\.slots\.inject\('sidebar\.panellist'/);
   assert.match(client, /name: 'sidebar\.panellist'/);
   assert.match(client, /id: 'tailor'/);
-  assert.ok(!/innerHTML\s*=/.test(client), 'client must not assign innerHTML');
+  assert.doesNotMatch(client, /innerHTML|dangerouslySetInnerHTML/i);
   assert.ok(!/https?:\/\//.test(client), 'client must not load external assets');
   const check = spawnSync(process.execPath, ['--check', clientPath], { encoding: 'utf8' });
   assert.equal(check.status, 0, check.stderr);
@@ -310,7 +313,7 @@ test('state route reports a friendly error for uninitialized home and missing bu
   }
 });
 
-test('DSH Manual tab renders ZHE-12 bilingual profile settings and calls POST /tailor-dsh/api/profile', async () => {
+test('DSH Manual keeps bilingual drafts, renders literal text and explicitly reviews isolated profile changes', async () => {
   async function mountPanel(data, fetchImpl) {
     let panel, effect, cursor, nodes;
     const slots = [];
@@ -331,7 +334,8 @@ test('DSH Manual tab renders ZHE-12 bilingual profile settings and calls POST /t
       createElement(type, props = {}, ...children) {
         if (typeof type === 'function') return type(props);
         const node = { ...props, tag: type, children, focus() {} };
-        if (node.ref) {
+        if (typeof node.ref === 'function') node.ref(node);
+        else if (node.ref) {
           node.ref.current = node;
           node.querySelectorAll = () => nodes.filter(n => n.role === 'tab');
         }
@@ -366,110 +370,145 @@ test('DSH Manual tab renders ZHE-12 bilingual profile settings and calls POST /t
   }
 
   const t = makeEnv();
-  const profileHome = path.join(t.root, 'profile-home');
-  const env = { ...t.env, TAILOR_PROFILE_HOME: profileHome };
+  const env = t.env;
   assert.equal(runCli(['init'], { env, cwd: t.root }).exitCode, 0);
-  const uninitData = buildUiState({ home: t.home, env, cwd: t.root });
-  const requests = [];
-  const uninit = await mountPanel(uninitData, async (url, init) => {
-    requests.push({ url, init });
+  const store = dynamicProfileStore(env.TAILOR_PROFILE_HOME, env, t.root);
+  const snapshot = () => buildUiState({ home: t.home, env, cwd: t.root });
+  const posts = [];
+  const { render } = await mountPanel(snapshot(), async (url, init) => {
+    if (url === PROFILE_PATH) {
+      posts.push(init);
+      try { store.apply(JSON.parse(init.body)); }
+      catch { return { ok: false, status: 409 }; }
+    }
     return {
       ok: true,
       headers: { get: () => 'sess-1' },
-      text: async () => JSON.stringify(uninitData),
-      json: async () => uninitData,
+      text: async () => JSON.stringify(snapshot()),
+      json: async () => snapshot(),
     };
   });
-  let nodes = uninit.render();
-  nodes.find(n => n.role === 'tab' && n.children[0] === '说明书').onClick();
-  nodes = uninit.render();
-  assert.ok(hasText(nodes, '动态用户画像 (ZHE-12)'));
-  assert.ok(hasText(nodes, '未初始化 · 设置后自动创建'));
-  assert.ok(hasText(nodes, '沟通偏好'));
-  assert.ok(hasText(nodes, '工作习惯'));
-  assert.ok(hasText(nodes, '解释深度（按领域）'));
-  assert.equal(nodes.filter(n => n.role === 'switch').length, 0);
-
-  // Trigger a global preference selection and confirm isolated POST header & payload.
-  const orderSelect = nodes.find(n => n.id === 'dp-select-communication-answer-order');
-  assert.ok(orderSelect);
-  orderSelect.onChange({ target: { value: 'conclusion-first' } });
-  await new Promise(resolve => setImmediate(resolve));
-  const postCall = requests.find(r => r.url === PROFILE_PATH);
-  assert.ok(postCall);
-  assert.equal(postCall.init.method, 'POST');
-  assert.equal(postCall.init.headers['X-Tailor-Panel'], 'profile');
-  assert.equal(postCall.init.headers['X-Tailor-Session'], 'sess-1');
-  assert.deepEqual(JSON.parse(postCall.init.body), {
-    action: 'set',
-    dimension: 'communication',
-    key: 'answer-order',
-    value: 'conclusion-first',
-    explicitConfirmation: true,
-  });
-
-  // Switch to EN and assert zero CJK characters leak across the Manual tab.
-  nodes = uninit.render();
-  nodes.find(n => n.tag === 'select' && n.value === 'zh').onChange({ target: { value: 'en' } });
-  nodes = uninit.render();
-  assert.ok(hasText(nodes, 'Dynamic User Profile (ZHE-12)'));
-  assert.ok(hasText(nodes, 'Communication'));
-  assert.ok(hasText(nodes, 'Explanation Depth'));
-  assert.ok(!nodes.some(n => n.children.some(c => typeof c === 'string' && /[\u4e00-\u9fff]/.test(c) && c !== '简体中文')));
-
-  const readyData = {
-    ...uninitData,
-    dynamic_profile: {
-      ...uninitData.dynamic_profile,
-      status: 'ready',
-      totals: { total: 2, confirmed: 1, observing: 1, expired: 0, conflicts: 1, usable: 0 },
-      entries: [
-        {
-          id: 'dp-1',
-          dimension: 'communication',
-          key: 'answer-order',
-          value: 'conclusion-first',
-          scope: 'global',
-          effectiveState: 'confirmed',
-          conflict: true,
-          sourceKind: 'user-explicit',
-          evidenceCount: 1,
-          usable: false,
-          expireReason: null,
-        },
-        {
-          id: 'dp-2',
-          dimension: 'workflow',
-          key: 'edit-mode',
-          value: 'plan-before-edit',
-          scope: 'global',
-          effectiveState: 'observing',
-          conflict: false,
-          sourceKind: 'work-signal',
-          evidenceCount: 2,
-          usable: false,
-          expireReason: null,
-        },
-      ],
-    },
+  const byId = id => render().find(n => n.id === id);
+  const input = value => byId('dp-text-background').onChange({ target: { value } });
+  const refresh = async () => {
+    render().find(n => n.children[0] === 'Refresh').onClick();
+    await new Promise(resolve => setImmediate(resolve));
   };
-  const ready = await mountPanel(readyData);
-  nodes = ready.render();
-  nodes.find(n => n.role === 'tab' && n.children[0] === '说明书').onClick();
-  nodes = ready.render();
-  assert.ok(hasText(nodes, '已接入 · 隔离设置'));
-  assert.ok(hasText(nodes, '沟通偏好 · 回答顺序：先给结论'));
-  assert.ok(hasText(nodes, '工作习惯 · 修改前节奏：先出方案再改'));
-  assert.ok(hasText(nodes, '冲突暂停'));
-  assert.ok(nodes.some(n => n.id === 'dp-confirm-dp-2'));
-  assert.ok(nodes.some(n => n.id === 'dp-expire-dp-2'));
-  assert.equal(nodes.filter(n => n.role === 'switch').length, 0);
+  byId('tailor-tab-profile').onClick();
+  const initial = render();
+  assert.ok(hasText(initial, '动态用户画像'));
+  assert.equal(initial.filter(n => n.className === 'dp-topic').length, 4);
+  assert.equal(initial.filter(n => n.tag === 'select').length, 1); // Language only
+  for (const card of snapshot().dynamic_profile.catalog.cards) {
+    assert.ok(hasText(initial, card.zh));
+    assert.ok(hasText(initial, card.descriptionZh));
+  }
+  byId('dp-edit-background').onClick();
+  for (const value of ['  ', 'a\0b', '\ud800', '😀'.repeat(401)]) {
+    input(value);
+    assert.ok(byId('dp-save-background').disabled);
+  }
+  const text = '😀'.repeat(398) + '\nA';
+  input(' ' + text.replace('\n', '\r\n') + ' ');
+  assert.equal(byId('dp-count-background').children[0], '400 / 400');
+  assert.equal(byId('dp-save-background').disabled, false);
+  byId('dp-cancel-background').onClick();
+  byId('dp-edit-background').onClick();
+  byId('dp-edit-cognition').onClick();
+  byId('dp-text-cognition').onChange({ target: { value: 'Unrelated draft' } });
+  byId('tailor-tab-overview').onClick();
+  byId('tailor-tab-profile').onClick();
+  const literal = '</script><img src=x onerror=alert(1)>';
+  input(literal);
+  render().find(n => n.tag === 'select' && n.value === 'zh').onChange({ target: { value: 'en' } });
+  await refresh();
+  const english = render();
+  assert.ok(hasText(english, 'Dynamic user profile'));
+  for (const card of snapshot().dynamic_profile.catalog.cards) {
+    assert.ok(hasText(english, card.en));
+    assert.ok(hasText(english, card.descriptionEn));
+  }
+  assert.ok(!english.some(n => n.children.some(c => typeof c === 'string' && /[\u4e00-\u9fff]/.test(c) && c !== '简体中文')));
+  assert.equal(byId('dp-text-background').value, literal);
+  assert.equal(posts.length, 0);
+  const save = byId('dp-save-background');
+  await Promise.all([save.onClick(), save.onClick()]);
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].method, 'POST');
+  assert.equal(posts[0].headers['X-Tailor-Panel'], 'profile');
+  assert.equal(posts[0].headers['X-Tailor-Session'], 'sess-1');
+  const confirmed = { card: 'background', action: 'save', explicitConfirmation: true };
+  assert.deepEqual(JSON.parse(posts[0].body), { ...confirmed, text: literal, baseRevision: 0 });
+  assert.ok(render().some(n => n.textContent === literal));
+  assert.equal(render().some(n => n.tag === 'img'), false);
+  assert.equal(byId('dp-text-cognition').value, 'Unrelated draft');
+  assert.equal(snapshot().dynamic_profile.revisions.cognition, 0);
+  byId('dp-cancel-cognition').onClick();
 
-  nodes.find(n => n.tag === 'select' && n.value === 'zh').onChange({ target: { value: 'en' } });
-  nodes = ready.render();
-  assert.ok(hasText(nodes, 'Ready · Isolated settings'));
-  assert.ok(hasText(nodes, 'Conflict'));
-  assert.ok(!nodes.some(n => n.children.some(c => typeof c === 'string' && /[\u4e00-\u9fff]/.test(c) && c !== '简体中文')));
+  const originalId = snapshot().dynamic_profile.entries[0].id;
+  byId('dp-edit-background').onClick();
+  assert.equal(byId('dp-text-background').value, literal);
+  input('Revised');
+  await byId('dp-save-background').onClick();
+  await byId('dp-retract-background').onClick();
+  assert.equal(snapshot().dynamic_profile.totals.confirmed, 0);
+  byId('dp-restore-' + originalId).onClick();
+  assert.equal(byId('dp-text-background').value, literal);
+  assert.equal(posts.length, 3);
+  await byId('dp-save-background').onClick();
+  assert.equal(JSON.parse(posts.at(-1).body).restoreId, originalId);
+
+  for (const action of ['reject', 'accept', 'rewrite']) {
+    const baseRevision = snapshot().dynamic_profile.revisions.background;
+    const basis = 'Synthetic observation ' + action;
+    const suggestion = 'Sample ' + action;
+    store.apply({ action: 'observe', card: 'background', text: suggestion, baseRevision, basis, originId: randomUUID() });
+    await refresh();
+    const pending = snapshot().dynamic_profile.entries.find(item => item.state === 'observing');
+    assert.ok(render().some(n => n.textContent === basis));
+    assert.ok(render().some(n => n.textContent === suggestion));
+    const before = posts.length;
+    await byId('dp-' + action + '-' + pending.id).onClick();
+    if (action === 'rewrite') {
+      assert.equal(posts.length, before);
+      assert.equal(byId('dp-text-background').value, suggestion);
+      input('My revision');
+      await byId('dp-save-background').onClick();
+    }
+    const submitted = JSON.parse(posts.at(-1).body);
+    assert.equal(submitted.id, pending.id);
+    assert.equal(submitted.action, action === 'rewrite' ? 'rewrite-accept' : action);
+    const active = snapshot().dynamic_profile.entries.find(item => item.state === 'confirmed');
+    assert.equal(active.text, action === 'rewrite' ? 'My revision' : action === 'accept' ? suggestion : literal);
+    assert.equal(byId('dp-restore-' + pending.id), undefined);
+  }
+
+  // A write on another host must not silently rebase an open draft.
+  byId('dp-edit-background').onClick();
+  input('Keep this draft');
+  store.apply({ ...confirmed, baseRevision: snapshot().dynamic_profile.revisions.background, text: 'Another host' });
+  await byId('dp-save-background').onClick();
+  assert.ok(render().some(n => n.role === 'alert'));
+  await refresh();
+  assert.equal(byId('dp-text-background').value, 'Keep this draft');
+  assert.ok(byId('dp-save-background').disabled);
+  assert.ok(render().some(n => n.textContent === 'Another host'));
+
+  const noSession = await mountPanel(snapshot(), async () => ({
+    ok: true, text: async () => JSON.stringify(snapshot()),
+  }));
+  noSession.render().find(n => n.id === 'tailor-tab-profile').onClick();
+  assert.equal(noSession.render().some(n => n.id?.startsWith('dp-edit-')), false);
+  assert.ok(hasText(noSession.render(), '只读'));
+
+  for (const status of ['legacy', 'unavailable']) {
+    const state = snapshot();
+    state.dynamic_profile.status = status;
+    const readonly = await mountPanel(state);
+    readonly.render().find(n => n.id === 'tailor-tab-profile').onClick();
+    assert.equal(readonly.render().some(n => n.id?.startsWith('dp-edit-')), false);
+    assert.ok(readonly.render().some(n => n.role === 'alert'));
+  }
 });
 
 test('DSH profile endpoint enforces security guards and writes only to TAILOR_PROFILE_HOME', async () => {
@@ -484,38 +523,51 @@ test('DSH profile endpoint enforces security guards and writes only to TAILOR_PR
     const snapRes = await fetch(server.base + STATE_PATH);
     const session = snapRes.headers.get('X-Tailor-Session');
     assert.ok(session);
-    const headers = { origin: server.base, 'X-Tailor-Panel': 'profile', 'Content-Type': 'application/json' };
+    const headers = { origin: server.base, 'X-Tailor-Panel': 'profile', 'Content-Type': 'application/json', 'X-Tailor-Session': session };
     const post = (body, extraHeaders = {}) => fetch(server.base + PROFILE_PATH, {
       method: 'POST',
       headers: { ...headers, ...extraHeaders },
-      body: typeof body === 'string' ? body : JSON.stringify(body),
+      body: typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body),
     });
-    const setBody = { action: 'set', dimension: 'communication', key: 'length', value: 'concise', explicitConfirmation: true };
-    assert.equal((await post(setBody, { origin: 'dsh-app://app' })).status, 403);
-    assert.equal((await post(setBody, { origin: 'https://example.com' })).status, 403);
-    assert.equal((await post(setBody, { 'X-Tailor-Panel': 'rule' })).status, 403);
-    assert.equal((await post('x'.repeat(1100))).status, 413);
-    assert.equal((await post({ ...setBody, explicitConfirmation: false })).status, 400);
-    assert.equal((await post('{bad-json')).status, 400);
-
-    const setRes = await post(setBody, { origin: 'dsh-app://app', 'X-Tailor-Session': session });
+    const base = { card: 'background', baseRevision: 0, explicitConfirmation: true };
+    const save = { ...base, action: 'save', text: '图'.repeat(400) };
+    for (const changes of [
+      { origin: 'dsh-app://app', 'X-Tailor-Session': '' }, { 'X-Tailor-Session': 'expired' },
+      { origin: 'https://example.com' }, { 'X-Tailor-Panel': 'rule' }, { 'Content-Type': 'text/plain' },
+    ]) assert.equal((await post(save, changes)).status, 403);
+    for (const body of [
+      { ...save, explicitConfirmation: false }, { ...save, profileHome: t.root }, { ...save, text: 'z'.repeat(401) },
+      { action: 'set', dimension: 'communication', key: 'length', value: 'concise', explicitConfirmation: true },
+      { card: 'background', baseRevision: 0, action: 'observe', text: 'Example', basis: 'Example', originId: randomUUID() },
+      '{bad-json',
+      Buffer.concat([Buffer.from(JSON.stringify({ ...save, text: '' }).slice(0, -2)), Buffer.of(0xff), Buffer.from('"}')]),
+    ]) assert.equal((await post(body)).status, 400);
+    const encoded = JSON.stringify(save);
+    const padded = encoded + ' '.repeat(8192 - Buffer.byteLength(encoded));
+    assert.equal((await post(padded + ' ')).status, 413);
+    assert.equal(fs.existsSync(profileHome), false);
+    const setRes = await post(padded, { origin: 'dsh-app://app' });
     assert.equal(setRes.status, 200);
-    const afterSet = await setRes.json();
-    assert.equal(afterSet.dynamic_profile.totals.confirmed, 1);
-    assert.equal(fs.existsSync(path.join(profileHome, 'dynamic-profile.json')), true);
-    const entryId = afterSet.dynamic_profile.entries[0].id;
+    const afterSet = (await setRes.json()).dynamic_profile;
+    assert.equal(afterSet.totals.confirmed, 1);
+    assert.equal(afterSet.entries[0].text, save.text);
+    assert.deepEqual(afterSet.grants, []);
+    assert.equal(afterSet.writeEnabled, false);
+    const saved = filesSnapshot(profileHome);
+    assert.equal((await post(save)).status, 409);
+    assert.deepEqual(filesSnapshot(profileHome), saved);
 
-    const retractRes = await post({ action: 'retract', id: entryId, explicitConfirmation: true });
+    const id = afterSet.entries[0].id;
+    const retractRes = await post({ ...base, action: 'retract', id, baseRevision: 1 });
     assert.equal(retractRes.status, 200);
-    const afterRetract = await retractRes.json();
-    assert.equal(afterRetract.dynamic_profile.totals.expired, 1);
-    assert.equal(afterRetract.dynamic_profile.entries[0].expireReason, 'user-retracted');
-
-    const confirmRes = await post({ action: 'confirm', id: entryId, explicitConfirmation: true });
-    assert.equal(confirmRes.status, 200);
-    const afterConfirm = await confirmRes.json();
-    assert.equal(afterConfirm.dynamic_profile.totals.confirmed, 1);
+    const afterRetract = (await retractRes.json()).dynamic_profile;
+    assert.equal(afterRetract.totals.expired, 1);
+    assert.equal(afterRetract.entries[0].expireReason, 'user-retracted');
+    const restored = await post({ ...save, restoreId: id, baseRevision: 2 });
+    assert.equal(restored.status, 200);
+    assert.equal((await restored.json()).dynamic_profile.totals.confirmed, 1);
     assert.deepEqual(filesSnapshot(t.home), tailorBefore);
+    assert.equal(fs.existsSync(env.TAILOR_PILOT_HOME), false);
   } finally {
     await server.close();
   }
