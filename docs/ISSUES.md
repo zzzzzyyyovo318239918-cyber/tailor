@@ -6,7 +6,7 @@
 
 | 顺序 | Linear | 工作范围 | 优先级 |
 |---|---|---|---|
-| 1 | ZHE-11 | AI 主动复盘与自主补充规则。[L1 已结项](ACCEPTANCE.md#l1-结项)，[L2 已冻结](LEARNING.md#任务三验收与冻结)，[L3-01 至 L3-05](TRIAL.md#l3-05-评估与审计验收)已通过合成验收并冻结。Antigravity [首轮只读试点](ACCEPTANCE.md#zhe-11-最小真实只读观察88-实机验收)完成 8/8，校准后的效果待验证 | Urgent |
+| 1 | ZHE-11 | AI 主动复盘与自主补充规则。[L1 已结项](ACCEPTANCE.md#l1-结项)，[L2 已冻结](LEARNING.md#任务三验收与冻结)，[L3-01 至 L3-05](TRIAL.md#l3-05-评估与审计验收)已通过合成验收并冻结。Antigravity [首轮只读试点](ACCEPTANCE.md#zhe-11-最小真实只读观察88-实机验收)完成 8/8；3 项提取偏差校准协议已同步至宿主技能目录（`~/.agents/skills/tailor/`），待新会话 3–5 轮靶向「试点复盘」实测验证（独立目录 `~/.tailor-pilot-r2`） | Urgent |
 | 2 | ZHE-12 | [v3 双区动态画像](DYNAMIC_PROFILE.md)按 [UI v1.7](UI_REQUIREMENTS.md)完成实现、245/245 隔离回归与 DSH/Codex/Antigravity 三端实机验收（Claude Desktop 专项停更）；阶段 2 同步区块待另行立项评审，见[当前任务](context/NOW.md) | High |
 
 - **已取消**：ZHE-6 / T-28 真实投递与执行回执评估。已交付的 T-27 本地预览不受影响。
