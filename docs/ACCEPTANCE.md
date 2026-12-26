@@ -11,7 +11,7 @@
 | 阶段 B 三端实机走查与终态 | 用户重启 DSH Desktop / Codex 并刷新 Antigravity App 完成三端双区免审核交互审查。终态隔离库 `version=3`、`totals={total:7, active:3, activeUser:1, activeAi:2, history:4}`、`revisions={background:{user:4, ai:4}, collaboration:{user:0, ai:1}, cognition:{user:0, ai:0}, boundaries:{user:0, ai:0}}`、`budget={userPoolBytes:132/1800, aiPoolBytes:186/1800, totalActiveBytes:318/3600}`、`nudge.updatesSinceAck=0`（用户写操作自动归零）、`formalRulesTouched=0`。 |
 | Web 只读与受保护基线零改动复核 | 实启 `tailor ui --port 0` 在 `legacy` 与 `v3 ready` 两态下均验证 `GET /` `200`（无写控件/无 `/api/profile`/无旧审批与复制提示按钮）、`GET /api/state` `200`（`writeEnabled=false`、`grants=[]`）、`POST /api/profile` 返回 `405 (Allow: GET)`。验收后复核 **18/18** 受保护基线项（`~/.tailor/`、`~/.tailor-pilot/observations.json`、`~/.dsh/AGENTS.md`、`~/.codex/AGENTS.md` 及仍缺失的 `~/.claude/CLAUDE.md`）哈希与修改时间均零变化。 |
 
-**未验证边界**：Claude Desktop 本轮未重开实机复测；阶段 2 独立画像同步区块未立项、未接入 `tailor sync`；未推送远端。
+**未验证边界**：阶段 2 独立画像同步区块未立项、未接入 `tailor sync`；未推送远端。（注：Claude Desktop / Claude Code 原生面板专项已停止开发，保留只读存量，不纳入后续实机验收范围。）
 
 ## ZHE-12 v3（UI v1.7）隔离回归
 
