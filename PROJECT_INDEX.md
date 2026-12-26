@@ -8,7 +8,7 @@ Tailor 将用户确认的纠正整理成可追溯、可迁移的个人规则。�
 - T-34 规则开关和双语界面已通过 [DSH、Antigravity 双端 v0.3.0 实机验收](docs/ACCEPTANCE.md#双端-v030-实机验收)，用户确认 Codex 设置页、规则启停和双语切换通过。开关仅更新本地规则与事件，同步单独执行。
 - [UI 需求基线](docs/UI_REQUIREMENTS.md) §6 记录宿主验证范围。Claude 插件 `0.2.1` 在 Windows Desktop 新会话通过图形与滚动[验收](docs/ACCEPTANCE.md#t-31-claude-desktop-图形与滚动)。
 - **动态用户画像是独立核心能力**，见 [ZHE-12](docs/PLAN.md#zhe-12) 与 [隔离原型说明](docs/DYNAMIC_PROFILE.md)。已落地最小三维隔离原型（18 键 / 54 值中英文权威词表，`~/.tailor-profile/`，`tailor user-profile`）及三端只读卡片[实机验收](docs/ACCEPTANCE.md#zhe-12-只读画像卡片三端实机验收)。2026-12-25 已按 [UI 需求基线 v1.4](docs/UI_REQUIREMENTS.md) 实现 **DSH / Codex / Antigravity** 三端隔离画像设置界面（Web 与 Claude Code 保持只读，`~/.tailor/` 零触碰），自动化回归通过，**三端实机交互验收待做**。ZHE-11 3 项提取偏差校准已落盘于协议文件（零动冻结内核）。
-- 最后核验日期为 2026-12-25。
+- 2026-12-26 核对 Linear「成长性 AI」里程碑。当前重点是 ZHE-12 三端设置实机验收，详见[工作队列](docs/ISSUES.md#当前规划)。
 
 ## 按需阅读
 
