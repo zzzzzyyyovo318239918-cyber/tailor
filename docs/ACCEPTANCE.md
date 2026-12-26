@@ -1,5 +1,27 @@
 # Tailor — 验收记录
 
+## ZHE-12 v2.1 阶段 1.5 三端实机验收与体验结论
+
+2026-12-26，Windows。代码提交 `1164e98`（`backup/20261226-172248`），契约基线 `fa53720`（`backup/20261226-171825`）。仅操作隔离目录 `~/.tailor-profile/`，正式库、试点库与同步目标零改动，未接入同步，未推送远端。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| Antigravity 插件更新与链接核验 | 经用户授权先完整备份 `~/.gemini/config/plugins/tailor` 全部 **21** 个文件并生成 SHA-256 清单，同时备份原 `dynamic-profile.json`。`agy plugin validate --strict` 通过；App 运行中 `agy plugin install` 因占用安全拒绝且未损坏（与备份 **21/21** 一致、无残留 `.install-*`）。用户退出 App 后执行官方 `agy plugin install` 更新成功，复核已安装副本与 `antigravity-plugin/` **`21/21` SHA-256 零差异、`EXTRA_COUNT=0`**，`agy plugin list --json` 显示 `tailor v0.3.0 / enabled / dashboard`。DSH Desktop 与 Codex 全局 npm Junction 均直指最新构建。 |
+| 实机 `observe` 语态护栏与样例准备 | 对隔离库实测 `observe` 指令语态与性格定性标签 **2/2 拒收**（返回受控错误、未回显原文、零写入）；注入 6 条合成观察（含 `supersedesId` 触发 `expired / ai-updated`、`nudge.updatesSinceAck=6 / shouldNudge=true`），注入后 `confirmed=4` 未改动、`formalRulesTouched=0`。 |
+| 三端实机走查与终态 | 用户完成 Antigravity App / DSH Desktop / Codex 三端走查。终态隔离库 `version=2`、`totals={total:23, confirmed:4, observing:1, expired:18}`、`revisions={background:6, collaboration:1, cognition:2, boundaries:4}`、`nudge.updatesSinceAck=0`（用户操作已自动归零）、`formalRulesTouched=0`。 |
+| Web 只读与基线零改动复核 | 实启 `tailor ui --port 0`：`GET /` `200`（无 `/api/profile`、无 `window.__tailorSetProfile` 注入）、`GET /api/state` `200`（`writeEnabled=false`、`grants=[]`）、`POST /api/profile` 与 `POST /api/state` 均返回 `405 (Allow: GET)`。对照验收前基线，**`17/17`** 项（`~/.tailor/`、`~/.tailor-pilot/observations.json`、`~/.dsh/AGENTS.md`、`~/.codex/AGENTS.md` 及仍不存在的 `~/.claude/CLAUDE.md`）哈希与修改时间均零变化。 |
+
+**实机体验发现与 ZHE-12 v3 方向决议（无真实画像正文）：**
+
+- 实机走查确认：**单条「采用 / 改写后采用」默认整卡替换**与**多选「合并所选进草稿」默认保留原正文**存在语义割裂，且候选审批流（`待审核 / 采用 / 改写后采用 / 合并进草稿 / 驳回`）整体增加了不必要的用户心智负担。
+- 用户已拍板下一阶段演进为 **ZHE-12 v3（双区免审核 · 知情可编辑 · 陈述句 + 严格字数/资源上限）**，新开窗口先按 `UI-R-12` 修订契约文档并经确认后再进入实现：
+  1. 取消全部待审核/采用/改写/合并/驳回审批流；每卡保留 **「我的说明（用户手写，AI 永不覆盖）」** + **「AI 自动画像（AI 免审核更新客观陈述句，保留依据与完整历史，用户随时可编辑/清空/回退）」**；
+  2. 仅允许客观陈述句，禁止写成对 AI 的行为规则或性格定性；
+  3. 累计 **3** 次 AI 更新在对话末尾单行非阻塞轻提示一次（单次会话最多一次，沉默不作确认）；
+  4. 为单区与整体四卡总画像设定严格字数上限，避免过度占用上下文资源。
+
+**未验证边界**：Claude Desktop 本轮未重开实机复测；ZHE-12 v3 契约与实现尚未开始；未接入 `tailor sync`（阶段 2 仍另行立项审批）；未推送远端。
+
 ## ZHE-12 v2.1 阶段 1.5 隔离回归
 
 2026-12-26，Windows、Node.js 24。契约确认基线 `fa53720`（`backup/20261226-171825`）。使用临时目录和合成数据，`npm.cmd run typecheck`、`npm.cmd run build`（含 Antigravity 分发构建）和 `npm.cmd test` 全部通过，全套 **250/250**，零失败、零跳过。
