@@ -198,14 +198,20 @@ export const UI_PAGE = `<!doctype html>
   .dp-primary { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
   .dp-editor { width: 100%; font: inherit; font-size: 14px; padding: 9px; border-radius: 8px; background: var(--panel); color: var(--ink); border: 1px solid var(--line-strong); resize: vertical; }
   .dp-editor:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .dp-review { padding: 10px 12px; background: var(--panel); border-radius: 8px; margin-top: 12px; }
-  .dp-merge-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
-  .dp-merge-bar { margin-top: 10px; }
-  .dp-prompt-box { width: 100%; font: inherit; font-size: 12.5px; padding: 8px; margin-top: 8px; border-radius: 8px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); }
+  .dp-zone { border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; background: var(--panel); margin-top: 10px; }
+  .dp-zone-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .dp-zone-title { font-size: 13px; font-weight: 650; }
+  .dp-zone-meta { margin-inline-start: auto; display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .dp-budget { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 10px 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+  @container (max-width: 640px) { .dp-budget { grid-template-columns: 1fr; } }
+  .dp-budget-item { min-width: 0; }
+  .dp-budget-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); }
+  .dp-budget-row strong { color: var(--ink); font-weight: 650; }
   .dp-history { margin-top: 12px; font-size: 13px; }
   .dp-history summary { cursor: pointer; color: var(--muted); }
-  .dp-history .card-note { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
-  .dp-history .dp-actions { margin-top: 6px; }
+  .dp-history-item { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+  .dp-history-item .dp-actions { margin-top: 6px; }
+  .dp-count-invalid { color: var(--danger); }
   .dp-feedback { margin: 8px 0 10px; border-radius: 9px; background: var(--warn-soft); color: var(--warn); padding: 7px 10px; font-size: 12.5px; }
   @media (prefers-reduced-motion: no-preference) { .rule-switch { transition: background-color .16s, box-shadow .16s, border-color .16s; } .rule-switch::before { transition: transform .16s cubic-bezier(.22, 1, .36, 1); } }
   #rule-feedback, #snapshot { margin-bottom: 12px; border-radius: 9px; background: var(--warn-soft); color: var(--warn); padding: 8px 12px; font-size: 13px; }
@@ -327,7 +333,6 @@ export const UI_PAGE = `<!doctype html>
   var profileSaving = false;
   var profileFeedback = '';
   var profileDrafts = Object.create(null);
-  var profileMergeSelected = Object.create(null);
   var tabsDef, CATS, CAT_LABELS, ACTIVITY;
   var english = false;
   try { english = localStorage.getItem('tailor.language') === 'en'; } catch (_) {}
@@ -1129,10 +1134,41 @@ export const UI_PAGE = `<!doctype html>
     view.appendChild(legacyCard);
   }
 
+  function utf8Bytes(str) {
+    var s = String(str || '');
+    if (typeof TextEncoder === 'function') return new TextEncoder().encode(s).length;
+    var total = 0;
+    for (var i = 0; i < s.length; i += 1) {
+      var code = s.charCodeAt(i);
+      if (code < 0x80) total += 1;
+      else if (code < 0x800) total += 2;
+      else if (code >= 0xd800 && code <= 0xdbff && i + 1 < s.length) {
+        var next = s.charCodeAt(i + 1);
+        if (next >= 0xdc00 && next <= 0xdfff) { total += 4; i += 1; }
+        else total += 3;
+      } else total += 3;
+    }
+    return total;
+  }
+
+  function zonePoolBytes(dp, zone, excludeCard) {
+    var total = 0;
+    var entries = Array.isArray(dp.entries) ? dp.entries : [];
+    for (var i = 0; i < entries.length; i += 1) {
+      var e = entries[i];
+      if (e.state !== 'active' || e.zone !== zone) continue;
+      if (excludeCard && e.card === excludeCard) continue;
+      total += utf8Bytes(e.text);
+    }
+    return total;
+  }
+
   // Unsaved edits stay in this panel only, including across refreshes and language changes.
   async function submitProfile(payload) {
     var refresh = document.getElementById('refresh');
     if (profileSaving || !profileWritable || refresh.disabled || !document.getElementById('snapshot').hidden) return;
+    var zone = (payload.action === 'user-save' || payload.action === 'user-clear') ? 'user' : 'ai';
+    var draftKey = payload.card + ':' + zone;
     profileSaving = true;
     refresh.disabled = true;
     profileFeedback = '';
@@ -1141,25 +1177,17 @@ export const UI_PAGE = `<!doctype html>
       var next = await window.__tailorSetProfile(payload);
       var dp = next && next.dynamic_profile;
       if (!dp || dp.status !== 'ready') throw new Error();
+      var rev = dp.revisions && dp.revisions[payload.card] && dp.revisions[payload.card][zone];
+      if (rev !== payload.baseRevision + 1) throw new Error();
       var current = dp.entries.find(function (entry) {
-        return entry.card === payload.card && entry.state === 'confirmed';
+        return entry.card === payload.card && entry.zone === zone && entry.state === 'active';
       });
-      var rejected = payload.action === 'reject';
-      if (dp.revisions[payload.card] !== payload.baseRevision + (rejected ? 0 : 1)) throw new Error();
-      if (rejected) {
-        if (!dp.entries.some(function (e) { return e.id === payload.id && e.expireReason === 'rejected'; })) throw new Error();
-      } else if (payload.action === 'retract') {
+      if (payload.action === 'user-clear' || payload.action === 'ai-clear') {
         if (current) throw new Error();
-      } else if (payload.action === 'merge-accept') {
-        if (!current || (payload.text && current.text !== payload.text) ||
-            !Array.isArray(current.derivedFromIds) ||
-            current.derivedFromIds.length !== payload.ids.length ||
-            !payload.ids.every(function (id) { return current.derivedFromIds.indexOf(id) >= 0; })) throw new Error();
       } else if (!current || (payload.text && current.text !== payload.text) ||
-                 (payload.id && current.derivedFrom !== payload.id)) throw new Error();
+                 (payload.restoreId && current.derivedFrom !== payload.restoreId)) throw new Error();
       state = next;
-      delete profileDrafts[payload.card];
-      delete profileMergeSelected[payload.card];
+      delete profileDrafts[draftKey];
     } catch (_) {
       profileFeedback = payload.card;
     } finally {
@@ -1167,94 +1195,65 @@ export const UI_PAGE = `<!doctype html>
       profileSaving = false;
       render();
       if (writable) updateSwitches();
-      if (tab === 'profile') document.getElementById('dp-card-' + payload.card).focus({ preventScroll: true });
+      if (tab === 'profile') {
+        var focusTarget = document.getElementById('dp-card-' + payload.card);
+        if (focusTarget) focusTarget.focus({ preventScroll: true });
+      }
     }
-  }
-
-  function mergeProfileTexts(texts) {
-    var seen = Object.create(null);
-    var out = [];
-    texts.forEach(function (block) {
-      String(block || '').split(/\\r?\\n/).forEach(function (line) {
-        var trimmed = line.trim();
-        if (!trimmed || seen[trimmed]) return;
-        seen[trimmed] = true;
-        out.push(trimmed);
-      });
-    });
-    return out.join('\\n');
-  }
-
-  function buildProfileMergePrompt(title, texts, draftText) {
-    var parts = [
-      t('请把以下关于「' + title + '」的多条客观观察整理成一段不超过 400 字的中文纯文字画像。',
-        'Please refine the following objective observations for "' + title + '" into a single plain-text profile paragraph of at most 400 characters.'),
-      t('要求：只客观描述用户背景或协作习惯，不要写成对 AI 的「必须/禁止/不要」行为规则，不要贴心理或性格标签，不要编造未提及的事实。',
-        'Rules: Describe objective user context or collaboration habits only. Do not write binding instructions for AI (no must/never/do not rules), no personality labels, and do not invent facts.'),
-      t('当前草稿：', 'Current draft:'),
-      draftText || '',
-    ];
-    if (Array.isArray(texts) && texts.length) {
-      parts.push(t('原始观察条目：', 'Original observations:'));
-      texts.forEach(function (item, idx) { parts.push((idx + 1) + '. ' + item); });
-    }
-    return parts.join('\\n');
   }
 
   function renderProfileCard(dp, definition, canWrite) {
     var key = definition.card;
     var title = t(definition.zh, definition.en);
-    var revision = dp.revisions[key];
+    var revs = (dp.revisions && dp.revisions[key]) || { user: 0, ai: 0 };
     var entries = dp.entries.filter(function (item) { return item.card === key; });
-    var current = entries.find(function (item) { return item.state === 'confirmed'; });
-    var suggestions = entries.filter(function (item) { return item.state === 'observing'; });
-    var eligible = suggestions.filter(function (item) { return item.baseRevision === revision; });
-    var history = entries.filter(function (item) { return item.state === 'expired'; }).reverse();
-    var draft = canWrite && profileDrafts[key];
-    var selectedMap = profileMergeSelected[key] || Object.create(null);
-    var activeSelectedIds = eligible.filter(function (item) { return !!selectedMap[item.id]; }).map(function (item) { return item.id; });
+    var userActive = entries.find(function (item) { return item.zone === 'user' && item.state === 'active'; });
+    var aiActive = entries.find(function (item) { return item.zone === 'ai' && item.state === 'active'; });
+    var history = entries.filter(function (item) { return item.state === 'history'; }).reverse();
+    var zoneMax = (dp.budget && dp.budget.zoneMaxBytes) || 600;
+    var poolMax = {
+      user: (dp.budget && dp.budget.userPoolMaxBytes) || 1800,
+      ai: (dp.budget && dp.budget.aiPoolMaxBytes) || 1800,
+    };
+    var zoneLabels = {
+      user: t('我的说明', 'My notes'),
+      ai: t('AI 自动画像', 'AI auto-profile'),
+    };
     var reasons = {
-      'user-retracted': t('已撤回', 'Retracted'),
-      superseded: t('已取代', 'Superseded'),
-      accepted: t('已采用', 'Accepted'),
-      rejected: t('已驳回', 'Rejected'),
-      stale: t('已过期', 'Outdated'),
-      'ai-updated': t('已更新', 'Updated by AI'),
+      'user-updated': t('已更新', 'Updated'),
+      'user-cleared': t('用户已清空', 'Cleared'),
+      'ai-updated': t('AI 已更新', 'Updated by AI'),
+      'user-edited': t('用户已改写', 'Edited by user'),
     };
     var box = el('article', 'dp-card');
     box.id = 'dp-card-' + key;
     box.tabIndex = -1;
     var head = el('div', 'dp-actions');
-    add(head, el('h3', '', title), current ? pill(t('已确认', 'Confirmed'), 'ok') : pill(t('选填', 'Optional')));
-    add(box, head, el('p', 'card-note', t(definition.descriptionZh, definition.descriptionEn)),
-      el('div', current ? 'dp-text' : 'dp-text card-note', current ? current.text : t('尚未填写', 'No entry yet')));
+    add(head, el('h3', '', title), (userActive || aiActive) ? pill(t('已记录', 'Active'), 'ok') : pill(t('选填', 'Optional')));
+    add(box, head, el('p', 'card-note', t(definition.descriptionZh, definition.descriptionEn)));
 
-    function control(label, action, onClick, style) {
+    function control(label, id, onClick, style) {
       var b = button(label, onClick, 'dp-btn ' + (style || ''));
-      b.id = 'dp-' + action + '-' + key;
+      b.id = 'dp-' + id;
       b.disabled = profileSaving;
       return b;
     }
 
-    function begin(text, suggestionId, restoreId, mergeIds, mergeSources) {
-      profileDrafts[key] = {
+    function begin(zone, text, restoreId) {
+      var draftKey = key + ':' + zone;
+      profileDrafts[draftKey] = {
         text: text,
-        revision: revision,
-        suggestionId: suggestionId,
+        revision: revs[zone],
         restoreId: restoreId,
-        mergeIds: mergeIds,
-        mergeSources: mergeSources,
-        promptText: '',
-        promptStatus: '',
       };
-      delete profileMergeSelected[key];
       profileFeedback = '';
       render();
-      document.getElementById('dp-input-' + key).focus();
+      var editorNode = document.getElementById('dp-input-' + zone + '-' + key);
+      if (editorNode) editorNode.focus();
     }
 
-    function send(action, fields) {
-      submitProfile(Object.assign({ action: action, card: key, baseRevision: revision, explicitConfirmation: true }, fields));
+    function send(action, zone, fields) {
+      submitProfile(Object.assign({ action: action, card: key, baseRevision: revs[zone], explicitConfirmation: true }, fields));
     }
 
     if (profileFeedback === key) {
@@ -1262,169 +1261,180 @@ export const UI_PAGE = `<!doctype html>
       error.setAttribute('role', 'alert');
       box.appendChild(error);
     }
-    if (draft) {
-      var isMerge = Array.isArray(draft.mergeIds) && draft.mergeIds.length >= 2;
-      var stale = revision !== draft.revision ||
-        (!!draft.suggestionId && !suggestions.some(function (s) { return s.id === draft.suggestionId; })) ||
-        (isMerge && !draft.mergeIds.every(function (id) { return suggestions.some(function (s) { return s.id === id; }); }));
-      var editor = el('textarea', 'dp-editor');
-      editor.id = 'dp-input-' + key;
-      editor.rows = 5;
-      editor.value = draft.text;
-      editor.disabled = profileSaving;
-      editor.setAttribute('aria-label', title);
-      var count = el('span', 'card-note');
-      count.id = 'dp-count-' + key;
-      editor.setAttribute('aria-describedby', count.id);
-      var saveLabel = isMerge
-        ? t('确认合并保存', 'Confirm merged version')
-        : draft.suggestionId
-          ? t('确认改写后采用', 'Accept edited version')
-          : t('保存', 'Save');
-      var save = control(saveLabel, 'save', function () {
-        if (save.disabled) return;
-        var fields = { text: normalized() };
-        if (draft.restoreId) fields.restoreId = draft.restoreId;
-        if (isMerge) {
-          fields.ids = draft.mergeIds.slice();
-          send('merge-accept', fields);
-        } else {
-          if (draft.suggestionId) fields.id = draft.suggestionId;
-          send(draft.suggestionId ? 'rewrite-accept' : 'save', fields);
+
+    function renderZone(zone, activeEntry) {
+      var draftKey = key + ':' + zone;
+      var draft = canWrite && profileDrafts[draftKey];
+      var zoneBox = el('div', 'dp-zone');
+      zoneBox.id = 'dp-zone-' + zone + '-' + key;
+      var zHead = el('div', 'dp-zone-head');
+      add(zHead, el('span', 'dp-zone-title', zoneLabels[zone]));
+      var zMeta = el('span', 'dp-zone-meta');
+      if (zone === 'user') {
+        zMeta.appendChild(pill(t('AI 永不覆盖', 'Never overwritten by AI'), 'accent'));
+      } else if (activeEntry) {
+        zMeta.appendChild(activeEntry.actor === 'ai'
+          ? pill(t('AI 已更新', 'Updated by AI'), 'warn')
+          : pill(t('用户已改写', 'Edited by user'), 'ok'));
+      } else {
+        zMeta.appendChild(pill(t('免审核更新', 'Auto-updated'), 'muted'));
+      }
+      if (activeEntry) {
+        zMeta.appendChild(pill(utf8Bytes(activeEntry.text) + ' / ' + zoneMax + ' B', 'muted'));
+      }
+      zHead.appendChild(zMeta);
+      zoneBox.appendChild(zHead);
+
+      if (activeEntry) {
+        zoneBox.appendChild(el('div', 'dp-text', activeEntry.text));
+        if (zone === 'ai' && activeEntry.actor === 'ai' && activeEntry.basis) {
+          zoneBox.appendChild(el('div', 'card-note', t('依据 · ', 'Basis · ') + activeEntry.basis));
         }
-      }, 'dp-primary');
-      var cancel = control(t('取消', 'Cancel'), 'cancel', function () {
-        delete profileDrafts[key];
-        profileFeedback = '';
-        render();
-        document.getElementById('dp-card-' + key).focus({ preventScroll: true });
-      });
-      function normalized() {
-        return editor.value.replace(/\\r\\n?/g, '\\n').trim();
+      } else {
+        zoneBox.appendChild(el('div', 'dp-text card-note', t('尚未填写', 'No entry yet')));
       }
-      function validate() {
-        draft.text = editor.value;
-        var text = normalized();
-        var length = Array.from(text).length;
-        var invalid = !length || length > 400 || /[\\u0000-\\u0009\\u000b-\\u001f\\u007f-\\u009f\\ud800-\\udfff]/u.test(text);
-        count.textContent = length + ' / 400';
-        count.style.color = invalid && length ? 'var(--danger)' : '';
-        editor.setAttribute('aria-invalid', invalid ? 'true' : 'false');
-        save.disabled = profileSaving || invalid || stale;
+      if (zone === 'ai') {
+        zoneBox.appendChild(el('p', 'card-note', t(
+          '编辑或清空后 AI 仍可免审核更新，旧版保留在历史记录中；需永久锁定请写入「我的说明」。',
+          'AI may still auto-update after edits or clearing; old versions stay in History. Use My notes to lock permanently.'
+        )));
       }
-      editor.addEventListener('input', validate);
-      validate();
-      if (stale) {
-        add(box, el('p', 'dp-feedback', t('此卡或建议已更新。草稿已保留，请复制所需内容，取消后重新编辑。', 'This card or suggestion changed. Copy any draft text you need, cancel and edit again.')));
-      }
-      var actionRow = add(el('div', 'dp-actions'), save, cancel);
-      if (isMerge) {
-        var copyPrompt = control(t('复制 AI 整理提示', 'Copy prompt for host AI'), 'copy-prompt', function () {
-          var prompt = buildProfileMergePrompt(title, draft.mergeSources, normalized());
-          draft.promptText = prompt;
-          var clip = typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText;
-          if (clip) {
-            Promise.resolve(navigator.clipboard.writeText(prompt)).then(function () {
-              draft.promptStatus = 'copied';
-              draft.promptText = '';
-              render();
-            }, function () {
-              draft.promptStatus = 'fallback';
-              render();
-            });
-          } else {
-            draft.promptStatus = 'fallback';
-            render();
-          }
+
+      if (draft) {
+        var stale = revs[zone] !== draft.revision;
+        var editor = el('textarea', 'dp-editor');
+        editor.id = 'dp-input-' + zone + '-' + key;
+        editor.rows = 4;
+        editor.value = draft.text;
+        editor.disabled = profileSaving;
+        editor.setAttribute('aria-label', title + ' — ' + zoneLabels[zone]);
+        var count = el('span', 'card-note');
+        count.id = 'dp-count-' + zone + '-' + key;
+        editor.setAttribute('aria-describedby', count.id);
+        var limitNote = el('div', 'card-note');
+        limitNote.id = 'dp-limit-' + zone + '-' + key;
+        var otherBytes = zonePoolBytes(dp, zone, key);
+        var save = control(t('保存', 'Save'), 'save-' + zone + '-' + key, function () {
+          if (save.disabled) return;
+          var fields = { text: normalized() };
+          if (draft.restoreId) fields.restoreId = draft.restoreId;
+          send(zone === 'user' ? 'user-save' : 'ai-save', zone, fields);
+        }, 'dp-primary');
+        var cancel = control(t('取消', 'Cancel'), 'cancel-' + zone + '-' + key, function () {
+          delete profileDrafts[draftKey];
+          profileFeedback = '';
+          render();
+          var cardNode = document.getElementById('dp-card-' + key);
+          if (cardNode) cardNode.focus({ preventScroll: true });
         });
-        actionRow.appendChild(copyPrompt);
+        function normalized() {
+          return editor.value.replace(/\\r\\n?/g, '\\n').trim();
+        }
+        function validate() {
+          draft.text = editor.value;
+          var text = normalized();
+          var bytes = utf8Bytes(text);
+          var hasControl = /[\\u0000-\\u0009\\u000b-\\u001f\\u007f-\\u009f\\ud800-\\udfff]/u.test(text);
+          var overZone = bytes > zoneMax;
+          var overPool = otherBytes + bytes > poolMax[zone];
+          var invalid = !bytes || overZone || overPool || hasControl;
+          count.textContent = t(
+            '已用 ' + bytes + ' / ' + zoneMax + ' B（约 ≤200 汉字）',
+            'Used ' + bytes + ' / ' + zoneMax + ' B (~600 EN / 200 CJK chars)'
+          );
+          count.className = 'card-note' + (invalid && bytes ? ' dp-count-invalid' : '');
+          if (overZone) {
+            limitNote.textContent = t('已超过单区 600 B 上限，请精简后再保存（不会自动截断）。', 'Exceeds the 600 B zone limit. Shorten before saving (no auto-truncation).');
+          } else if (overPool) {
+            limitNote.textContent = t(
+              '已超过「' + zoneLabels[zone] + '」总池 ' + poolMax[zone] + ' B 上限，请先精简本区内容（不会自动截断）。',
+              'Exceeds the ' + zoneLabels[zone] + ' pool limit of ' + poolMax[zone] + ' B. Shorten before saving (no auto-truncation).'
+            );
+          } else if (hasControl) {
+            limitNote.textContent = t('请去除无效字符。', 'Remove invalid characters.');
+          } else {
+            limitNote.textContent = '';
+          }
+          editor.setAttribute('aria-invalid', invalid ? 'true' : 'false');
+          save.disabled = profileSaving || invalid || stale;
+        }
+        editor.addEventListener('input', validate);
+        validate();
+        if (stale) {
+          add(zoneBox, el('p', 'dp-feedback', t('此区已更新。草稿已保留，请复制所需内容，取消后重新编辑。', 'This zone changed. Copy any draft text you need, cancel and edit again.')));
+        }
+        add(zoneBox, editor, add(el('div', 'dp-actions'), save, cancel, count));
+        if (limitNote.textContent) zoneBox.appendChild(limitNote);
+      } else if (canWrite) {
+        var actions = el('div', 'dp-actions');
+        add(actions, control(activeEntry ? t('编辑', 'Edit') : t('填写', 'Write'), 'edit-' + zone + '-' + key, function () {
+          begin(zone, activeEntry ? activeEntry.text : '');
+        }, 'dp-primary'));
+        if (activeEntry) {
+          add(actions, control(t('清空', 'Clear'), 'clear-' + zone + '-' + key, function () {
+            send(zone === 'user' ? 'user-clear' : 'ai-clear', zone, { id: activeEntry.id });
+          }));
+        }
+        zoneBox.appendChild(actions);
       }
-      actionRow.appendChild(count);
-      add(box, editor, actionRow);
-      if (isMerge && draft.promptStatus === 'copied') {
-        add(box, el('p', 'card-note', t('已复制整理提示，可粘贴到当前宿主会话润色后回填草稿。', 'Prompt copied. Paste into your host chat to refine, then paste back here.')));
-      } else if (isMerge && draft.promptStatus === 'fallback' && draft.promptText) {
-        var promptArea = el('textarea', 'dp-prompt-box');
-        promptArea.id = 'dp-prompt-' + key;
-        promptArea.rows = 5;
-        promptArea.readOnly = true;
-        promptArea.value = draft.promptText;
-        promptArea.setAttribute('aria-label', t('AI 整理提示', 'Prompt for host AI'));
-        add(box, el('p', 'card-note', t('请复制下方提示到当前宿主会话润色，再粘贴回草稿。', 'Copy the prompt below into your host chat to refine, then paste back into the draft.')), promptArea);
-      }
-    } else if (canWrite) {
-      var actions = el('div', 'dp-actions');
-      add(actions, control(current ? t('编辑', 'Edit') : t('填写', 'Write'), 'edit', function () {
-        begin(current ? current.text : '');
-      }, 'dp-primary'));
-      if (current) add(actions, control(t('撤回', 'Retract'), 'retract', function () {
-        send('retract', { id: current.id });
-      }));
-      box.appendChild(actions);
+      return zoneBox;
     }
 
-    var canMerge = canWrite && !draft && eligible.length >= 2;
-    suggestions.forEach(function (item) {
-      var review = el('div', 'dp-review');
-      add(review, pill(t('AI 建议 · 待审核', 'AI suggestion · Pending review'), 'warn'),
-        el('div', 'dp-text', item.text), el('div', 'card-note', t('依据 · ', 'Basis · ') + item.basis));
-      if (canMerge && item.baseRevision === revision) {
-        var label = el('label', 'dp-merge-check');
-        var checkbox = el('input', '');
-        checkbox.type = 'checkbox';
-        checkbox.id = 'dp-pick-' + item.id;
-        checkbox.checked = !!selectedMap[item.id];
-        checkbox.disabled = profileSaving;
-        checkbox.addEventListener('change', function () {
-          var nextMap = Object.assign(Object.create(null), profileMergeSelected[key] || null);
-          if (checkbox.checked) nextMap[item.id] = true;
-          else delete nextMap[item.id];
-          profileMergeSelected[key] = nextMap;
-          render();
-        });
-        add(label, checkbox, document.createTextNode(t('选择合并', 'Select to merge')));
-        review.appendChild(label);
-      }
-      if (canWrite && !draft && item.baseRevision === revision) {
-        add(review, add(el('div', 'dp-actions'),
-          control(t('采用', 'Accept'), 'accept-' + item.id, function () { send('accept', { id: item.id }); }, 'dp-primary'),
-          control(t('改写后采用', 'Edit and accept'), 'rewrite-' + item.id, function () { begin(item.text, item.id); }),
-          control(t('驳回', 'Reject'), 'reject-' + item.id, function () { send('reject', { id: item.id }); })));
-      }
-      box.appendChild(review);
-    });
-    if (canMerge) {
-      var mergeLabel = t('合并所选进草稿', 'Merge selected into draft') +
-        (activeSelectedIds.length ? ' (' + activeSelectedIds.length + ')' : '');
-      var mergeBtn = control(mergeLabel, 'merge', function () {
-        if (mergeBtn.disabled) return;
-        var chosen = eligible.filter(function (item) { return activeSelectedIds.indexOf(item.id) >= 0; });
-        var sources = chosen.map(function (item) { return item.text; });
-        var merged = mergeProfileTexts((current ? [current.text] : []).concat(sources));
-        begin(merged, undefined, undefined, activeSelectedIds.slice(), sources);
-      });
-      mergeBtn.disabled = profileSaving || activeSelectedIds.length < 2;
-      add(box, add(el('div', 'dp-actions dp-merge-bar'), mergeBtn));
-    }
+    add(box, renderZone('user', userActive), renderZone('ai', aiActive));
+
     if (history.length) {
       var versions = el('details', 'dp-history');
       versions.appendChild(el('summary', '', t('历史记录', 'History') + ' (' + history.length + ')'));
       history.forEach(function (item) {
+        var rowBox = el('div', 'dp-history-item');
         var meta = el('div', 'dp-actions card-note');
         add(meta,
-          el('span', '', item.sourceKind === 'user-explicit' ? t('我的版本', 'My version') : t('AI 建议', 'AI suggestion')),
-          pill(reasons[item.expireReason] || item.expireReason || ''),
-          el('span', '', fmtTime(item.expiredAt || item.createdAt) + ' UTC'));
-        add(versions, meta, el('div', 'dp-text', item.text));
-        if (canWrite && !draft && item.sourceKind === 'user-explicit') {
-          versions.appendChild(control(t('回退到草稿', 'Restore as draft'), 'restore-' + item.id, function () {
-            begin(item.text, undefined, item.id);
-          }));
+          pill(zoneLabels[item.zone] || item.zone, item.zone === 'user' ? 'accent' : 'muted'),
+          el('span', '', item.actor === 'ai' ? 'AI' : t('用户', 'User')),
+          pill(reasons[item.archiveReason] || item.archiveReason || ''),
+          el('span', '', fmtTime(item.archivedAt || item.createdAt) + ' UTC'));
+        add(rowBox, meta, el('div', 'dp-text', item.text));
+        if (item.basis) add(rowBox, el('div', 'card-note', t('依据 · ', 'Basis · ') + item.basis));
+        if (canWrite && !profileDrafts[key + ':' + item.zone]) {
+          rowBox.appendChild(add(el('div', 'dp-actions'),
+            control(t('回退到草稿', 'Restore as draft'), 'restore-' + item.id + '-' + key, function () {
+              begin(item.zone, item.text, item.id);
+            })));
         }
+        versions.appendChild(rowBox);
       });
       box.appendChild(versions);
     }
     return box;
+  }
+
+  function renderDynamicProfileBudget(dp) {
+    var budget = dp.budget || {
+      userPoolBytes: zonePoolBytes(dp, 'user'),
+      userPoolMaxBytes: 1800,
+      aiPoolBytes: zonePoolBytes(dp, 'ai'),
+      aiPoolMaxBytes: 1800,
+      totalActiveMaxBytes: 3600,
+    };
+    var wrap = el('div', 'dp-budget');
+    function item(label, used, max) {
+      var box = el('div', 'dp-budget-item');
+      var pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+      var bar = el('div', 'bar');
+      var fill = el('span', pct >= 100 ? 'danger' : pct >= 80 ? 'warn' : '');
+      fill.style.width = pct + '%';
+      bar.appendChild(fill);
+      add(box,
+        add(el('div', 'dp-budget-row'),
+          el('span', '', label),
+          el('strong', 'mono', used + ' / ' + max + ' B')),
+        bar);
+      return box;
+    }
+    add(wrap,
+      item(t('我的说明', 'My notes'), budget.userPoolBytes, budget.userPoolMaxBytes),
+      item(t('AI 自动画像', 'AI auto-profile'), budget.aiPoolBytes, budget.aiPoolMaxBytes));
+    return wrap;
   }
 
   function renderDynamicProfile(view, dp) {
@@ -1434,15 +1444,16 @@ export const UI_PAGE = `<!doctype html>
     view.appendChild(section);
     if (!ready || !dp.catalog || !Array.isArray(dp.catalog.cards)) {
       var notice = dp.status === 'legacy'
-        ? t('检测到旧版画像。为保留原数据，已暂停写入。请先授权手动归档旧文件。', 'Legacy profile detected. Writes are blocked until you authorize manual archival.')
+        ? t('检测到旧版画像（v1/v2）。为保留原数据，已暂停写入。请先授权手动归档旧文件。', 'Legacy profile (v1/v2) detected. Writes are blocked until you authorize manual archival.')
         : t('画像暂不可用，请核对隔离存储后刷新。', 'Profile unavailable. Check the isolated store and refresh.');
       add(section, el('div', 'dp-feedback', notice));
       return;
     }
     add(section, el('p', 'scope-note', t(
-      '用户自述卡片已锁定，AI 不会覆盖。AI 独立观察层仅作低权重软语境，可随时一键驳回或合并锁定。请勿填写性格标签、凭据或敏感原话；行为要求请写入规则。',
-      'User-written cards are locked and never overwritten by AI. AI observations are an independent soft-context layer you can dismiss in one click or merge into a locked card. Omit personality labels, secrets and sensitive quotes. Use Rules for instructions.'
+      '每张卡分为「我的说明」（AI 永不覆盖）与「AI 自动画像」（单卡单段客观陈述句，免审核更新，用户随时可编辑、清空或回退）。两区配额独立，总硬顶 3,600 B。请勿填写性格标签、凭据或敏感原话；行为要求请写入规则。',
+      'Each card separates My notes (never overwritten by AI) from AI auto-profile (one objective statement updated without approval; editable, clearable and restorable anytime). Separate 1,800 B pools (3,600 B total cap). Omit personality labels, secrets and sensitive quotes. Use Rules for instructions.'
     )));
+    section.appendChild(renderDynamicProfileBudget(dp));
     var grid = el('div', 'dp-grid');
     dp.catalog.cards.forEach(function (definition) { grid.appendChild(renderProfileCard(dp, definition, canWrite)); });
     section.appendChild(grid);

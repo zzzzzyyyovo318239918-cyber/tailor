@@ -114,9 +114,8 @@ Usage:
   tailor reflect
   tailor pilot status|record|list|summary|clear [--pilot-home <dir>] [--json]
   tailor user-profile status|snapshot [--profile-home <dir>] [--json]
-  tailor user-profile list [--card <card>] [--state <state>] [--profile-home <dir>] [--json]
-  tailor user-profile observe|save|retract|accept|rewrite-accept|merge-accept|reject|ack-nudge [--profile-home <dir>] [--json]
-                      [--reason <reason>] [--state <state>] [--dimension <dim>] [--json]
+  tailor user-profile list [--card <card>] [--zone <user|ai>] [--state <active|history>] [--profile-home <dir>] [--json]
+  tailor user-profile ai-update|user-save|user-clear|ai-save|ai-clear|ack-nudge [--profile-home <dir>] [--json]
   tailor learning status|enable|disable|record|list|clear --project <uuid> [--json]
   tailor learning show|reject|forget <id> --project <uuid> [--json]
   tailor schedule "<task>" [--project <dir> | --thread <uuid>] [--effort <level>]
@@ -159,8 +158,9 @@ rules.
 learning is off by default. Pipe one structured observation to record. Proposals
 are inactive. Forget an evidence or rejection ID. Clear removes this project's L2 data.
 user-profile reads one JSON action from stdin for changes (8 KiB maximum).
-Only observe may be proposed by AI. Other changes require explicit user confirmation.
-Version 1 stores are protected. There is no automatic migration or clear command.
+Only ai-update may be written by AI; ack-nudge resets the host nudge counter.
+User actions (user-save, user-clear, ai-save, ai-clear) require explicit user confirmation.
+Legacy v1 and v2 stores are protected read-only. There is no automatic migration or clear-all command.
 reflect previews L1 self-review. Pipe one JSON object with a facts array to stdin.
 It emits JSON only, reads no history or store, and never writes or authorizes actions.
 pilot stores isolated read-only observation verdicts in ~/.tailor-pilot (override with
@@ -1385,7 +1385,7 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         }
         try {
           parsed = parseArgs(rest, {
-            values: ['profile-home', 'state', 'card'],
+            values: ['profile-home', 'state', 'card', 'zone'],
             booleans: ['json'],
             strictValues: true,
           });
@@ -1394,6 +1394,7 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
             json: !!parsed.booleans.json,
             state: parsed.values.state,
             card: parsed.values.card,
+            zone: parsed.values.zone,
             readStdin: environment.readStdin,
           });
         } catch (error) {

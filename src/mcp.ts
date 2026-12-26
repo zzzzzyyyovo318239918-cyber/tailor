@@ -1,7 +1,13 @@
 import fs from 'node:fs';
 import readline from 'node:readline';
 import { createHash, randomBytes } from 'node:crypto';
-import { DYNAMIC_PROFILE_CARDS, DYNAMIC_PROFILE_MAX_INPUT_BYTES, PROFILE_CONFLICT } from './dynamic-profile.js';
+import {
+  DYNAMIC_PROFILE_CARDS,
+  DYNAMIC_PROFILE_MAX_INPUT_BYTES,
+  DYNAMIC_PROFILE_MAX_ZONE_BYTES,
+  DYNAMIC_PROFILE_PANEL_ACTIONS,
+  PROFILE_CONFLICT,
+} from './dynamic-profile.js';
 import { setPanelProfile } from './panel-profile.js';
 import { setPanelRule } from './panel-rule.js';
 import { VERSION } from './index.js';
@@ -147,17 +153,16 @@ function dashboardTools(antigravity: boolean, resourceUri: string): Record<strin
     },
     {
       name: names.setProfile,
-      title: 'Review or edit a profile card',
-      description: 'Save, restore, merge or retract one isolated profile card, or decide on one suggestion after explicit user confirmation.',
+      title: 'Edit or clear a profile zone',
+      description: 'Save, restore, or clear one zone (My notes or AI auto-profile) on an isolated profile card after explicit user confirmation.',
       inputSchema: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['save', 'retract', 'accept', 'rewrite-accept', 'merge-accept', 'reject'] },
+          action: { type: 'string', enum: [...DYNAMIC_PROFILE_PANEL_ACTIONS] },
           card: { type: 'string', enum: DYNAMIC_PROFILE_CARDS },
           baseRevision: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
-          text: { type: 'string', minLength: 1, maxLength: 400 },
+          text: { type: 'string', minLength: 1, maxLength: DYNAMIC_PROFILE_MAX_ZONE_BYTES },
           id: { type: 'string' },
-          ids: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 10 },
           restoreId: { type: 'string' },
           explicitConfirmation: { type: 'boolean', const: true },
           capability: { type: 'string' },

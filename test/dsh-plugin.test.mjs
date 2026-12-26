@@ -313,7 +313,7 @@ test('state route reports a friendly error for uninitialized home and missing bu
   }
 });
 
-test('DSH Manual keeps bilingual drafts, renders literal text and explicitly reviews isolated profile changes', async () => {
+test('DSH Manual keeps bilingual dual-zone drafts, UTF-8 budget bars, full history and no approval UI', async () => {
   async function mountPanel(data, fetchImpl) {
     let panel, effect, cursor, nodes;
     const slots = [];
@@ -351,6 +351,7 @@ test('DSH Manual keeps bilingual drafts, renders literal text and explicitly rev
     } } };
     vm.runInNewContext(fs.readFileSync(path.join(PLUGIN_DIR, 'client.js'), 'utf8'), {
       window,
+      TextEncoder,
       fetch: fetchImpl ?? (async () => ({
         ok: true,
         headers: { get: () => 'sess-1' },
@@ -389,7 +390,8 @@ test('DSH Manual keeps bilingual drafts, renders literal text and explicitly rev
     };
   });
   const byId = id => render().find(n => n.id === id);
-  const input = value => byId('dp-text-background').onChange({ target: { value } });
+  const inputUser = (card, value) => byId('dp-text-user-' + card).onChange({ target: { value } });
+  const inputAi = (card, value) => byId('dp-text-ai-' + card).onChange({ target: { value } });
   const refresh = async () => {
     render().find(n => n.children[0] === 'Refresh').onClick();
     await new Promise(resolve => setImmediate(resolve));
@@ -398,118 +400,110 @@ test('DSH Manual keeps bilingual drafts, renders literal text and explicitly rev
   const initial = render();
   assert.ok(hasText(initial, '动态用户画像'));
   assert.equal(initial.filter(n => n.className === 'dp-topic').length, 4);
+  assert.equal(initial.filter(n => n.className === 'dp-zone').length, 8);
+  assert.equal(initial.filter(n => n.className === 'dp-budget-item').length, 2);
   assert.equal(initial.filter(n => n.tag === 'select').length, 1); // Language only
+  assert.ok(hasText(initial, '我的说明'));
+  assert.ok(hasText(initial, 'AI 自动画像'));
+  assert.ok(!initial.some(n => n.id?.includes('copy-prompt') || n.id?.includes('merge-') || n.id?.includes('accept-')));
   for (const card of snapshot().dynamic_profile.catalog.cards) {
     assert.ok(hasText(initial, card.zh));
     assert.ok(hasText(initial, card.descriptionZh));
   }
-  byId('dp-edit-background').onClick();
-  for (const value of ['  ', 'a\0b', '\ud800', '😀'.repeat(401)]) {
-    input(value);
-    assert.ok(byId('dp-save-background').disabled);
+
+  byId('dp-edit-user-background').onClick();
+  for (const value of ['  ', 'a\0b', '\ud800', '😀'.repeat(151), '界'.repeat(201)]) {
+    inputUser('background', value);
+    assert.ok(byId('dp-save-user-background').disabled);
   }
-  const text = '😀'.repeat(398) + '\nA';
-  input(' ' + text.replace('\n', '\r\n') + ' ');
-  assert.equal(byId('dp-count-background').children[0], '400 / 400');
-  assert.equal(byId('dp-save-background').disabled, false);
-  byId('dp-cancel-background').onClick();
-  byId('dp-edit-background').onClick();
-  byId('dp-edit-cognition').onClick();
-  byId('dp-text-cognition').onChange({ target: { value: 'Unrelated draft' } });
+  const exact600 = '😀'.repeat(149) + '\nABC'; // 596 + 1 + 3 = 600 B
+  inputUser('background', ' ' + exact600.replace('\n', '\r\n') + ' ');
+  assert.match(byId('dp-count-user-background').children[0], /600 \/ 600 B/);
+  assert.equal(byId('dp-save-user-background').disabled, false);
+  byId('dp-cancel-user-background').onClick();
+
+  byId('dp-edit-user-background').onClick();
+  byId('dp-edit-user-cognition').onClick();
+  inputUser('cognition', 'Unrelated draft');
   byId('tailor-tab-overview').onClick();
   byId('tailor-tab-profile').onClick();
   const literal = '</script><img src=x onerror=alert(1)>';
-  input(literal);
+  inputUser('background', literal);
   render().find(n => n.tag === 'select' && n.value === 'zh').onChange({ target: { value: 'en' } });
   await refresh();
   const english = render();
   assert.ok(hasText(english, 'Dynamic user profile'));
+  assert.ok(hasText(english, 'My notes'));
+  assert.ok(hasText(english, 'AI auto-profile'));
   for (const card of snapshot().dynamic_profile.catalog.cards) {
     assert.ok(hasText(english, card.en));
     assert.ok(hasText(english, card.descriptionEn));
   }
   assert.ok(!english.some(n => n.children.some(c => typeof c === 'string' && /[\u4e00-\u9fff]/.test(c) && c !== '简体中文')));
-  assert.equal(byId('dp-text-background').value, literal);
+  assert.equal(byId('dp-text-user-background').value, literal);
   assert.equal(posts.length, 0);
-  const save = byId('dp-save-background');
+
+  const save = byId('dp-save-user-background');
   await Promise.all([save.onClick(), save.onClick()]);
   assert.equal(posts.length, 1);
   assert.equal(posts[0].method, 'POST');
   assert.equal(posts[0].headers['X-Tailor-Panel'], 'profile');
   assert.equal(posts[0].headers['X-Tailor-Session'], 'sess-1');
-  const confirmed = { card: 'background', action: 'save', explicitConfirmation: true };
-  assert.deepEqual(JSON.parse(posts[0].body), { ...confirmed, text: literal, baseRevision: 0 });
+  assert.deepEqual(JSON.parse(posts[0].body), {
+    card: 'background', action: 'user-save', explicitConfirmation: true, text: literal, baseRevision: 0,
+  });
   assert.ok(render().some(n => n.textContent === literal));
   assert.equal(render().some(n => n.tag === 'img'), false);
-  assert.equal(byId('dp-text-cognition').value, 'Unrelated draft');
-  assert.equal(snapshot().dynamic_profile.revisions.cognition, 0);
-  byId('dp-cancel-cognition').onClick();
+  assert.equal(byId('dp-text-user-cognition').value, 'Unrelated draft');
+  assert.equal(snapshot().dynamic_profile.revisions.cognition.user, 0);
+  byId('dp-cancel-user-cognition').onClick();
 
-  const originalId = snapshot().dynamic_profile.entries[0].id;
-  byId('dp-edit-background').onClick();
-  assert.equal(byId('dp-text-background').value, literal);
-  input('Revised');
-  await byId('dp-save-background').onClick();
-  await byId('dp-retract-background').onClick();
-  assert.equal(snapshot().dynamic_profile.totals.confirmed, 0);
-  byId('dp-restore-' + originalId).onClick();
-  assert.equal(byId('dp-text-background').value, literal);
-  assert.equal(posts.length, 3);
-  await byId('dp-save-background').onClick();
-  assert.equal(JSON.parse(posts.at(-1).body).restoreId, originalId);
+  const originalUserId = snapshot().dynamic_profile.entries[0].id;
+  byId('dp-edit-user-background').onClick();
+  inputUser('background', 'Revised user note');
+  await byId('dp-save-user-background').onClick();
+  await byId('dp-clear-user-background').onClick();
+  assert.equal(snapshot().dynamic_profile.totals.activeUser, 0);
+  byId('dp-restore-' + originalUserId).onClick();
+  assert.equal(byId('dp-text-user-background').value, literal);
+  await byId('dp-save-user-background').onClick();
+  assert.equal(JSON.parse(posts.at(-1).body).restoreId, originalUserId);
 
-  for (const action of ['reject', 'accept', 'rewrite']) {
-    const baseRevision = snapshot().dynamic_profile.revisions.background;
-    const basis = 'Synthetic observation ' + action;
-    const suggestion = 'Sample ' + action;
-    store.apply({ action: 'observe', card: 'background', text: suggestion, baseRevision, basis, originId: randomUUID() });
-    await refresh();
-    const pending = snapshot().dynamic_profile.entries.find(item => item.state === 'observing');
-    assert.ok(render().some(n => n.textContent === basis));
-    assert.ok(render().some(n => n.textContent === suggestion));
-    const before = posts.length;
-    await byId('dp-' + action + '-' + pending.id).onClick();
-    if (action === 'rewrite') {
-      assert.equal(posts.length, before);
-      assert.equal(byId('dp-text-background').value, suggestion);
-      input('My revision');
-      await byId('dp-save-background').onClick();
-    }
-    const submitted = JSON.parse(posts.at(-1).body);
-    assert.equal(submitted.id, pending.id);
-    assert.equal(submitted.action, action === 'rewrite' ? 'rewrite-accept' : action);
-    const active = snapshot().dynamic_profile.entries.find(item => item.state === 'confirmed');
-    assert.equal(active.text, action === 'rewrite' ? 'My revision' : action === 'accept' ? suggestion : literal);
-    assert.equal(byId('dp-restore-' + pending.id), undefined);
-  }
-
-  // Multi-select merge, local prompt fallback and unified copy (including English mode check).
-  const mergeRev = snapshot().dynamic_profile.revisions.background;
-  const obs1 = store.apply({ action: 'observe', card: 'background', text: 'Merge line 1', baseRevision: mergeRev, basis: 'Task A', originId: randomUUID() }).id;
-  const obs2 = store.apply({ action: 'observe', card: 'background', text: 'Merge line 2', baseRevision: mergeRev, basis: 'Task B', originId: randomUUID() }).id;
+  // AI auto-profile renders basis, supports user edit, clear, restore from AI history, and subsequent AI update.
+  const ai1 = store.apply({
+    action: 'ai-update', card: 'background', baseRevision: 0,
+    text: 'Familiar with TypeScript.', basis: 'Worked on TS modules.', originId: randomUUID(),
+  });
   await refresh();
-  byId('dp-pick-' + obs1).onChange({ target: { checked: true } });
-  byId('dp-pick-' + obs2).onChange({ target: { checked: true } });
-  byId('dp-merge-background').onClick();
-  byId('dp-copy-prompt-background').onClick();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.ok(byId('dp-prompt-background').readOnly);
-  const englishMerge = render();
-  assert.ok(!englishMerge.some(n => n.children.some(c => typeof c === 'string' && /[\u4e00-\u9fff]/.test(c) && c !== '简体中文')));
-  await byId('dp-save-background').onClick();
-  const mergedReq = JSON.parse(posts.at(-1).body);
-  assert.equal(mergedReq.action, 'merge-accept');
-  assert.deepEqual(mergedReq.ids, [obs1, obs2]);
+  assert.ok(render().some(n => n.textContent === 'Familiar with TypeScript.'));
+  assert.ok(render().some(n => n.textContent === 'Basis · Worked on TS modules.'));
+  byId('dp-edit-ai-background').onClick();
+  inputAi('background', 'Familiar with TypeScript and Node.');
+  await byId('dp-save-ai-background').onClick();
+  assert.equal(JSON.parse(posts.at(-1).body).action, 'ai-save');
+  await byId('dp-clear-ai-background').onClick();
+  assert.equal(JSON.parse(posts.at(-1).body).action, 'ai-clear');
+  assert.equal(snapshot().dynamic_profile.totals.activeAi, 0);
+  // Restore from AI-authored history item opens AI draft without writing until Save.
+  byId('dp-restore-' + ai1.id).onClick();
+  assert.equal(byId('dp-text-ai-background').value, 'Familiar with TypeScript.');
+  await byId('dp-save-ai-background').onClick();
+  assert.equal(JSON.parse(posts.at(-1).body).restoreId, ai1.id);
+  // Verify English mode has zero stray Chinese even with full history rendered.
+  assert.ok(!render().some(n => n.children.some(c => typeof c === 'string' && /[\u4e00-\u9fff]/.test(c) && c !== '简体中文')));
 
   // A write on another host must not silently rebase an open draft.
-  byId('dp-edit-background').onClick();
-  input('Keep this draft');
-  store.apply({ ...confirmed, baseRevision: snapshot().dynamic_profile.revisions.background, text: 'Another host' });
-  await byId('dp-save-background').onClick();
+  byId('dp-edit-user-background').onClick();
+  inputUser('background', 'Keep this draft');
+  store.apply({
+    card: 'background', action: 'user-save', explicitConfirmation: true,
+    baseRevision: snapshot().dynamic_profile.revisions.background.user, text: 'Another host',
+  });
+  await byId('dp-save-user-background').onClick();
   assert.ok(render().some(n => n.role === 'alert'));
   await refresh();
-  assert.equal(byId('dp-text-background').value, 'Keep this draft');
-  assert.ok(byId('dp-save-background').disabled);
+  assert.equal(byId('dp-text-user-background').value, 'Keep this draft');
+  assert.ok(byId('dp-save-user-background').disabled);
   assert.ok(render().some(n => n.textContent === 'Another host'));
 
   const noSession = await mountPanel(snapshot(), async () => ({
@@ -529,7 +523,7 @@ test('DSH Manual keeps bilingual drafts, renders literal text and explicitly rev
   }
 });
 
-test('DSH profile endpoint enforces security guards and writes only to TAILOR_PROFILE_HOME', async () => {
+test('DSH profile endpoint enforces v3 security guards and writes only to TAILOR_PROFILE_HOME', async () => {
   const t = makeEnv();
   const profileHome = path.join(t.root, 'profile-home');
   const env = { ...t.env, TAILOR_PROFILE_HOME: profileHome };
@@ -548,16 +542,17 @@ test('DSH profile endpoint enforces security guards and writes only to TAILOR_PR
       body: typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body),
     });
     const base = { card: 'background', baseRevision: 0, explicitConfirmation: true };
-    const save = { ...base, action: 'save', text: '图'.repeat(400) };
+    const save = { ...base, action: 'user-save', text: '图'.repeat(200) }; // exact 600 UTF-8 bytes
     for (const changes of [
       { origin: 'dsh-app://app', 'X-Tailor-Session': '' }, { 'X-Tailor-Session': 'expired' },
       { origin: 'https://example.com' }, { 'X-Tailor-Panel': 'rule' }, { 'Content-Type': 'text/plain' },
     ]) assert.equal((await post(save, changes)).status, 403);
     for (const body of [
-      { ...save, explicitConfirmation: false }, { ...save, profileHome: t.root }, { ...save, text: 'z'.repeat(401) },
+      { ...save, explicitConfirmation: false }, { ...save, profileHome: t.root }, { ...save, text: 'z'.repeat(601) },
+      { ...base, action: 'save', text: 'Legacy v2' },
       { action: 'set', dimension: 'communication', key: 'length', value: 'concise', explicitConfirmation: true },
       { action: 'ack-nudge' },
-      { card: 'background', baseRevision: 0, action: 'observe', text: 'Example', basis: 'Example', originId: randomUUID() },
+      { card: 'background', baseRevision: 0, action: 'ai-update', text: 'Example', basis: 'Example', originId: randomUUID() },
       '{bad-json',
       Buffer.concat([Buffer.from(JSON.stringify({ ...save, text: '' }).slice(0, -2)), Buffer.of(0xff), Buffer.from('"}')]),
     ]) assert.equal((await post(body)).status, 400);
@@ -568,7 +563,7 @@ test('DSH profile endpoint enforces security guards and writes only to TAILOR_PR
     const setRes = await post(padded, { origin: 'dsh-app://app' });
     assert.equal(setRes.status, 200);
     const afterSet = (await setRes.json()).dynamic_profile;
-    assert.equal(afterSet.totals.confirmed, 1);
+    assert.equal(afterSet.totals.activeUser, 1);
     assert.equal(afterSet.entries[0].text, save.text);
     assert.deepEqual(afterSet.grants, []);
     assert.equal(afterSet.writeEnabled, false);
@@ -577,14 +572,14 @@ test('DSH profile endpoint enforces security guards and writes only to TAILOR_PR
     assert.deepEqual(filesSnapshot(profileHome), saved);
 
     const id = afterSet.entries[0].id;
-    const retractRes = await post({ ...base, action: 'retract', id, baseRevision: 1 });
-    assert.equal(retractRes.status, 200);
-    const afterRetract = (await retractRes.json()).dynamic_profile;
-    assert.equal(afterRetract.totals.expired, 1);
-    assert.equal(afterRetract.entries[0].expireReason, 'user-retracted');
+    const clearRes = await post({ ...base, action: 'user-clear', id, baseRevision: 1 });
+    assert.equal(clearRes.status, 200);
+    const afterClear = (await clearRes.json()).dynamic_profile;
+    assert.equal(afterClear.totals.history, 1);
+    assert.equal(afterClear.entries[0].archiveReason, 'user-cleared');
     const restored = await post({ ...save, restoreId: id, baseRevision: 2 });
     assert.equal(restored.status, 200);
-    assert.equal((await restored.json()).dynamic_profile.totals.confirmed, 1);
+    assert.equal((await restored.json()).dynamic_profile.totals.activeUser, 1);
     assert.deepEqual(filesSnapshot(t.home), tailorBefore);
     assert.equal(fs.existsSync(env.TAILOR_PILOT_HOME), false);
   } finally {

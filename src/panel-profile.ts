@@ -1,8 +1,22 @@
-import { dynamicProfileStore, profileErrorMessage, resolveDynamicProfileHome } from './dynamic-profile.js';
+import {
+  DYNAMIC_PROFILE_PANEL_ACTIONS,
+  dynamicProfileStore,
+  profileErrorMessage,
+  resolveDynamicProfileHome,
+} from './dynamic-profile.js';
 
-/** Only native user actions reach this gateway. Suggestions use the separate CLI observe action. */
+/** Only native user actions reach this gateway. AI updates use the separate CLI ai-update action. */
 export function setPanelProfile(env: NodeJS.ProcessEnv, cwd: string, input: unknown, now = Date.now(), formalHome?: string) {
-  if (!input || typeof input !== 'object' || !('explicitConfirmation' in input) || input.explicitConfirmation !== true) {
+  if (
+    !input ||
+    typeof input !== 'object' ||
+    Object.getPrototypeOf(input) !== Object.prototype ||
+    !('explicitConfirmation' in input) ||
+    input.explicitConfirmation !== true ||
+    !('action' in input) ||
+    typeof input.action !== 'string' ||
+    !DYNAMIC_PROFILE_PANEL_ACTIONS.some(action => action === input.action)
+  ) {
     throw new Error('Invalid dynamic profile input.');
   }
   try {

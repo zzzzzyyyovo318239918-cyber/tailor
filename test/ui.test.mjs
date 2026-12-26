@@ -411,11 +411,11 @@ function profileFixture() {
     setPanelProfile(t.env, t.root, { ...payload });
     return snapshot();
   };
-  const observe = (card, text, baseRevision = 0, basis = 'Reviewed a sample task.') => {
-    store.apply({ action: 'observe', card, text, basis, baseRevision, originId: crypto.randomUUID() });
-    return snapshot().dynamic_profile.entries.find(entry => entry.state === 'observing' && entry.text === text).id;
+  const aiUpdate = (card, text, baseRevision = 0, basis = 'Reviewed a sample task.') => {
+    const res = store.apply({ action: 'ai-update', card, text, basis, baseRevision, originId: crypto.randomUUID() });
+    return res.id;
   };
-  return { ...t, profileHome: home, snapshot, save, observe };
+  return { ...t, profileHome: home, snapshot, save, aiUpdate };
 }
 
 const painted = () => new Promise(resolve => setImmediate(resolve));
@@ -449,7 +449,7 @@ async function mountProfile(snapshot, setProfile, cached = false) {
     __tailorLoadState: () => ({ ok: true, snapshot: cached, json: async () => snapshot() }),
     ...(setProfile ? { __tailorSetProfile: setProfile } : {}),
   };
-  vm.runInNewContext(UI_PAGE.split('<script>')[1].split('</script>')[0], { document, window });
+  vm.runInNewContext(UI_PAGE.split('<script>')[1].split('</script>')[0], { document, window, TextEncoder });
   await painted();
   nodes.get('tab-profile').click();
   function flatten(node) {
@@ -457,8 +457,8 @@ async function mountProfile(snapshot, setProfile, cached = false) {
   }
   const view = () => flatten(nodes.get('view'));
   const get = id => view().find(n => n.id === 'dp-' + id);
-  const type = (key, value) => {
-    const input = get('input-' + key);
+  const type = (zone, key, value) => {
+    const input = get('input-' + zone + '-' + key);
     input.value = value;
     input.input();
   };
@@ -469,9 +469,10 @@ async function mountProfile(snapshot, setProfile, cached = false) {
   return { nodes, view, get, type, refresh };
 }
 
-test('read-only profile snapshot has four empty cards, and Web and cached views never expose editing', async () => {
+test('read-only profile snapshot shows dual zones and budgets, and Web/cached views never expose editing', async () => {
   const t = profileFixture();
   const empty = t.snapshot().dynamic_profile;
+  assert.equal(empty.version, 3);
   assert.equal(empty.status, 'uninitialized');
   assert.equal(empty.writeEnabled, false);
   assert.deepEqual(empty.grants, []);
@@ -479,24 +480,27 @@ test('read-only profile snapshot has four empty cards, and Web and cached views 
   assert.ok(empty.catalog.cards.every(c => c.zh && c.en && c.descriptionZh && c.descriptionEn));
   assert.equal(fs.existsSync(t.profileHome), false);
   const text = '<script>alert(1)</script>';
-  const basis = '<img src=x onerror=alert(2)>'.padEnd(120, '中');
-  assert.throws(() => t.observe('background', text, 0, basis + 'a'));
-  assert.equal(fs.existsSync(t.profileHome), false);
-  t.observe('background', text, 0, basis);
+  const basis = '<img src=x onerror=alert(2)>'.padEnd(140, '中'); // >360 B
+  assert.throws(() => t.aiUpdate('background', text, 0, basis));
+  const okBasis = 'Reviewed sample <img src=x>.'.padEnd(120, '中');
+  assert.ok(Buffer.byteLength(okBasis, 'utf8') <= 360);
+  t.aiUpdate('background', text, 0, okBasis);
   const before = treeSnapshot(t.root);
-  assert.equal(t.snapshot().dynamic_profile.totals.observing, 1);
-  assert.equal(t.snapshot().dynamic_profile.totals.confirmed, 0);
+  assert.equal(t.snapshot().dynamic_profile.totals.activeAi, 1);
+  assert.equal(t.snapshot().dynamic_profile.totals.activeUser, 0);
   for (const ui of [await mountProfile(t.snapshot), await mountProfile(t.snapshot, t.save, true)]) {
     assert.equal(ui.view().filter(n => n.className === 'dp-card').length, 4);
+    assert.equal(ui.view().filter(n => n.className === 'dp-zone').length, 8);
+    assert.equal(ui.view().filter(n => n.className === 'dp-budget-item').length, 2);
     assert.ok(ui.view().some(n => n.textContent === text));
-    assert.ok(ui.view().some(n => n.textContent?.includes(basis)));
+    assert.ok(ui.view().some(n => n.textContent?.includes(okBasis)));
     assert.ok(!ui.view().some(n => ['textarea', 'select', 'button', 'script', 'img'].includes(n.tag)));
   }
   assert.deepEqual(treeSnapshot(t.root), before);
-  assert.doesNotMatch(UI_PAGE, /window\.__tailorSetProfile\s*=(?!=)|innerHTML|dp-select/);
+  assert.doesNotMatch(UI_PAGE, /window\.__tailorSetProfile\s*=(?!=)|innerHTML|dp-select|copy-prompt|merge-accept|rewrite-accept/);
 });
 
-test('profile edits require explicit save, preserve Unicode drafts and restore only on confirmation', async () => {
+test('dual-zone edits require explicit save, enforce UTF-8 byte & pool caps, and restore both zones', async () => {
   const t = profileFixture();
   const before = homeSnapshot(t.home);
   const calls = [];
@@ -505,153 +509,114 @@ test('profile edits require explicit save, preserve Unicode drafts and restore o
     return t.save(change);
   });
   const { get, type, nodes } = ui;
-  get('edit-cognition').click();
-  type('cognition', 'Draft for another card');
-  get('edit-background').click();
-  for (const invalid of ['   ', 'a\x00b', '\ud800', '🍀'.repeat(401)]) {
-    type('background', invalid);
-    assert.ok(get('save-background').disabled);
+  get('edit-user-cognition').click();
+  type('user', 'cognition', 'Draft for another card');
+  get('edit-user-background').click();
+  for (const invalid of ['   ', 'a\x00b', '\ud800', '🍀'.repeat(151), '界'.repeat(201)]) {
+    type('user', 'background', invalid);
+    assert.ok(get('save-user-background').disabled);
   }
-  const text = '🍀'.repeat(396) + '\nabc';
-  type('background', '  ' + text + ' ');
-  assert.equal(get('count-background').textContent, '400 / 400');
-  assert.equal(get('save-background').disabled, false);
+  const text = '🍀'.repeat(149) + '\nabc'; // 596 + 1 + 3 = 600 B
+  type('user', 'background', '  ' + text + ' ');
+  assert.match(get('count-user-background').textContent, /600 \/ 600 B/);
+  assert.equal(get('save-user-background').disabled, false);
   nodes.get('language').value = 'en';
   nodes.get('language').change();
   await ui.refresh();
-  assert.equal(get('input-background').value.trim(), text);
-  assert.equal(get('input-cognition').value, 'Draft for another card');
-  assert.equal(get('save-background').textContent, 'Save');
+  assert.equal(get('input-user-background').value.trim(), text);
+  assert.equal(get('input-user-cognition').value, 'Draft for another card');
+  assert.equal(get('save-user-background').textContent, 'Save');
   assert.equal(calls.length, 0);
-  const save = get('save-background');
+
+  const save = get('save-user-background');
   save.click();
   save.click();
   await painted();
-  assert.deepEqual(calls, [{ action: 'save', card: 'background', text, baseRevision: 0, explicitConfirmation: true }]);
-  const original = t.snapshot().dynamic_profile.entries[0];
-  get('edit-background').click();
-  type('background', 'unsaved');
-  get('cancel-background').click();
+  assert.deepEqual(calls, [{ action: 'user-save', card: 'background', text, baseRevision: 0, explicitConfirmation: true }]);
+  const originalUser = t.snapshot().dynamic_profile.entries[0];
+  get('edit-user-background').click();
+  type('user', 'background', 'unsaved');
+  get('cancel-user-background').click();
   assert.equal(calls.length, 1);
-  get('edit-background').click();
-  type('background', 'Updated context');
-  get('save-background').click();
+  get('edit-user-background').click();
+  type('user', 'background', 'Updated context');
+  get('save-user-background').click();
   await painted();
-  get('retract-background').click();
+  get('clear-user-background').click();
   await painted();
-  assert.equal(t.snapshot().dynamic_profile.totals.confirmed, 0);
-  get('restore-' + original.id + '-background').click();
-  assert.equal(get('input-background').value, text);
+  assert.equal(t.snapshot().dynamic_profile.totals.activeUser, 0);
+  get('restore-' + originalUser.id + '-background').click();
+  assert.equal(get('input-user-background').value, text);
   assert.equal(calls.length, 3);
-  get('save-background').click();
+  get('save-user-background').click();
   await painted();
-  assert.equal(calls[3].restoreId, original.id);
-  assert.equal(t.snapshot().dynamic_profile.entries.find(e => e.state === 'confirmed').text, text);
-  assert.equal(get('input-cognition').value, 'Draft for another card');
-  assert.equal(t.snapshot().dynamic_profile.revisions.cognition, 0);
+  assert.equal(calls[3].restoreId, originalUser.id);
+  assert.equal(t.snapshot().dynamic_profile.entries.find(e => e.zone === 'user' && e.state === 'active').text, text);
+  assert.equal(get('input-user-cognition').value, 'Draft for another card');
+  assert.equal(t.snapshot().dynamic_profile.revisions.cognition.user, 0);
   assert.deepEqual(homeSnapshot(t.home), before);
 });
 
-test('profile review accepts, edits or rejects a specific proposal without applying other suggestions', async () => {
+test('AI auto-profile supports user edit, clear, restore from history and full v1.7 bilingual badges', async () => {
   const t = profileFixture();
-  const first = t.observe('cognition', 'First suggestion');
-  const second = t.observe('cognition', 'Second suggestion');
-  const third = t.observe('collaboration', 'Third suggestion');
-  const stale = t.observe('collaboration', 'Stale suggestion');
+  const ai1 = t.aiUpdate('background', 'Uses TypeScript daily.');
   const calls = [];
   const ui = await mountProfile(t.snapshot, change => {
     calls.push({ ...change });
     return t.save(change);
   });
-  ui.get('reject-' + first + '-cognition').click();
+  const textAll = () => ui.view().map(n => n.textContent ?? '').join(' ');
+  assert.ok(textAll().includes('仅本地保存 · 不同步'));
+  assert.ok(textAll().includes('我的说明'));
+  assert.ok(textAll().includes('AI 自动画像'));
+  assert.ok(textAll().includes('Uses TypeScript daily.'));
+  assert.ok(textAll().includes('AI 已更新'));
+
+  ui.get('edit-ai-background').click();
+  ui.type('ai', 'background', 'Uses TypeScript and Node.');
+  ui.get('save-ai-background').click();
   await painted();
-  assert.equal(t.snapshot().dynamic_profile.totals.confirmed, 0);
-  ui.get('accept-' + second + '-cognition').click();
+  ui.get('clear-ai-background').click();
   await painted();
-  ui.get('rewrite-' + third + '-collaboration').click();
-  assert.equal(ui.get('input-collaboration').value, 'Third suggestion');
-  ui.type('collaboration', 'Edited suggestion');
-  assert.equal(calls.length, 2);
-  ui.get('save-collaboration').click();
+  assert.equal(t.snapshot().dynamic_profile.totals.activeAi, 0);
+  assert.ok(textAll().includes('历史记录 (2)'));
+  assert.ok(textAll().includes('用户已改写'));
+  assert.ok(textAll().includes('用户已清空'));
+
+  ui.get('restore-' + ai1 + '-background').click();
+  assert.equal(ui.get('input-ai-background').value, 'Uses TypeScript daily.');
+  ui.get('save-ai-background').click();
   await painted();
-  assert.deepEqual(calls.map(c => c.action), ['reject', 'accept', 'rewrite-accept']);
-  assert.ok(calls.every(c => c.explicitConfirmation === true && c.baseRevision === 0));
-  assert.equal(calls[1].text, undefined);
-  assert.equal(calls[2].text, 'Edited suggestion');
-  assert.equal(calls[2].id, third);
-  assert.equal(ui.get('accept-' + stale + '-collaboration'), undefined);
-  assert.equal(t.snapshot().dynamic_profile.totals.confirmed, 2);
+  assert.deepEqual(calls.map(c => c.action), ['ai-save', 'ai-clear', 'ai-save']);
+  assert.equal(calls[2].restoreId, ai1);
+  assert.equal(t.snapshot().dynamic_profile.totals.activeAi, 1);
 });
 
-test('legacy data, write errors and concurrent edits cannot silently replace profile content', async () => {
+test('v1/v2 legacy data, write errors and concurrent edits cannot silently replace profile content', async () => {
   const t = profileFixture();
   const ui = await mountProfile(t.snapshot, () => { throw new Error('private error'); });
-  ui.get('edit-boundaries').click();
-  ui.type('boundaries', 'Draft');
-  ui.get('save-boundaries').click();
+  ui.get('edit-user-boundaries').click();
+  ui.type('user', 'boundaries', 'Draft');
+  ui.get('save-user-boundaries').click();
   await painted();
-  assert.equal(ui.get('input-boundaries').value, 'Draft');
+  assert.equal(ui.get('input-user-boundaries').value, 'Draft');
   assert.ok(ui.view().some(n => n.role === 'alert'));
   assert.ok(!ui.view().some(n => n.textContent?.includes('private error')));
-  t.save({ action: 'save', card: 'boundaries', text: 'Changed elsewhere', baseRevision: 0, explicitConfirmation: true });
+  t.save({ action: 'user-save', card: 'boundaries', text: 'Changed elsewhere', baseRevision: 0, explicitConfirmation: true });
   await ui.refresh();
-  assert.equal(ui.get('input-boundaries').value, 'Draft');
-  assert.equal(ui.get('save-boundaries').disabled, true);
+  assert.equal(ui.get('input-user-boundaries').value, 'Draft');
+  assert.equal(ui.get('save-user-boundaries').disabled, true);
   assert.ok(ui.view().some(n => n.textContent === 'Changed elsewhere'));
 
-  const old = profileFixture();
-  fs.mkdirSync(old.profileHome);
-  fs.writeFileSync(path.join(old.profileHome, 'dynamic-profile.json'), JSON.stringify({ version: 1, entries: [] }));
-  const before = treeSnapshot(old.root);
-  const legacy = await mountProfile(old.snapshot, old.save);
-  assert.ok(legacy.view().some(n => n.textContent?.includes('旧版画像')));
-  assert.equal(legacy.get('edit-background'), undefined);
-  assert.deepEqual(treeSnapshot(old.root), before);
-});
-
-test('profile supports multi-select merge, local prompt fallback, unified copy and full expired history', async () => {
-  const t = profileFixture();
-  const a = t.observe('background', 'Line A.\nShared line.');
-  const b = t.observe('background', 'Shared line.\nLine B.');
-  const c = t.observe('background', 'Unselected item.');
-  const calls = [];
-  const ui = await mountProfile(t.snapshot, change => {
-    calls.push({ ...change });
-    return t.save(change);
-  });
-  const textContentAll = () => ui.view().map(n => n.textContent ?? '').join(' ');
-  assert.ok(textContentAll().includes('AI 建议 · 待审核'));
-  assert.ok(textContentAll().includes('仅本地保存 · 不同步'));
-  assert.ok(ui.get('merge-background').disabled);
-
-  const selectA = ui.get('pick-' + a);
-  const selectB = ui.get('pick-' + b);
-  selectA.checked = true;
-  selectA.change();
-  assert.ok(ui.get('merge-background').disabled);
-  selectB.checked = true;
-  selectB.change();
-  assert.equal(ui.get('merge-background').disabled, false);
-
-  ui.get('merge-background').click();
-  assert.equal(ui.get('input-background').value, 'Line A.\nShared line.\nLine B.');
-  assert.equal(ui.get('save-background').textContent, '确认合并保存');
-
-  ui.get('copy-prompt-background').click();
-  await painted();
-  assert.ok(ui.get('prompt-background').readOnly);
-  assert.ok(ui.get('prompt-background').value.includes('400'));
-
-  ui.get('save-background').click();
-  await painted();
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].action, 'merge-accept');
-  assert.deepEqual(calls[0].ids, [a, b]);
-  assert.equal(calls[0].explicitConfirmation, true);
-
-  // All expired entries including unselected stale AI observation appear in history with no restore button.
-  assert.ok(textContentAll().includes('历史记录 (3)'));
-  assert.ok(textContentAll().includes('Unselected item.'));
-  assert.ok(textContentAll().includes('已过期'));
-  assert.equal(ui.get('restore-' + c + '-background'), undefined);
+  for (const version of [1, 2]) {
+    const old = profileFixture();
+    fs.mkdirSync(old.profileHome);
+    fs.writeFileSync(path.join(old.profileHome, 'dynamic-profile.json'), JSON.stringify({ version, entries: [] }));
+    const before = treeSnapshot(old.root);
+    const legacy = await mountProfile(old.snapshot, old.save);
+    assert.ok(legacy.view().some(n => n.textContent?.includes('旧版画像')));
+    assert.equal(legacy.get('edit-user-background'), undefined);
+    assert.equal(legacy.get('edit-ai-background'), undefined);
+    assert.deepEqual(treeSnapshot(old.root), before);
+  }
 });

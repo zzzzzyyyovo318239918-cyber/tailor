@@ -4,30 +4,60 @@ import path from 'node:path';
 import { homeDir, resolveTailorHome } from './store.js';
 
 export const DYNAMIC_PROFILE_CARDS = ['background', 'collaboration', 'cognition', 'boundaries'] as const;
-export const DYNAMIC_PROFILE_STATES = ['confirmed', 'observing', 'expired'] as const;
+export const DYNAMIC_PROFILE_ZONES = ['user', 'ai'] as const;
+export const DYNAMIC_PROFILE_ACTORS = ['user', 'ai'] as const;
+export const DYNAMIC_PROFILE_STATES = ['active', 'history'] as const;
+export const DYNAMIC_PROFILE_MAX_ZONE_BYTES = 600;
+export const DYNAMIC_PROFILE_MAX_USER_POOL_BYTES = 1800;
+export const DYNAMIC_PROFILE_MAX_AI_POOL_BYTES = 1800;
+export const DYNAMIC_PROFILE_MAX_TOTAL_ACTIVE_BYTES = 3600;
+export const DYNAMIC_PROFILE_MAX_BASIS_BYTES = 360;
 export const DYNAMIC_PROFILE_MAX_INPUT_BYTES = 8192;
-export const DYNAMIC_PROFILE_MAX_OBSERVING_PER_CARD = 5;
 export const DYNAMIC_PROFILE_NUDGE_THRESHOLD = 3;
 const MAX_FILE_BYTES = 1024 * 1024;
+export const DYNAMIC_PROFILE_PANEL_ACTIONS = [
+  'user-save',
+  'user-clear',
+  'ai-save',
+  'ai-clear',
+] as const;
 export const DYNAMIC_PROFILE_ACTIONS = [
-  'save',
-  'retract',
-  'observe',
-  'accept',
-  'rewrite-accept',
-  'merge-accept',
-  'reject',
+  'user-save',
+  'user-clear',
+  'ai-update',
+  'ai-save',
+  'ai-clear',
   'ack-nudge',
 ] as const;
 const PROFILE_STORE_FILE = 'dynamic-profile.json';
 
 type Card = typeof DYNAMIC_PROFILE_CARDS[number];
+type Zone = typeof DYNAMIC_PROFILE_ZONES[number];
+type Actor = typeof DYNAMIC_PROFILE_ACTORS[number];
 type State = typeof DYNAMIC_PROFILE_STATES[number];
-type Expiration = 'user-retracted' | 'superseded' | 'accepted' | 'rejected' | 'stale' | 'ai-updated';
+type UserArchiveReason = 'user-updated' | 'user-cleared';
+type AiArchiveReason = 'ai-updated' | 'user-edited' | 'user-cleared';
+type ArchiveReason = UserArchiveReason | AiArchiveReason;
+
+export interface CardRevisions {
+  user: number;
+  ai: number;
+}
 
 export interface DynamicProfileNudge {
   updatesSinceAck: number;
   lastNotifiedAt?: string;
+}
+
+export interface DynamicProfileBudget {
+  zoneMaxBytes: number;
+  userPoolBytes: number;
+  userPoolMaxBytes: number;
+  aiPoolBytes: number;
+  aiPoolMaxBytes: number;
+  totalActiveBytes: number;
+  totalActiveMaxBytes: number;
+  basisMaxBytes: number;
 }
 
 export const DYNAMIC_PROFILE_CATALOG = {
@@ -58,41 +88,89 @@ export const DYNAMIC_PROFILE_CATALOG = {
 export interface DynamicProfileEntry {
   id: string;
   card: Card;
-  text: string;
+  zone: Zone;
+  actor: Actor;
   state: State;
-  sourceKind: 'user-explicit' | 'ai-suggestion';
+  text: string;
   baseRevision: number;
   createdAt: string;
   originId?: string;
   basis?: string;
   derivedFrom?: string;
-  derivedFromIds?: string[];
-  expiredAt?: string;
-  expireReason?: Expiration;
+  archivedAt?: string;
+  archiveReason?: ArchiveReason;
 }
 
 interface Disk {
-  version: 2;
-  revisions: Record<Card, number>;
+  version: 3;
+  revisions: Record<Card, CardRevisions>;
   nudge?: DynamicProfileNudge;
   entries: DynamicProfileEntry[];
 }
 
+function emptyRevisions(): Record<Card, CardRevisions> {
+  return {
+    background: { user: 0, ai: 0 },
+    collaboration: { user: 0, ai: 0 },
+    cognition: { user: 0, ai: 0 },
+    boundaries: { user: 0, ai: 0 },
+  };
+}
+
 function emptyProfile(): Disk {
-  return { version: 2, revisions: { background: 0, collaboration: 0, cognition: 0, boundaries: 0 }, entries: [] };
+  return { version: 3, revisions: emptyRevisions(), entries: [] };
+}
+
+function computePoolBytes(
+  entries: readonly DynamicProfileEntry[],
+  excludeCard?: Card,
+  excludeZone?: Zone,
+): { userPoolBytes: number; aiPoolBytes: number } {
+  let userPoolBytes = 0;
+  let aiPoolBytes = 0;
+  for (const entry of entries) {
+    if (entry.state !== 'active') continue;
+    if (excludeCard && excludeZone && entry.card === excludeCard && entry.zone === excludeZone) continue;
+    const bytes = Buffer.byteLength(entry.text, 'utf8');
+    if (entry.zone === 'user') userPoolBytes += bytes;
+    else aiPoolBytes += bytes;
+  }
+  return { userPoolBytes, aiPoolBytes };
+}
+
+function buildBudget(entries: readonly DynamicProfileEntry[]): DynamicProfileBudget {
+  const { userPoolBytes, aiPoolBytes } = computePoolBytes(entries);
+  return {
+    zoneMaxBytes: DYNAMIC_PROFILE_MAX_ZONE_BYTES,
+    userPoolBytes,
+    userPoolMaxBytes: DYNAMIC_PROFILE_MAX_USER_POOL_BYTES,
+    aiPoolBytes,
+    aiPoolMaxBytes: DYNAMIC_PROFILE_MAX_AI_POOL_BYTES,
+    totalActiveBytes: userPoolBytes + aiPoolBytes,
+    totalActiveMaxBytes: DYNAMIC_PROFILE_MAX_TOTAL_ACTIVE_BYTES,
+    basisMaxBytes: DYNAMIC_PROFILE_MAX_BASIS_BYTES,
+  };
 }
 
 type Status = 'uninitialized' | 'ready' | 'legacy' | 'unavailable';
 const NOTES: Record<Status, string> = {
   uninitialized: 'No profile yet. Reading does not create a file.',
-  ready: 'Isolated profile. No rule or sync permissions.',
-  legacy: 'Version 1 profile is read-only. Archive it manually with user approval before using v2.',
+  ready: 'Isolated v3 dual-zone profile. No rule or sync permissions.',
+  legacy: 'Legacy profile (v1/v2) is read-only. Archive it manually with user approval before using v3.',
   unavailable: 'Dynamic profile data invalid or unavailable.',
 };
 
-function project(status: Status, disk = emptyProfile()) {
-  const totals = { total: disk.entries.length, confirmed: 0, observing: 0, expired: 0 };
-  for (const entry of disk.entries) totals[entry.state]++;
+function project(status: Status, disk = emptyProfile(), legacyVersion?: 1 | 2) {
+  const totals = { total: disk.entries.length, active: 0, activeUser: 0, activeAi: 0, history: 0 };
+  for (const entry of disk.entries) {
+    if (entry.state === 'active') {
+      totals.active++;
+      if (entry.zone === 'user') totals.activeUser++;
+      else totals.activeAi++;
+    } else {
+      totals.history++;
+    }
+  }
   const updatesSinceAck = disk.nudge?.updatesSinceAck ?? 0;
   const nudge = {
     updatesSinceAck,
@@ -102,10 +180,11 @@ function project(status: Status, disk = emptyProfile()) {
   };
   return {
     ...disk,
-    version: status === 'legacy' ? 1 : disk.version,
+    version: status === 'legacy' ? (legacyVersion ?? 1) : disk.version,
     status,
     note: NOTES[status],
     totals,
+    budget: buildBudget(disk.entries),
     nudge,
     catalog: DYNAMIC_PROFILE_CATALOG,
     writeEnabled: false as const,
@@ -127,8 +206,10 @@ const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9
 
 const ERR_ISOLATION = 'Dynamic profile path must stay isolated from Tailor and pilot homes.';
 const ERR_INVALID = 'Invalid dynamic profile input.';
+const ERR_BYTE_LIMIT = 'Dynamic profile byte limit exceeded.';
+const ERR_POOL_LIMIT = 'Dynamic profile pool byte budget exceeded.';
 const ERR_SELF_VALIDATION = 'Self-validation evidence rejected.';
-const ERR_OBSERVE_VOICE = 'Profile observations must describe objective work context, not behavior rules or personality labels.';
+const ERR_AI_VOICE = 'AI auto-profile entries must be objective statements, not directives, AI constraints, or personality labels.';
 const ERR_BUSY = 'Dynamic profile store busy or interrupted.';
 const ERR_CAPACITY = 'Dynamic profile capacity reached.';
 const ERR_STORE = 'Dynamic profile data invalid or unavailable.';
@@ -188,30 +269,40 @@ function requireUuidV4(value: unknown): string {
   return value;
 }
 
-// Conservative local checks. Callers must still supply a redacted, objective summary.
+// Conservative local checks. Callers must still supply a redacted, objective statement.
 const SECRET = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-)[\w-]{8,}|AKIA[A-Z0-9]{16}|\bBearer\s+\S+|(?:password|passwd|secret|token|api[_ -]?key|密码|密钥|口令|令牌)["']?\s*[:=：]\s*\S|(?:原话|原文|逐字引用|verbatim|raw quote)\s*[:：]|(?:https?|ssh):\/\/[^/\s:@]+:[^/\s@]+@/iu;
 const SELF_EVIDENCE = /profile-induced|self-rating|\bsilence\b|(?:my|ai|model) (?:own )?(?:output|self-assessment)|user (?:did not object|was silent|remained silent)|(?:用户|对方)(?:保持)?(?:沉默|没(?:有)?反对|未反对|未回应)|(?:AI|模型)\s*(?:自评|(?:自身|自己的)?输出)|画像诱导/iu;
-const DIRECTIVE_VOICE = /(?:^|[\s，。；、,.;!！?？])(?:(?:请|以后|今后|每次|始终|永远|一律|回复时|回答时|修改前|部署前|提交前|执行前)?(?:必须|务必|严禁|禁止|不得|切勿)|不要(?:擅自|直接|自行|自动|跳过|修改|覆盖|删除|提交|推送|回复|忽略|编造)|永远不要|每次都要|务必先|必须先)|\b(?:always|never|must(?:\s+not)?|do\s+not|don't|forbid(?:den)?|prohibit(?:ed)?)\s+(?:run|ask|use|reply|respond|answer|write|edit|modify|delete|push|commit|skip|confirm|check|start|include|omit|avoid|show|explain|output|sync|format|keep|follow|provide|tell|report|send|create|change|touch|overwrite|give|make)\b/iu;
-const PERSONALITY_LABEL = /(?:完美主义|控制欲|强迫症|玻璃心|急躁型|谨慎型|风险厌恶型|内向型|外向型|高敏感人格|性格(?:急躁|敏感|内向|外向|固执|挑剔|多疑|完美)|人格特质|心理特征|\bMBTI\b|\b(?:INTJ|ENTJ|INFJ|ENFJ|INTP|ENTP|INFP|ENFP|ISTJ|ISFJ|ESTJ|ESFJ|ISTP|ISFP|ESTP|ESFP)\b)/iu;
 
-function cleanText(value: unknown, limit = 400): string {
+// Strengthened 3-category guardrail applied ONLY to ai-update.
+const EXPLICIT_DIRECTIVE_VOICE = /(?:必须|务必|严禁|禁止|不得(?!而知|不)|切勿|请勿|一律|永远不要|每次都要|(?:不要|别)(?:擅自|直接|自行|自动|跳过|修改|覆盖|删除|提交|推送|回复|忽略|编造|执行|输出|使用|猜测|假设))|\b(?:always|never|must(?:\s+not)?|do\s+not|don't|forbid(?:den)?|prohibit(?:ed)?)\s+(?:run|ask|use|reply|respond|answer|write|edit|modify|delete|push|commit|skip|confirm|check|start|include|omit|avoid|show|explain|output|sync|format|keep|follow|provide|tell|report|send|create|change|touch|overwrite|give|make|summarize|list|deploy|execute|alter|update|remove|add|put|place|open|close|read|print)\b/iu;
+const IMPLICIT_AI_DIRECTIVE_VOICE = /(?:^|[\s，。；、,.;!！?？：:])(?:请先|请(?:在|把|将|用|给|帮|保持|确保|注意|遵循|优先|避免|列出|总结|回复|回答|检查|确认|说明|提供)|(?:回复|回答|输出|总结|解释|修改|编辑|改动|提交|部署|执行)(?:前|时)(?:先|要|需|应|应该|应当|需要|记得|确保|保持)|应当|应该|需要(?:先|在|把|主动|每次|统一|保持|确保|列出|总结|检查|确认|回复|回答|输出))|(?:AI|人工智能|助手|模型|智能体|agent)\s*(?:要|应|应该|应当|需|需要|必须|务必|不要|不得|禁止|先|主动|始终|永远|每次)|\b(?:ai|assistant|model|agent)\s+(?:must|should|shall|will|needs?\s+to|has\s+to|ought\s+to|cannot|can't|won't|is\s+required\s+to)\b|\b(?:should|need\s+to|needs\s+to|ought\s+to|please|make\s+sure\s+to|remember\s+to|be\s+sure\s+to)\s+(?:always\s+|never\s+|first\s+)?(?:run|ask|use|reply|respond|answer|write|edit|modify|delete|push|commit|skip|confirm|check|start|include|omit|avoid|show|explain|output|sync|format|keep|follow|provide|tell|report|send|create|change|touch|overwrite|give|make|summarize|list|deploy|execute|review|verify|lead|prioritize)\b/iu;
+const PERSONALITY_LABEL = /(?:完美主义|控制欲|强迫症|玻璃心|讨好型|回避型|焦虑型|抑郁型|躁狂型|自恋型|反社会|急躁型|谨慎型|风险厌恶型|内向型|外向型|高敏感(?:人格|性格)|九型人格|性格(?:急躁|敏感|内向|外向|固执|挑剔|多疑|完美|强势|软弱|温和|偏执)|人格(?:特质|特征|类型|缺陷|障碍)|心理(?:特征|特质|画像|问题|倾向|障碍)|情绪化|偏执狂|\bMBTI\b|\bEnneagram\b|\b(?:perfectionist|perfectionism|control\s+freak|introvert(?:ed)?|extrovert(?:ed)?|neurotic(?:ism)?|narcissist(?:ic)?|obsessive(?:-compulsive)?|personality\s+(?:type|trait|disorder))\b|\b(?:INTJ|ENTJ|INFJ|ENFJ|INTP|ENTP|INFP|ENFP|ISTJ|ISFJ|ESTJ|ESFJ|ISTP|ISFP|ESTP|ESFP)\b)/iu;
+
+function cleanText(value: unknown, maxBytes = DYNAMIC_PROFILE_MAX_ZONE_BYTES): string {
   check(typeof value === 'string');
   const text = value.replace(/\r\n?/g, '\n').trim();
-  check(text.length && [...text].length <= limit);
+  const bytes = Buffer.byteLength(text, 'utf8');
+  check(bytes >= 1);
+  check(bytes <= maxBytes, ERR_BYTE_LIMIT);
   check(!/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\ud800-\udfff]/u.test(text));
   check(!SECRET.test(text.normalize('NFKC')));
   return text;
 }
 
-function objectiveObservationText(value: unknown): string {
-  const text = cleanText(value);
+function objectiveAiText(value: unknown): string {
+  const text = cleanText(value, DYNAMIC_PROFILE_MAX_ZONE_BYTES);
   const normalized = text.normalize('NFKC');
-  check(!DIRECTIVE_VOICE.test(normalized) && !PERSONALITY_LABEL.test(normalized), ERR_OBSERVE_VOICE);
+  check(
+    !EXPLICIT_DIRECTIVE_VOICE.test(normalized) &&
+    !IMPLICIT_AI_DIRECTIVE_VOICE.test(normalized) &&
+    !PERSONALITY_LABEL.test(normalized),
+    ERR_AI_VOICE,
+  );
   return text;
 }
 
 function objectiveBasis(value: unknown): string {
-  const basis = cleanText(value, 120);
+  const basis = cleanText(value, DYNAMIC_PROFILE_MAX_BASIS_BYTES);
   check(!SELF_EVIDENCE.test(basis), ERR_SELF_VALIDATION);
   return basis;
 }
@@ -221,14 +312,15 @@ function revision(value: unknown): number {
   return value;
 }
 
-function requireUuidV4List(value: unknown): string[] {
-  check(Array.isArray(value) && value.length >= 2 && value.length <= 10);
-  const ids = value.map(item => requireUuidV4(item));
-  check(new Set(ids).size === ids.length);
-  return ids;
-}
+type ParsedAction =
+  | { action: 'ack-nudge' }
+  | { action: 'ai-update'; card: Card; baseRevision: number; text: string; basis: string; originId: string }
+  | { action: 'user-save'; card: Card; baseRevision: number; text: string; restoreId?: string }
+  | { action: 'ai-save'; card: Card; baseRevision: number; text: string; restoreId?: string }
+  | { action: 'user-clear'; card: Card; baseRevision: number; id: string }
+  | { action: 'ai-clear'; card: Card; baseRevision: number; id: string };
 
-function parseAction(input: unknown) {
+function parseAction(input: unknown): ParsedAction {
   check(isPlainObject(input));
   const action = choice(input.action, DYNAMIC_PROFILE_ACTIONS);
   if (action === 'ack-nudge') {
@@ -237,48 +329,35 @@ function parseAction(input: unknown) {
   }
   const card = choice(input.card, DYNAMIC_PROFILE_CARDS);
   const baseRevision = revision(input.baseRevision);
-  const common = ['action', 'card', 'baseRevision'];
-  if (action === 'observe') {
-    requireAllowedKeys(input, [...common, 'originId', 'basis', 'text'], ['supersedesId']);
+  if (action === 'ai-update') {
+    requireAllowedKeys(input, ['action', 'card', 'baseRevision', 'originId', 'basis', 'text']);
     return {
       action,
       card,
       baseRevision,
-      text: objectiveObservationText(input.text),
+      text: objectiveAiText(input.text),
       basis: objectiveBasis(input.basis),
       originId: requireUuidV4(input.originId),
-      supersedesId: Object.hasOwn(input, 'supersedesId') ? requireUuidV4(input.supersedesId) : undefined,
     };
   }
-  common.push('explicitConfirmation');
+  const common = ['action', 'card', 'baseRevision', 'explicitConfirmation'];
   check(input.explicitConfirmation === true);
-  if (action === 'save') {
+  if (action === 'user-save' || action === 'ai-save') {
     requireAllowedKeys(input, [...common, 'text'], ['restoreId']);
     return {
       action,
       card,
       baseRevision,
-      text: cleanText(input.text),
+      text: cleanText(input.text, DYNAMIC_PROFILE_MAX_ZONE_BYTES),
       restoreId: Object.hasOwn(input, 'restoreId') ? requireUuidV4(input.restoreId) : undefined,
     };
   }
-  if (action === 'merge-accept') {
-    requireAllowedKeys(input, [...common, 'ids', 'text']);
-    return {
-      action,
-      card,
-      baseRevision,
-      ids: requireUuidV4List(input.ids),
-      text: cleanText(input.text),
-    };
-  }
-  requireAllowedKeys(input, [...common, 'id', ...(action === 'rewrite-accept' ? ['text'] : [])]);
+  requireAllowedKeys(input, [...common, 'id']);
   return {
     action,
     card,
     baseRevision,
     id: requireUuidV4(input.id),
-    text: action === 'rewrite-accept' ? cleanText(input.text) : undefined,
   };
 }
 
@@ -289,40 +368,47 @@ function validDate(value: unknown): boolean {
 
 function validateStoredEntry(raw: unknown): DynamicProfileEntry {
   check(isPlainObject(raw));
-  const ai = choice(raw.sourceKind, ['user-explicit', 'ai-suggestion']) === 'ai-suggestion';
-  const expired = choice(raw.state, DYNAMIC_PROFILE_STATES) === 'expired';
-  const fields = ['id', 'card', 'text', 'sourceKind', 'state', 'createdAt', 'baseRevision'];
-  if (ai) fields.push('basis', 'originId');
-  if (expired) fields.push('expiredAt', 'expireReason');
-  requireAllowedKeys(raw, fields, ai ? [] : ['derivedFrom', 'derivedFromIds']);
+  const zone = choice(raw.zone, DYNAMIC_PROFILE_ZONES);
+  const actor = choice(raw.actor, DYNAMIC_PROFILE_ACTORS);
+  const state = choice(raw.state, DYNAMIC_PROFILE_STATES);
+  if (zone === 'user') check(actor === 'user');
+  const isAiActor = actor === 'ai';
+  const isHistory = state === 'history';
+  const fields = ['id', 'card', 'zone', 'actor', 'state', 'text', 'baseRevision', 'createdAt'];
+  if (isAiActor) fields.push('originId', 'basis');
+  if (isHistory) fields.push('archivedAt', 'archiveReason');
+  requireAllowedKeys(raw, fields, isAiActor ? [] : ['derivedFrom']);
   requireUuidV4(raw.id);
   choice(raw.card, DYNAMIC_PROFILE_CARDS);
   revision(raw.baseRevision);
-  check(validDate(raw.createdAt) && cleanText(raw.text) === raw.text);
-  if (ai) {
+  check(validDate(raw.createdAt) && cleanText(raw.text, DYNAMIC_PROFILE_MAX_ZONE_BYTES) === raw.text);
+  if (isAiActor) {
     requireUuidV4(raw.originId);
     check(objectiveBasis(raw.basis) === raw.basis);
-  } else {
-    const hasSingle = Object.hasOwn(raw, 'derivedFrom');
-    const hasMulti = Object.hasOwn(raw, 'derivedFromIds');
-    check(!(hasSingle && hasMulti));
-    if (hasSingle) requireUuidV4(raw.derivedFrom);
-    if (hasMulti) requireUuidV4List(raw.derivedFromIds);
+  } else if (Object.hasOwn(raw, 'derivedFrom')) {
+    requireUuidV4(raw.derivedFrom);
   }
-  if (expired) {
-    check(validDate(raw.expiredAt));
-    choice(raw.expireReason, ai ? ['accepted', 'rejected', 'stale', 'ai-updated'] : ['user-retracted', 'superseded']);
-  } else {
-    check(raw.state === (ai ? 'observing' : 'confirmed'));
+  if (isHistory) {
+    check(validDate(raw.archivedAt));
+    choice(
+      raw.archiveReason,
+      zone === 'user' ? ['user-updated', 'user-cleared'] : ['ai-updated', 'user-edited', 'user-cleared'],
+    );
   }
   return raw as unknown as DynamicProfileEntry;
 }
 
-// Check the append order and all references before exposing any part of a document.
+// Validate append order, zone/actor invariants, references, and pool byte budgets before exposing any entry.
 function validateDisk(value: unknown): Disk {
   const obj = requireAllowedKeys(value, ['version', 'revisions', 'entries'], ['nudge']);
-  check(obj.version === 2 && Array.isArray(obj.entries));
-  const revisions = requireAllowedKeys(obj.revisions, DYNAMIC_PROFILE_CARDS);
+  check(obj.version === 3 && Array.isArray(obj.entries));
+  const revObj = requireAllowedKeys(obj.revisions, DYNAMIC_PROFILE_CARDS);
+  const expectedRevs = emptyRevisions();
+  for (const card of DYNAMIC_PROFILE_CARDS) {
+    const cardRev = requireAllowedKeys(revObj[card], DYNAMIC_PROFILE_ZONES);
+    expectedRevs[card].user = revision(cardRev.user);
+    expectedRevs[card].ai = revision(cardRev.ai);
+  }
   const disk = emptyProfile();
   if (Object.hasOwn(obj, 'nudge')) {
     const nudgeObj = requireAllowedKeys(obj.nudge, ['updatesSinceAck'], ['lastNotifiedAt']);
@@ -336,58 +422,50 @@ function validateDisk(value: unknown): Disk {
   }
   const seen = new Map<string, DynamicProfileEntry>();
   const origins = new Set<string>();
-  const accepted = new Set<string>();
-  const lastUser = new Map<Card, DynamicProfileEntry>();
-  const observingCount: Record<Card, number> = { background: 0, collaboration: 0, cognition: 0, boundaries: 0 };
+  const lastBySlot = new Map<string, DynamicProfileEntry>();
   for (const raw of obj.entries) {
     const e = validateStoredEntry(raw);
-    const { card, baseRevision } = e;
-    check(!seen.has(e.id) && baseRevision <= revision(revisions[card]));
-    if (e.sourceKind === 'ai-suggestion') {
-      const key = card + ':' + e.originId;
-      check(!origins.has(key));
-      origins.add(key);
-      if (e.state === 'observing') {
-        check(baseRevision === revisions[card]);
-        observingCount[card]++;
-        check(observingCount[card] <= DYNAMIC_PROFILE_MAX_OBSERVING_PER_CARD);
-      }
-      if (e.expireReason === 'stale') check(baseRevision < Number(revisions[card]));
-      if (e.expireReason === 'ai-updated') check(baseRevision <= Number(revisions[card]));
-      if (e.expireReason === 'accepted') accepted.add(e.id);
-    } else {
-      const prev = lastUser.get(card);
-      check(prev?.state !== 'confirmed' && baseRevision === disk.revisions[card]);
-      if (e.derivedFrom) {
-        const source = seen.get(e.derivedFrom);
-        check(source && source.card === card && source.state === 'expired');
-        if (source.sourceKind === 'ai-suggestion') {
-          check(source.baseRevision === baseRevision && accepted.delete(source.id));
-        }
-      }
-      if (e.derivedFromIds) {
-        for (const sourceId of e.derivedFromIds) {
-          const source = seen.get(sourceId);
-          check(
-            source &&
-            source.card === card &&
-            source.sourceKind === 'ai-suggestion' &&
-            source.state === 'expired' &&
-            source.baseRevision === baseRevision &&
-            accepted.delete(source.id),
-          );
-        }
-      }
-      disk.revisions[card] += e.expireReason === 'user-retracted' ? 2 : 1;
-      lastUser.set(card, e);
+    const slot = e.card + ':' + e.zone;
+    check(!seen.has(e.id));
+    if (e.actor === 'ai') {
+      const originKey = e.card + ':' + e.originId;
+      check(!origins.has(originKey));
+      origins.add(originKey);
     }
+    const prev = lastBySlot.get(slot);
+    check(!prev || prev.state === 'history');
+    check(e.baseRevision === disk.revisions[e.card][e.zone]);
+    if (prev && prev.state === 'history') {
+      if (e.zone === 'user') {
+        check(prev.archiveReason === 'user-updated' || prev.archiveReason === 'user-cleared');
+      } else {
+        const expectedReason: AiArchiveReason = e.actor === 'ai' ? 'ai-updated' : 'user-edited';
+        check(prev.archiveReason === expectedReason || prev.archiveReason === 'user-cleared');
+      }
+    }
+    if (e.derivedFrom) {
+      const source = seen.get(e.derivedFrom);
+      check(source && source.card === e.card && source.zone === e.zone && source.state === 'history');
+    }
+    disk.revisions[e.card][e.zone] += e.state === 'history' && e.archiveReason === 'user-cleared' ? 2 : 1;
+    lastBySlot.set(slot, e);
     seen.set(e.id, e);
     disk.entries.push(e);
   }
-  check(accepted.size === 0);
   for (const card of DYNAMIC_PROFILE_CARDS) {
-    check(disk.revisions[card] === revision(revisions[card]) && lastUser.get(card)?.expireReason !== 'superseded');
+    for (const zone of DYNAMIC_PROFILE_ZONES) {
+      check(disk.revisions[card][zone] === expectedRevs[card][zone]);
+      const last = lastBySlot.get(card + ':' + zone);
+      if (last && last.state === 'history') check(last.archiveReason === 'user-cleared');
+    }
   }
+  const { userPoolBytes, aiPoolBytes } = computePoolBytes(disk.entries);
+  check(
+    userPoolBytes <= DYNAMIC_PROFILE_MAX_USER_POOL_BYTES &&
+    aiPoolBytes <= DYNAMIC_PROFILE_MAX_AI_POOL_BYTES &&
+    userPoolBytes + aiPoolBytes <= DYNAMIC_PROFILE_MAX_TOTAL_ACTIVE_BYTES,
+    ERR_POOL_LIMIT,
+  );
   return disk;
 }
 
@@ -397,7 +475,6 @@ function normalizeForCompare(target: string): string {
 }
 
 function canonicalIfExists(target: string): string {
-  // Resolve the existing ancestor even when the final directory does not exist.
   let parent = path.resolve(target);
   while (!fs.lstatSync(parent, { throwIfNoEntry: false })) {
     const next = path.dirname(parent);
@@ -471,11 +548,22 @@ export function assertIsolatedDynamicProfileHome(
   }
 }
 
+type ApplyBudgetSummary = {
+  userPoolBytes: number;
+  userPoolMaxBytes: number;
+  aiPoolBytes: number;
+  aiPoolMaxBytes: number;
+  totalActiveBytes: number;
+  totalActiveMaxBytes: number;
+};
+
 type ApplyResult =
   | {
     id: string;
     card: Card;
+    zone: Zone;
     revision: number;
+    budget: ApplyBudgetSummary;
     updatesSinceAck?: number;
     shouldNudge?: boolean;
   }
@@ -485,6 +573,18 @@ type ApplyResult =
     lastNotifiedAt?: string;
   };
 
+function budgetSummary(entries: readonly DynamicProfileEntry[]): ApplyBudgetSummary {
+  const b = buildBudget(entries);
+  return {
+    userPoolBytes: b.userPoolBytes,
+    userPoolMaxBytes: b.userPoolMaxBytes,
+    aiPoolBytes: b.aiPoolBytes,
+    aiPoolMaxBytes: b.aiPoolMaxBytes,
+    totalActiveBytes: b.totalActiveBytes,
+    totalActiveMaxBytes: b.totalActiveMaxBytes,
+  };
+}
+
 function resetNudgeCount(disk: Disk): void {
   if (!disk.nudge) return;
   disk.nudge = {
@@ -493,115 +593,134 @@ function resetNudgeCount(disk: Disk): void {
   };
 }
 
-function transition(disk: Disk, change: Exclude<ReturnType<typeof parseAction>, { action: 'ack-nudge' }>, now: string): ApplyResult {
-  const { action, card, baseRevision } = change;
-  check(baseRevision === disk.revisions[card], PROFILE_CONFLICT);
-  const entries = disk.entries.filter(e => e.card === card);
-  const current = entries.find(e => e.state === 'confirmed');
-  const expire = (entry: DynamicProfileEntry, reason: Expiration) => {
-    entry.state = 'expired';
-    entry.expiredAt = now;
-    entry.expireReason = reason;
+function assertPoolBudget(disk: Disk, card: Card, zone: Zone, text: string): void {
+  const { userPoolBytes, aiPoolBytes } = computePoolBytes(disk.entries, card, zone);
+  const nextBytes = Buffer.byteLength(text, 'utf8');
+  const nextUser = zone === 'user' ? userPoolBytes + nextBytes : userPoolBytes;
+  const nextAi = zone === 'ai' ? aiPoolBytes + nextBytes : aiPoolBytes;
+  check(
+    nextUser <= DYNAMIC_PROFILE_MAX_USER_POOL_BYTES &&
+    nextAi <= DYNAMIC_PROFILE_MAX_AI_POOL_BYTES &&
+    nextUser + nextAi <= DYNAMIC_PROFILE_MAX_TOTAL_ACTIVE_BYTES,
+    ERR_POOL_LIMIT,
+  );
+}
+
+function transition(
+  disk: Disk,
+  change: Exclude<ParsedAction, { action: 'ack-nudge' }>,
+  now: string,
+): ApplyResult {
+  const { card, baseRevision } = change;
+  const zone: Zone = change.action === 'user-save' || change.action === 'user-clear' ? 'user' : 'ai';
+  check(baseRevision === disk.revisions[card][zone], PROFILE_CONFLICT);
+  const slotEntries = disk.entries.filter(e => e.card === card && e.zone === zone);
+  const current = slotEntries.find(e => e.state === 'active');
+  const archive = (entry: DynamicProfileEntry, reason: ArchiveReason) => {
+    entry.state = 'history';
+    entry.archivedAt = now;
+    entry.archiveReason = reason;
   };
 
-  const base = { id: randomUUID(), createdAt: now, card, baseRevision };
-  if (action === 'observe') {
-    check(!entries.some(e => e.originId === change.originId), 'Duplicate profile observation.');
-    const activeObserving = entries.filter(e => e.state === 'observing');
-    if (change.supersedesId) {
-      const target = activeObserving.find(
-        e => e.id === change.supersedesId && e.sourceKind === 'ai-suggestion' && e.baseRevision === baseRevision,
-      );
-      check(target, PROFILE_CONFLICT);
-      expire(target, 'ai-updated');
-    } else {
-      check(activeObserving.length < DYNAMIC_PROFILE_MAX_OBSERVING_PER_CARD, 'Dynamic profile card observation limit reached.');
-    }
+  if (change.action === 'user-clear' || change.action === 'ai-clear') {
+    check(current && current.id === change.id, PROFILE_CONFLICT);
+    archive(current, 'user-cleared');
+    disk.revisions[card][zone]++;
+    resetNudgeCount(disk);
+    return {
+      id: current.id,
+      card,
+      zone,
+      revision: disk.revisions[card][zone],
+      budget: budgetSummary(disk.entries),
+    };
+  }
+
+  if (change.action === 'ai-update') {
+    check(
+      !disk.entries.some(e => e.card === card && e.actor === 'ai' && e.originId === change.originId),
+      'Duplicate profile observation.',
+    );
+    assertPoolBudget(disk, card, 'ai', change.text);
+    if (current) archive(current, 'ai-updated');
+    const id = randomUUID();
     disk.entries.push({
-      ...base,
-      sourceKind: 'ai-suggestion',
-      state: 'observing',
+      id,
+      card,
+      zone: 'ai',
+      actor: 'ai',
+      state: 'active',
       text: change.text,
-      basis: change.basis,
+      baseRevision,
+      createdAt: now,
       originId: change.originId,
+      basis: change.basis,
     });
+    disk.revisions[card].ai++;
     const updatesSinceAck = (disk.nudge?.updatesSinceAck ?? 0) + 1;
     disk.nudge = {
       updatesSinceAck,
       ...(disk.nudge?.lastNotifiedAt ? { lastNotifiedAt: disk.nudge.lastNotifiedAt } : {}),
     };
     return {
-      id: base.id,
+      id,
       card,
-      revision: disk.revisions[card],
+      zone: 'ai',
+      revision: disk.revisions[card].ai,
+      budget: budgetSummary(disk.entries),
       updatesSinceAck,
       shouldNudge: updatesSinceAck >= DYNAMIC_PROFILE_NUDGE_THRESHOLD,
     };
   }
 
-  let id: string;
-  if (action === 'retract') {
-    check(current && current.id === change.id, PROFILE_CONFLICT);
-    expire(current, 'user-retracted');
-    id = current.id;
-  } else {
-    let text: string;
-    let derivedFrom: string | undefined;
-    let derivedFromIds: string[] | undefined;
-    if (action === 'save') {
-      if (change.restoreId) {
-        check(entries.some(e => e.id === change.restoreId && e.sourceKind === 'user-explicit' &&
-          e.state === 'expired'), PROFILE_CONFLICT);
-        derivedFrom = change.restoreId;
-      }
-      text = change.text;
-    } else if (action === 'merge-accept') {
-      const selected = change.ids.map(targetId =>
-        entries.find(
-          e => e.id === targetId && e.state === 'observing' && e.sourceKind === 'ai-suggestion' && e.baseRevision === baseRevision,
-        ),
-      );
-      check(selected.every((item): item is DynamicProfileEntry => !!item), PROFILE_CONFLICT);
-      for (const candidate of selected) expire(candidate, 'accepted');
-      text = change.text;
-      derivedFromIds = change.ids;
-    } else {
-      const candidate = entries.find(e => e.id === change.id && e.state === 'observing');
-      check(candidate && candidate.baseRevision === baseRevision, PROFILE_CONFLICT);
-      if (action === 'reject') {
-        expire(candidate, 'rejected');
-        resetNudgeCount(disk);
-        return { id: candidate.id, card, revision: disk.revisions[card] };
-      }
-      text = change.text ?? candidate.text;
-      derivedFrom = candidate.id;
-      expire(candidate, 'accepted');
-    }
-    if (current) expire(current, 'superseded');
-    disk.entries.push({
-      ...base,
-      sourceKind: 'user-explicit',
-      state: 'confirmed',
-      text,
-      ...(derivedFrom ? { derivedFrom } : {}),
-      ...(derivedFromIds ? { derivedFromIds } : {}),
-    });
-    id = base.id;
+  // user-save or ai-save
+  if (change.restoreId) {
+    check(
+      slotEntries.some(e => e.id === change.restoreId && e.state === 'history'),
+      PROFILE_CONFLICT,
+    );
   }
-  disk.revisions[card]++;
-  for (const e of entries) if (e.state === 'observing') expire(e, 'stale');
+  assertPoolBudget(disk, card, zone, change.text);
+  if (current) archive(current, zone === 'user' ? 'user-updated' : 'user-edited');
+  const id = randomUUID();
+  disk.entries.push({
+    id,
+    card,
+    zone,
+    actor: 'user',
+    state: 'active',
+    text: change.text,
+    baseRevision,
+    createdAt: now,
+    ...(change.restoreId ? { derivedFrom: change.restoreId } : {}),
+  });
+  disk.revisions[card][zone]++;
   resetNudgeCount(disk);
-  return { id, card, revision: disk.revisions[card] };
+  return {
+    id,
+    card,
+    zone,
+    revision: disk.revisions[card][zone],
+    budget: budgetSummary(disk.entries),
+  };
 }
 
-function readDiskState(file: string): Disk | 'legacy' | null {
+type LegacyMarker = { legacy: 1 | 2 };
+
+function isLegacy(value: Disk | LegacyMarker | null): value is LegacyMarker {
+  return !!value && 'legacy' in value;
+}
+
+function readDiskState(file: string): Disk | LegacyMarker | null {
   if (fs.lstatSync(file + '.pending', { throwIfNoEntry: false })) throw new ProfileBusyError();
   const stat = fs.lstatSync(file, { throwIfNoEntry: false });
   if (!stat) return null;
   check(stat.isFile() && !stat.isSymbolicLink() && stat.nlink === 1 && stat.size <= MAX_FILE_BYTES, ERR_STORE);
   try {
     const raw: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(file)));
-    if (isPlainObject(raw) && raw.version === 1) return 'legacy';
+    if (isPlainObject(raw) && (raw.version === 1 || raw.version === 2)) {
+      return { legacy: raw.version };
+    }
     return validateDisk(raw);
   } catch {
     throw new ProfileError(ERR_STORE);
@@ -644,7 +763,7 @@ export function dynamicProfileStore(profileHome: string, env: NodeJS.ProcessEnv,
   function snapshot(): DynamicProfileUiSnapshot {
     verify();
     const disk = readDiskState(file);
-    if (disk === 'legacy') return project('legacy');
+    if (isLegacy(disk)) return project('legacy', emptyProfile(), disk.legacy);
     return disk ? project('ready', disk) : project('uninitialized');
   }
 
@@ -652,16 +771,15 @@ export function dynamicProfileStore(profileHome: string, env: NodeJS.ProcessEnv,
     const change = parseAction(input);
     check(Buffer.byteLength(JSON.stringify(input)) <= DYNAMIC_PROFILE_MAX_INPUT_BYTES);
     verify();
-    // Don't create an empty home on a stale action, or a lock inside a legacy store.
     const existing = readDiskState(file);
-    check(existing !== 'legacy', NOTES.legacy);
+    check(!isLegacy(existing), NOTES.legacy);
     if (change.action === 'ack-nudge') {
       if (!existing) return { action: 'ack-nudge', updatesSinceAck: 0 };
       const nowIso = new Date(now).toISOString();
       return withLock(profileHome, () => {
         verify();
         const disk = readDiskState(file);
-        check(disk !== 'legacy', NOTES.legacy);
+        check(!isLegacy(disk), NOTES.legacy);
         if (!disk) return { action: 'ack-nudge', updatesSinceAck: 0 };
         disk.nudge = { updatesSinceAck: 0, lastNotifiedAt: nowIso };
         writeDiskState(file, disk);
@@ -669,17 +787,21 @@ export function dynamicProfileStore(profileHome: string, env: NodeJS.ProcessEnv,
       });
     }
     if (!existing) {
-      check(change.baseRevision === 0 && ((change.action === 'observe' && !change.supersedesId) ||
-        (change.action === 'save' && !change.restoreId)), PROFILE_CONFLICT);
+      const canInit =
+        change.baseRevision === 0 &&
+        (change.action === 'ai-update' ||
+          ((change.action === 'user-save' || change.action === 'ai-save') && !change.restoreId));
+      check(canInit, PROFILE_CONFLICT);
     }
     fs.mkdirSync(profileHome, { recursive: true, mode: 0o700 });
     verify();
     return withLock(profileHome, () => {
       verify();
-      const disk = readDiskState(file) ?? emptyProfile();
-      check(disk !== 'legacy', NOTES.legacy);
-      const result = transition(disk, change, new Date(now).toISOString());
-      writeDiskState(file, disk);
+      const disk = readDiskState(file);
+      check(!isLegacy(disk), NOTES.legacy);
+      const next = disk ?? emptyProfile();
+      const result = transition(next, change, new Date(now).toISOString());
+      writeDiskState(file, next);
       return result;
     });
   }

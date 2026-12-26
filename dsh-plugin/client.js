@@ -200,9 +200,15 @@ window.__ModuleLoader__.load({
       .tailor-dsh-root .dp-save { font-weight: 600; color: var(--tailor-accent); border-color: var(--tailor-accent-line); background: var(--tailor-accent-soft); }
       .tailor-dsh-root .dp-count { margin-inline-start: auto; font-size: 12px; color: var(--dsw-alias-label-secondary); }
       .tailor-dsh-root .dp-count.invalid { color: var(--dsw-alias-state-error-primary); }
-      .tailor-dsh-root .dp-review { margin-top: 12px; padding: 12px; background: var(--tailor-accent-soft); border-radius: 8px; }
-      .tailor-dsh-root .dp-merge-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dsw-alias-label-secondary); cursor: pointer; margin-top: 6px; }
-      .tailor-dsh-root .dp-prompt-box { display: block; width: 100%; margin-top: 8px; padding: 8px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; color: inherit; background: var(--dsw-alias-bg-layer-1); font: inherit; font-size: 12px; }
+      .tailor-dsh-root .dp-zone { border: 1px solid var(--dsw-alias-border-l1); border-radius: 9px; padding: 10px 12px; background: var(--dsw-alias-bg-layer-1); margin-top: 10px; }
+      .tailor-dsh-root .dp-zone-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+      .tailor-dsh-root .dp-zone-title { font-size: 13px; font-weight: 650; }
+      .tailor-dsh-root .dp-zone-meta { margin-inline-start: auto; display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+      .tailor-dsh-root .dp-budget { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 10px 0 12px; padding: 10px 12px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; background: var(--dsw-alias-bg-base); }
+      @container (max-width: 640px) { .tailor-dsh-root .dp-budget { grid-template-columns: 1fr; } }
+      .tailor-dsh-root .dp-budget-item { min-width: 0; }
+      .tailor-dsh-root .dp-budget-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+      .tailor-dsh-root .dp-budget-row strong { color: var(--dsw-alias-label-primary); font-weight: 650; }
       .tailor-dsh-root .dp-history { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--dsw-alias-border-l1); }
       .tailor-dsh-root .dp-history summary { cursor: pointer; font-size: 12px; color: var(--dsw-alias-label-secondary); }
       .tailor-dsh-root .dp-topic .error-box { margin-top: 10px; }
@@ -724,203 +730,177 @@ window.__ModuleLoader__.load({
           legacyCard);
       }
 
-      function mergeProfileTexts(texts) {
-        const seen = new Set();
-        const out = [];
-        for (const block of texts) {
-          for (const line of String(block || '').split(/\r?\n/)) {
-            const trimmed = line.trim();
-            if (!trimmed || seen.has(trimmed)) continue;
-            seen.add(trimmed);
-            out.push(trimmed);
-          }
+      function utf8Bytes(str) {
+        const s = String(str || '');
+        if (typeof TextEncoder === 'function') return new TextEncoder().encode(s).length;
+        let total = 0;
+        for (let i = 0; i < s.length; i += 1) {
+          const code = s.charCodeAt(i);
+          if (code < 0x80) total += 1;
+          else if (code < 0x800) total += 2;
+          else if (code >= 0xd800 && code <= 0xdbff && i + 1 < s.length) {
+            const next = s.charCodeAt(i + 1);
+            if (next >= 0xdc00 && next <= 0xdfff) { total += 4; i += 1; }
+            else total += 3;
+          } else total += 3;
         }
-        return out.join('\n');
+        return total;
       }
 
-      function buildProfileMergePrompt(title, texts, draftText) {
-        const parts = [
-          t('请把以下关于「' + title + '」的多条客观观察整理成一段不超过 400 字的中文纯文字画像。',
-            'Please refine the following objective observations for "' + title + '" into a single plain-text profile paragraph of at most 400 characters.'),
-          t('要求：只客观描述用户背景或协作习惯，不要写成对 AI 的「必须/禁止/不要」行为规则，不要贴心理或性格标签，不要编造未提及的事实。',
-            'Rules: Describe objective user context or collaboration habits only. Do not write binding instructions for AI (no must/never/do not rules), no personality labels, and do not invent facts.'),
-          t('当前草稿：', 'Current draft:'),
-          draftText || '',
-        ];
-        if (Array.isArray(texts) && texts.length) {
-          parts.push(t('原始观察条目：', 'Original observations:'));
-          texts.forEach((item, idx) => parts.push((idx + 1) + '. ' + item));
+      function zonePoolBytes(dp, zone, excludeCard) {
+        let total = 0;
+        for (const entry of (Array.isArray(dp.entries) ? dp.entries : [])) {
+          if (entry.state !== 'active' || entry.zone !== zone) continue;
+          if (excludeCard && entry.card === excludeCard) continue;
+          total += utf8Bytes(entry.text);
         }
-        return parts.join('\n');
+        return total;
       }
 
-      // The draft lives above the language-dependent view so language changes, tab
-      // switches and refreshes do not discard edits or rebase them silently.
+      // Per-zone drafts live above the language-dependent view so language changes,
+      // tab switches and refreshes do not discard edits or rebase them silently.
       function profileTopic(topic, props) {
         const dp = props.data.dynamic_profile;
         const key = topic.card;
         const title = t(topic.zh, topic.en);
-        const revision = dp.revisions[key];
+        const revs = dp.revisions[key] || { user: 0, ai: 0 };
         const entries = dp.entries.filter(item => item.card === key);
-        const current = entries.find(item => item.state === 'confirmed');
-        const suggestions = entries.filter(item => item.state === 'observing');
-        const eligible = suggestions.filter(item => item.baseRevision === revision);
-        const history = entries.filter(item => item.state === 'expired').reverse();
+        const userActive = entries.find(item => item.zone === 'user' && item.state === 'active');
+        const aiActive = entries.find(item => item.zone === 'ai' && item.state === 'active');
+        const history = entries.filter(item => item.state === 'history').reverse();
         const canWrite = !!props.updateProfile && ['ready', 'uninitialized'].includes(dp.status);
-        const draft = props.drafts[key];
-        const selectedMap = props.mergeSelected[key] || {};
-        const selectedIds = eligible.filter(item => !!selectedMap[item.id]).map(item => item.id);
-        const setDraft = value => props.setDraft(key, value);
-        const submit = (action, fields) => props.updateProfile({
-          action, card: key, baseRevision: revision, explicitConfirmation: true, ...fields,
-        });
+        const zoneMax = dp.budget?.zoneMaxBytes || 600;
+        const poolMax = {
+          user: dp.budget?.userPoolMaxBytes || 1800,
+          ai: dp.budget?.aiPoolMaxBytes || 1800,
+        };
+        const zoneLabels = {
+          user: t('我的说明', 'My notes'),
+          ai: t('AI 自动画像', 'AI auto-profile'),
+        };
+        const reasons = {
+          'user-updated': t('已更新', 'Updated'),
+          'user-cleared': t('用户已清空', 'Cleared'),
+          'ai-updated': t('AI 已更新', 'Updated by AI'),
+          'user-edited': t('用户已改写', 'Edited by user'),
+        };
         const button = (id, label, onClick, disabled = false, primary = false) =>
           h('button', { id: 'dp-' + id, type: 'button', className: primary ? 'btn dp-save' : 'btn',
             disabled: props.profileBusy || disabled, onClick }, label);
         const text = value => h('p', { className: 'dp-text', ref: node => {
           if (node && node.textContent !== value) node.textContent = value;
         } });
-        const begin = (value, extra) => {
-          props.setMergeSelected(key, {});
-          setDraft({ text: value, baseRevision: revision, promptText: '', promptStatus: '', ...extra });
-        };
-        const reasons = {
-          'user-retracted': t('已撤回', 'Retracted'),
-          superseded: t('已取代', 'Superseded'),
-          accepted: t('已采用', 'Accepted'),
-          rejected: t('已驳回', 'Rejected'),
-          stale: t('已过期', 'Outdated'),
-          'ai-updated': t('已更新', 'Updated by AI'),
-        };
-        const canMerge = canWrite && !draft && eligible.length >= 2;
+        const submit = (action, zone, fields) => props.updateProfile({
+          action, card: key, baseRevision: revs[zone], explicitConfirmation: true, ...fields,
+        });
 
-        let editor = null;
-        if (draft) {
-          const isMerge = Array.isArray(draft.mergeIds) && draft.mergeIds.length >= 2;
-          const normalized = draft.text.replace(/\r\n?/g, '\n').trim();
-          const count = Array.from(normalized).length;
-          const invalid = !count || count > 400 || /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\ud800-\udfff]/u.test(normalized);
-          const stale = draft.baseRevision !== revision ||
-            (draft.id && !suggestions.some(item => item.id === draft.id)) ||
-            (isMerge && !draft.mergeIds.every(id => suggestions.some(item => item.id === id)));
-          const save = () => {
-            if (invalid || stale || !canWrite) return;
-            if (isMerge) return submit('merge-accept', { ids: draft.mergeIds, text: normalized });
-            if (draft.id) return submit('rewrite-accept', { id: draft.id, text: normalized });
-            return submit('save', draft.restoreId
-              ? { text: normalized, restoreId: draft.restoreId } : { text: normalized });
-          };
-          const copyPrompt = () => {
-            const prompt = buildProfileMergePrompt(title, draft.mergeSources, normalized);
-            const clip = typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText;
-            if (clip) {
-              Promise.resolve(navigator.clipboard.writeText(prompt)).then(
-                () => setDraft({ ...draft, promptStatus: 'copied', promptText: '' }),
-                () => setDraft({ ...draft, promptStatus: 'fallback', promptText: prompt }),
-              );
-            } else {
-              setDraft({ ...draft, promptStatus: 'fallback', promptText: prompt });
-            }
-          };
-          const saveLabel = isMerge
-            ? t('确认合并保存', 'Confirm merged version')
-            : draft.id
-              ? t('确认改写后采用', 'Accept edited version')
-              : t('保存', 'Save');
-          editor = h('div', null,
-            h('label', { className: 'subrow', htmlFor: 'dp-text-' + key },
-              isMerge ? t('合并多条观察，确认最终内容', 'Review your merged profile draft') :
-                draft.id ? t('改写建议，确认最终内容', 'Review your revised suggestion') :
-                  draft.restoreId ? t('历史版本草稿', 'Restored draft') : t('编辑草稿', 'Edit draft')),
-            h('textarea', {
-              id: 'dp-text-' + key, className: 'dp-editor', rows: 5, value: draft.text, autoFocus: true,
-              'aria-label': title, 'aria-invalid': invalid, 'aria-describedby': 'dp-count-' + key,
-              spellCheck: false, autoComplete: 'off', disabled: props.profileBusy,
-              onChange: event => setDraft({ ...draft, text: event.target.value }),
-            }),
-            h('div', { className: 'toolbar' },
-              canWrite && button('save-' + key, saveLabel,
-                save, !!stale || invalid, true),
-              button('cancel-' + key, t('取消', 'Cancel'), () => setDraft(null)),
-              isMerge && button('copy-prompt-' + key, t('复制 AI 整理提示', 'Copy prompt for host AI'), copyPrompt),
-              h('span', { id: 'dp-count-' + key, className: 'dp-count' + (invalid ? ' invalid' : '') },
-                count + ' / 400')),
-            isMerge && draft.promptStatus === 'copied' && h('div', { className: 'subrow', role: 'status' },
-              t('已复制整理提示，可粘贴到当前宿主会话润色后回填草稿。', 'Prompt copied. Paste into your host chat to refine, then paste back here.')),
-            isMerge && draft.promptStatus === 'fallback' && draft.promptText && h('div', null,
-              h('div', { className: 'subrow' },
-                t('请复制下方提示到当前宿主会话润色，再粘贴回草稿。', 'Copy the prompt below into your host chat to refine, then paste back into the draft.')),
+        function renderZone(zone, activeEntry) {
+          const draftKey = key + ':' + zone;
+          const draft = props.drafts[draftKey];
+          const setDraft = value => props.setDraft(draftKey, key, value);
+          const begin = (value, extra) => setDraft({ text: value, baseRevision: revs[zone], ...extra });
+          let editor = null;
+          if (draft) {
+            const normalized = draft.text.replace(/\r\n?/g, '\n').trim();
+            const bytes = utf8Bytes(normalized);
+            const hasControl = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\ud800-\udfff]/u.test(normalized);
+            const otherBytes = zonePoolBytes(dp, zone, key);
+            const overZone = bytes > zoneMax;
+            const overPool = otherBytes + bytes > poolMax[zone];
+            const invalid = !bytes || overZone || overPool || hasControl;
+            const stale = draft.baseRevision !== revs[zone];
+            const save = () => {
+              if (invalid || stale || !canWrite) return;
+              const action = zone === 'user' ? 'user-save' : 'ai-save';
+              return submit(action, zone, draft.restoreId
+                ? { text: normalized, restoreId: draft.restoreId } : { text: normalized });
+            };
+            editor = h('div', null,
+              h('label', { className: 'subrow', htmlFor: 'dp-text-' + zone + '-' + key },
+                draft.restoreId ? t('历史版本草稿', 'Restored draft') : t('编辑草稿', 'Edit draft')),
               h('textarea', {
-                id: 'dp-prompt-' + key, className: 'dp-prompt-box', rows: 5, readOnly: true,
-                value: draft.promptText, 'aria-label': t('AI 整理提示', 'Prompt for host AI'),
-              })),
-            invalid && count > 0 && h('div', { className: 'subrow', role: 'status' },
-              count > 400 ? t('每张卡最多 400 字。', 'Limit each card to 400 characters.') :
+                id: 'dp-text-' + zone + '-' + key, className: 'dp-editor', rows: 4, value: draft.text, autoFocus: true,
+                'aria-label': title + ' — ' + zoneLabels[zone], 'aria-invalid': invalid, 'aria-describedby': 'dp-count-' + zone + '-' + key,
+                spellCheck: false, autoComplete: 'off', disabled: props.profileBusy,
+                onChange: event => setDraft({ ...draft, text: event.target.value }),
+              }),
+              h('div', { className: 'toolbar' },
+                canWrite && button('save-' + zone + '-' + key, t('保存', 'Save'), save, !!stale || invalid, true),
+                button('cancel-' + zone + '-' + key, t('取消', 'Cancel'), () => setDraft(null)),
+                h('span', { id: 'dp-count-' + zone + '-' + key, className: 'dp-count' + (invalid && bytes ? ' invalid' : '') },
+                  t('已用 ' + bytes + ' / ' + zoneMax + ' B（约 ≤200 汉字）',
+                    'Used ' + bytes + ' / ' + zoneMax + ' B (~600 EN / 200 CJK chars)'))),
+              overZone && h('div', { className: 'subrow', role: 'status' },
+                t('已超过单区 600 B 上限，请精简后再保存（不会自动截断）。', 'Exceeds the 600 B zone limit. Shorten before saving (no auto-truncation).')),
+              !overZone && overPool && h('div', { className: 'subrow', role: 'status' },
+                t('已超过「' + zoneLabels[zone] + '」总池 ' + poolMax[zone] + ' B 上限，请先精简本区内容（不会自动截断）。',
+                  'Exceeds the ' + zoneLabels[zone] + ' pool limit of ' + poolMax[zone] + ' B. Shorten before saving (no auto-truncation).')),
+              !overZone && !overPool && hasControl && h('div', { className: 'subrow', role: 'status' },
                 t('请去除无效字符。', 'Remove invalid characters.')),
-            stale && h('div', { className: 'error-box', role: 'alert' },
-              t('内容或建议已变化。请复制需要保留的草稿，取消后重新核对。',
-                'The card or suggestion changed. Copy any draft you need, then cancel and review again.')));
+              stale && h('div', { className: 'error-box', role: 'alert' },
+                t('此区已变化。请复制需要保留的草稿，取消后重新核对。',
+                  'This zone changed. Copy any draft you need, then cancel and review again.')));
+          }
+
+          return h('div', { className: 'dp-zone', id: 'dp-zone-' + zone + '-' + key },
+            h('div', { className: 'dp-zone-head' },
+              h('span', { className: 'dp-zone-title' }, zoneLabels[zone]),
+              h('span', { className: 'dp-zone-meta' },
+                zone === 'user'
+                  ? pill(t('AI 永不覆盖', 'Never overwritten by AI'), 'accent')
+                  : activeEntry
+                    ? (activeEntry.actor === 'ai'
+                      ? pill(t('AI 已更新', 'Updated by AI'), 'warn')
+                      : pill(t('用户已改写', 'Edited by user'), 'ok'))
+                    : pill(t('免审核更新', 'Auto-updated'), 'muted'),
+                activeEntry ? pill(utf8Bytes(activeEntry.text) + ' / ' + zoneMax + ' B', 'muted') : null)),
+            activeEntry ? text(activeEntry.text) : empty(t('尚未填写', 'No entry yet')),
+            zone === 'ai' && activeEntry && activeEntry.actor === 'ai' && activeEntry.basis &&
+              h('div', { className: 'subrow', ref: node => {
+                const value = t('依据 · ', 'Basis · ') + activeEntry.basis;
+                if (node && node.textContent !== value) node.textContent = value;
+              } }),
+            zone === 'ai' && h('p', { className: 'scope-note' },
+              t('编辑或清空后 AI 仍可免审核更新，旧版保留在历史记录中；需永久锁定请写入「我的说明」。',
+                'AI may still auto-update after edits or clearing; old versions stay in History. Use My notes to lock permanently.')),
+            canWrite && !draft && h('div', { className: 'toolbar' },
+              button('edit-' + zone + '-' + key, activeEntry ? t('编辑', 'Edit') : t('填写', 'Write'),
+                () => begin(activeEntry?.text || ''), false, true),
+              activeEntry && button('clear-' + zone + '-' + key, t('清空', 'Clear'),
+                () => submit(zone === 'user' ? 'user-clear' : 'ai-clear', zone, { id: activeEntry.id }))),
+            editor);
         }
 
         return h('section', { key, className: 'dp-topic', 'aria-labelledby': 'dp-title-' + key },
           h('div', { className: 'card-head' },
             h('h3', { className: 'card-title', id: 'dp-title-' + key }, title),
-            current ? pill(t('已确认', 'Confirmed'), 'ok') : pill(t('选填', 'Optional'))),
+            (userActive || aiActive) ? pill(t('已记录', 'Active'), 'ok') : pill(t('选填', 'Optional'))),
           h('p', { className: 'scope-note' }, t(topic.descriptionZh, topic.descriptionEn)),
-          current ? text(current.text) : empty(t('尚未填写', 'No entry yet')),
-          canWrite && !draft && h('div', { className: 'toolbar' },
-            button('edit-' + key, current ? t('编辑', 'Edit') : t('填写', 'Write'),
-              () => begin(current?.text || ''), false, true),
-            current && button('retract-' + key, t('撤回', 'Retract'),
-              () => submit('retract', { id: current.id }))),
-          editor,
+          renderZone('user', userActive),
+          renderZone('ai', aiActive),
           props.profileError?.card === key && h('div', { className: 'error-box', role: 'alert' },
             props.profileError.status === 409
               ? t('当前版本已变化，请刷新并重新核对。', 'This version changed. Refresh and review again.')
               : t('未能确认保存。请检查内容，刷新后核对。', 'Save unconfirmed. Check the text and refresh to review.'),
             props.profileError.status ? ' (HTTP ' + props.profileError.status + ')' : null),
-          suggestions.map(item => h('section', { key: item.id, className: 'dp-review' },
-            pill(t('AI 建议 · 待审核', 'AI suggestion · Pending review'), 'accent'),
-            text(item.text),
-            h('div', { className: 'subrow' }, t('依据', 'Basis')), text(item.basis),
-            canMerge && item.baseRevision === revision && h('label', { className: 'dp-merge-check' },
-              h('input', {
-                id: 'dp-pick-' + item.id, type: 'checkbox',
-                checked: !!selectedMap[item.id], disabled: props.profileBusy,
-                onChange: event => {
-                  const next = Object.assign({}, selectedMap);
-                  if (event.target.checked) next[item.id] = true;
-                  else delete next[item.id];
-                  props.setMergeSelected(key, next);
-                },
-              }),
-              t('选择合并', 'Select to merge')),
-            canWrite && !draft && item.baseRevision === revision && h('div', { className: 'toolbar' },
-              button('accept-' + item.id, t('采用', 'Accept'), () => submit('accept', { id: item.id }), false, true),
-              button('rewrite-' + item.id, t('改写后采用', 'Edit and accept'), () => begin(item.text, { id: item.id })),
-              button('reject-' + item.id, t('驳回', 'Reject'), () => submit('reject', { id: item.id }))))),
-          canMerge && h('div', { className: 'toolbar' },
-            button(
-              'merge-' + key,
-              t('合并所选进草稿', 'Merge selected into draft') + (selectedIds.length ? ' (' + selectedIds.length + ')' : ''),
-              () => {
-                const chosen = eligible.filter(item => selectedIds.includes(item.id));
-                const sources = chosen.map(item => item.text);
-                const merged = mergeProfileTexts((current ? [current.text] : []).concat(sources));
-                begin(merged, { mergeIds: selectedIds, mergeSources: sources });
-              },
-              selectedIds.length < 2,
-            )),
           history.length > 0 && h('details', { className: 'dp-history' },
             h('summary', null, t('历史记录', 'History') + ' (' + history.length + ')'),
             history.map(item => h('div', { key: item.id, className: 'dp-history' },
               h('div', { className: 'subrow' },
-                item.sourceKind === 'user-explicit' ? t('我的版本', 'My version') : t('AI 建议', 'AI suggestion'),
-                pill(reasons[item.expireReason]), fmtTime(item.expiredAt || item.createdAt) + ' UTC'),
+                pill(zoneLabels[item.zone] || item.zone, item.zone === 'user' ? 'accent' : 'muted'),
+                item.actor === 'ai' ? 'AI' : t('用户', 'User'),
+                pill(reasons[item.archiveReason] || item.archiveReason || ''),
+                fmtTime(item.archivedAt || item.createdAt) + ' UTC'),
               text(item.text),
-              canWrite && !draft && item.sourceKind === 'user-explicit' &&
+              item.basis && h('div', { className: 'subrow', ref: node => {
+                const value = t('依据 · ', 'Basis · ') + item.basis;
+                if (node && node.textContent !== value) node.textContent = value;
+              } }),
+              canWrite && !props.drafts[key + ':' + item.zone] &&
                 button('restore-' + item.id, t('回退到草稿', 'Restore as draft'),
-                  () => begin(item.text, { restoreId: item.id }))))));
+                  () => props.setDraft(key + ':' + item.zone, key, {
+                    text: item.text, baseRevision: revs[item.zone], restoreId: item.id,
+                  }))))));
       }
 
       function ProfileView(props) {
@@ -929,19 +909,38 @@ window.__ModuleLoader__.load({
         const dp = data.dynamic_profile;
         const available = dp?.catalog?.cards && dp.revisions;
         const writable = available && props.updateProfile && ['ready', 'uninitialized'].includes(dp.status);
+        const budget = dp?.budget || {
+          userPoolBytes: dp ? zonePoolBytes(dp, 'user') : 0,
+          userPoolMaxBytes: 1800,
+          aiPoolBytes: dp ? zonePoolBytes(dp, 'ai') : 0,
+          aiPoolMaxBytes: 1800,
+          totalActiveMaxBytes: 3600,
+        };
+        function budgetItem(label, used, max) {
+          const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+          return h('div', { className: 'dp-budget-item' },
+            h('div', { className: 'dp-budget-row' },
+              h('span', null, label),
+              h('strong', { className: 'mono' }, used + ' / ' + max + ' B')),
+            h('div', { className: 'bar' },
+              h('span', { className: pct >= 100 ? 'danger' : pct >= 80 ? 'warn' : '', style: { width: pct + '%' } })));
+        }
         const dpCard = card(t('动态用户画像', 'Dynamic user profile'),
           writable ? t('仅本地保存 · 不同步', 'Local only · No sync') : t('只读', 'Read-only'),
           h(React.Fragment, null,
             h('p', { className: 'scope-note' },
-              t('用户自述卡片已锁定，AI 不会覆盖。AI 独立观察层仅作低权重软语境，可随时一键驳回或合并锁定。请勿填写性格判断、密钥、凭据或敏感原话。刚性指令请放入规则。',
-                'User-written cards are locked and never overwritten by AI. AI observations are an independent soft-context layer you can dismiss in one click or merge into a locked card. Omit personality labels, secrets, credentials and sensitive quotes. Keep binding instructions in Rules.')),
+              t('每张卡分为「我的说明」（AI 永不覆盖）与「AI 自动画像」（单卡单段客观陈述句，免审核更新，用户随时可编辑、清空或回退）。两区配额独立，总硬顶 3,600 B。请勿填写性格判断、密钥、凭据或敏感原话。刚性指令请放入规则。',
+                'Each card separates My notes (never overwritten by AI) from AI auto-profile (one objective statement updated without approval; editable, clearable and restorable anytime). Separate 1,800 B pools (3,600 B total cap). Omit personality labels, secrets, credentials and sensitive quotes. Keep binding instructions in Rules.')),
             dp?.status === 'legacy'
               ? h('div', { className: 'error-box', role: 'alert' }, t(
-                '检测到旧版画像，已保护原文件。请另行授权手动归档后再编辑。',
-                'Legacy profile protected. Authorize manual archiving separately before editing.'))
+                '检测到旧版画像（v1/v2），已保护原文件。请另行授权手动归档后再编辑。',
+                'Legacy profile (v1/v2) protected. Authorize manual archiving separately before editing.'))
               : (!available || dp.status === 'unavailable') && h('div', { className: 'error-box', role: 'alert' },
                 t('画像不可用，已停止写入。', 'Profile unavailable. Editing is disabled.')),
-            available && h('div', { className: 'grid cols-2 dp-grid' },
+            available && ['ready', 'uninitialized'].includes(dp.status) && h('div', { className: 'dp-budget' },
+              budgetItem(t('我的说明', 'My notes'), budget.userPoolBytes, budget.userPoolMaxBytes),
+              budgetItem(t('AI 自动画像', 'AI auto-profile'), budget.aiPoolBytes, budget.aiPoolMaxBytes)),
+            available && ['ready', 'uninitialized'].includes(dp.status) && h('div', { className: 'grid cols-2 dp-grid' },
               dp.catalog.cards.map(topic => profileTopic(topic, props)))),
           'dynamic-profile');
         const cards = [];
@@ -992,13 +991,9 @@ window.__ModuleLoader__.load({
       const [profileSaving, setProfileSaving] = React.useState(false);
       const [profileError, setProfileError] = React.useState(null);
       const [drafts, setDrafts] = React.useState({});
-      const [mergeSelected, setMergeSelectedAll] = React.useState({});
-      function setDraft(card, draft) {
-        setDrafts(prev => ({ ...prev, [card]: draft }));
+      function setDraft(draftKey, card, draft) {
+        setDrafts(prev => ({ ...prev, [draftKey]: draft }));
         setProfileError(prev => prev?.card === card ? null : prev);
-      }
-      function setMergeSelected(card, next) {
-        setMergeSelectedAll(prev => ({ ...prev, [card]: next }));
       }
       const writing = React.useRef(false);
       const profileWriting = React.useRef(false);
@@ -1106,8 +1101,8 @@ window.__ModuleLoader__.load({
           if (loadSeq.current === seq) {
             if (nextSession) session.current = nextSession;
             if (!fresh?.dynamic_profile) throw new Error('Invalid response');
-            setDraft(payload.card, null);
-            setMergeSelected(payload.card, {});
+            const zone = (payload.action === 'user-save' || payload.action === 'user-clear') ? 'user' : 'ai';
+            setDraft(payload.card + ':' + zone, payload.card, null);
             setData(fresh);
           }
         } catch {
@@ -1149,7 +1144,7 @@ window.__ModuleLoader__.load({
       } else if (tab === 'health') {
         body = h(HealthView, { data });
       } else if (tab === 'profile') {
-        body = h(ProfileView, { data, drafts, setDraft, mergeSelected, setMergeSelected, updateProfile: session.current ? updateProfile : null,
+        body = h(ProfileView, { data, drafts, setDraft, updateProfile: session.current ? updateProfile : null,
           profileBusy: saving || profileSaving || loading, profileError });
       } else {
         body = h(OverviewView, { data, goTab, showRules: (state) => {

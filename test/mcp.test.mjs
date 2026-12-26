@@ -261,7 +261,7 @@ test('mcp tools/call returns structured state and resource/read returns the UI p
 });
 
 for (const host of ['codex', 'antigravity']) {
-  test(host + ' app bridge edits, restores and reviews isolated profile cards', async () => {
+  test(host + ' app bridge manages dual-zone isolated profile cards', async () => {
     const t = makeEnv();
     const { env } = t;
     const profileHome = env.TAILOR_PROFILE_HOME;
@@ -276,7 +276,8 @@ for (const host of ['codex', 'antigravity']) {
     assert.equal(profileSetter.annotations.readOnlyHint, false);
     const schema = profileSetter.inputSchema;
     assert.deepEqual(schema.properties.card.enum, ['background', 'collaboration', 'cognition', 'boundaries']);
-    assert.deepEqual(schema.properties.action.enum, ['save', 'retract', 'accept', 'rewrite-accept', 'merge-accept', 'reject']);
+    assert.deepEqual(schema.properties.action.enum, ['user-save', 'user-clear', 'ai-save', 'ai-clear']);
+    assert.equal(schema.properties.ids, undefined);
     assert.deepEqual(schema.required, ['action', 'card', 'baseRevision', 'explicitConfirmation', 'capability']);
     assert.equal(schema.additionalProperties, false);
     const uri = open._meta.ui.resourceUri;
@@ -296,55 +297,56 @@ for (const host of ['codex', 'antigravity']) {
 
     const refresh = async () => (await (await window.__tailorLoadState()).json()).dynamic_profile;
     const start = await refresh();
+    assert.equal(start.version, 3);
     assert.equal(start.writeEnabled, false);
     assert.deepEqual(start.grants, []);
     const card = 'background';
     const edit = (baseRevision, fields) => window.__tailorSetProfile({
       card, baseRevision, explicitConfirmation: true, ...fields,
     }).then(state => state.dynamic_profile);
-    const save = { action: 'save', text: '常用工具'.repeat(100) };
+    const save = { action: 'user-save', text: '常用工具'.repeat(50) }; // 600 UTF-8 bytes
     await assert.rejects(edit(0, { ...save, explicitConfirmation: false }));
     await assert.rejects(edit(0, { ...save, profileHome: t.home }));
-    await assert.rejects(edit(0, { ...save, text: save.text + '字' }));
-    await assert.rejects(edit(0, { action: 'observe', text: 'Suggestion', basis: 'Observed', originId: crypto.randomUUID() }));
+    await assert.rejects(edit(0, { ...save, text: save.text + 'a' })); // 601 UTF-8 bytes
+    await assert.rejects(edit(0, { action: 'ai-update', text: 'Auto note', basis: 'Observed', originId: crypto.randomUUID() }));
+    await assert.rejects(edit(0, { action: 'ack-nudge' }));
+    await assert.rejects(edit(0, { action: 'save', text: 'Legacy v2' }));
     assert.equal(fs.existsSync(profileHome), false);
+
     const first = await edit(0, save);
-    assert.equal(first.entries[0].text, save.text);
-    assert.equal(first.entries[0].sourceKind, 'user-explicit');
-    const id = first.entries[0].id;
+    const userEntry = first.entries.find(e => e.zone === 'user' && e.state === 'active');
+    assert.equal(userEntry.text, save.text);
+    assert.equal(userEntry.actor, 'user');
     await assert.rejects(edit(0, save), /Dynamic profile changed/);
-    const withdrawn = await edit(1, { action: 'retract', id });
-    assert.equal(withdrawn.totals.confirmed, 0);
-    assert.equal(withdrawn.entries[0].expireReason, 'user-retracted');
-    const restored = await edit(2, { ...save, restoreId: id });
-    assert.equal(restored.entries.find(e => e.state === 'confirmed').derivedFrom, id);
+    const cleared = await edit(1, { action: 'user-clear', id: userEntry.id });
+    assert.equal(cleared.totals.activeUser, 0);
+    assert.equal(cleared.entries[0].archiveReason, 'user-cleared');
+    const restored = await edit(2, { ...save, restoreId: userEntry.id });
+    assert.equal(restored.entries.find(e => e.zone === 'user' && e.state === 'active').derivedFrom, userEntry.id);
+
     const store = dynamicProfileStore(profileHome, env, t.root);
-    for (const action of ['reject', 'accept', 'rewrite-accept', 'merge-accept']) {
-      const before = await refresh();
-      const baseRevision = before.revisions[card];
-      const text = 'Experience with ' + action;
-      store.apply({ action: 'observe', card, baseRevision, text, basis: 'Observed in this task', originId: crypto.randomUUID() });
-      if (action === 'merge-accept') {
-        store.apply({ action: 'observe', card, baseRevision, text: 'Second note for merge', basis: 'Observed again', originId: crypto.randomUUID() });
-      }
-      const pendings = (await refresh()).entries.filter(e => e.state === 'observing');
-      const payload = action === 'merge-accept'
-        ? { action, ids: pendings.map(p => p.id), text: 'Merged by user' }
-        : { action, id: pendings[0].id, ...(action === 'rewrite-accept' ? { text: 'Edited by the user' } : {}) };
-      const reviewed = await edit(baseRevision, payload);
-      assert.equal(reviewed.totals.observing, 0);
-      assert.equal(reviewed.totals.confirmed, 1);
-      const current = reviewed.entries.find(e => e.state === 'confirmed');
-      if (action === 'reject') {
-        assert.equal(current.id, before.entries.find(e => e.state === 'confirmed').id);
-      } else if (action === 'merge-accept') {
-        assert.equal(current.text, 'Merged by user');
-        assert.deepEqual(current.derivedFromIds, pendings.map(p => p.id));
-      } else {
-        assert.equal(current.text, payload.text ?? text);
-        assert.equal(current.derivedFrom, pendings[0].id);
-      }
-    }
+    const ai1 = store.apply({
+      action: 'ai-update', card, baseRevision: 0, text: 'Initial AI statement.',
+      basis: 'Observed in this task', originId: crypto.randomUUID(),
+    });
+    const editedAi = await edit(1, { action: 'ai-save', text: 'User revised AI statement.' });
+    assert.equal(editedAi.entries.find(e => e.id === ai1.id).archiveReason, 'user-edited');
+    const aiActive = editedAi.entries.find(e => e.zone === 'ai' && e.state === 'active');
+    const clearedAi = await edit(2, { action: 'ai-clear', id: aiActive.id });
+    assert.equal(clearedAi.totals.activeAi, 0);
+    const restoredAi = await edit(3, { action: 'ai-save', text: 'Initial AI statement.', restoreId: ai1.id });
+    assert.equal(restoredAi.entries.find(e => e.zone === 'ai' && e.state === 'active').derivedFrom, ai1.id);
+    // AI can still auto-update after user edit/clear/restore without touching user zone.
+    store.apply({
+      action: 'ai-update', card, baseRevision: 4, text: 'Fresh AI statement.',
+      basis: 'Observed again', originId: crypto.randomUUID(),
+    });
+    const afterAi = await refresh();
+    assert.equal(afterAi.revisions[card].user, 3);
+    assert.equal(afterAi.revisions[card].ai, 5);
+    assert.equal(afterAi.totals.activeUser, 1);
+    assert.equal(afterAi.totals.activeAi, 1);
+
     assert.deepEqual(homeSnapshot(t.home), beforeTailor);
     assert.deepEqual(treeSnapshot(t.userHome), beforeTargets);
     assert.equal(fs.existsSync(env.TAILOR_PILOT_HOME), false);
@@ -359,20 +361,23 @@ for (const host of ['codex', 'antigravity']) {
     const uri = open._meta.ui.resourceUri;
     const page = call(handler, 'resources/read', { uri }).result.contents[0].text;
     const capability = page.match(/var switchCapability = "([a-f0-9]+)"/)[1];
-    const args = { action: 'save', card: 'cognition', baseRevision: 0, text: 'Synthetic正文', capability, explicitConfirmation: true };
+    const args = { action: 'user-save', card: 'cognition', baseRevision: 0, text: 'Synthetic正文', capability, explicitConfirmation: true };
     const submit = fields => call(handler, 'tools/call', { name: setter.name, arguments: { ...args, ...fields } });
     assert.equal(submit({ capability: 'wrong' }).error.code, -32602);
-    for (const fields of [{ action: 'set' }, { action: 'clear' }, { action: 'ack-nudge' },
-      { action: 'observe', text: 'Obs', basis: 'Observed', originId: crypto.randomUUID() },
+    for (const fields of [
+      { action: 'set' }, { action: 'clear' }, { action: 'ack-nudge' },
+      { action: 'save' }, { action: 'observe' }, { action: 'merge-accept' },
+      { action: 'ai-update', text: 'Obs', basis: 'Observed', originId: crypto.randomUUID() },
       { explicitConfirmation: false },
-      { card: 'unknown' }, { home: t.root }, { ['__proto__']: {} }]) {
+      { card: 'unknown' }, { home: t.root }, { ['__proto__']: {} },
+    ]) {
       const denied = submit(fields);
       assert.equal(denied.result.isError, true);
       assert.ok(!JSON.stringify(denied).includes(args.text));
       assert.ok(!JSON.stringify(denied).includes(capability));
     }
     const padded = args.text + 'a'.repeat(8192 - Buffer.byteLength(JSON.stringify(args)));
-    // At the transport limit the separate 400-character validation still applies.
+    // At the transport limit the separate 600-byte validation still applies.
     assert.equal(submit({ text: padded }).result.isError, true);
     const tooLarge = submit({ text: padded + 'b' });
     assert.equal(tooLarge.error.code, -32602);
