@@ -3,7 +3,7 @@
 > **Make every AI suit you.**
 > Tailor turns the corrections you already make into confirmed, auditable, portable rules that any AI agent can follow.
 
-**v0.3.0** lets you switch individual confirmed rules on or off in DSH, Codex and Antigravity App. Choose English or 简体中文 under **Language**. Your rules and source quotes stay in their original language.
+**v0.4.0** builds on v0.3.0's bilingual rule switches in DSH, Codex and Antigravity App by adding **ZHE-12 v3 dual-zone dynamic profiles** (`My notes` + `AI auto-profile`, stored in isolated `~/.tailor-profile/`, not yet synced) and the frozen **ZHE-11 proactive reflection core and isolated read-only pilot** (L1/L2/L3 frozen, 8/8 Antigravity pilot reached `green`). Choose English or 简体中文 under **Language**. Your rules, source quotes, and profile notes stay in their original language.
 
 ![Tailor rules and switches in English](docs/images/rules-en.png)
 
@@ -34,19 +34,19 @@ This is not "the AI learns you." It is a local, inspectable rule layer that make
 
 ## Quick start
 
-### Install v0.3.0
+### Install v0.4.0
 
-Install Node.js 20 or later with npm and download [tailor-0.3.0.tgz](https://github.com/zzzzzyyyovo318239918-cyber/tailor/releases/download/v0.3.0/tailor-0.3.0.tgz). If you use DSH Desktop, open it once and quit it fully. In the download directory, run the following commands.
+Install Node.js 20 or later with npm and download [tailor-0.4.0.tgz](https://github.com/zzzzzyyyovo318239918-cyber/tailor/releases/download/v0.4.0/tailor-0.4.0.tgz). If you use DSH Desktop, open it once and quit it fully. In the download directory, run the following commands.
 
 ```sh
-npm install --global ./tailor-0.3.0.tgz
+npm install --global ./tailor-0.4.0.tgz
 tailor --version
 tailor init
 tailor install-ui --dry-run
 tailor install-ui
 ```
 
-Check that the version is `0.3.0`. Approve the hosts you want, then reopen them and follow the table below. To install from a checkout, replace the first command with `npm ci`, `npm run build` and `npm link` in that order. Keep the checkout in place.
+Check that the version is `0.4.0`. Approve the hosts you want, then reopen them and follow the table below. To install from a checkout, replace the first command with `npm ci`, `npm run build` and `npm link` in that order. Keep the checkout in place.
 
 **Try a switch.** Open Rules, toggle a rule and refresh to check the saved state. Each change updates the local store and event log. To update host instructions, preview with `tailor sync --target codex --dry-run`, then remove `--dry-run` after reviewing the diff. Use `dsh` for DSH. Antigravity App manages the shared rule store and has no separate sync target.
 
@@ -129,7 +129,7 @@ The dashboard is also available inside DeepSeek Harness as a native sidebar entr
 
 1. Build Tailor first: `npm run build` (the plugin reads `dist/ui.js`).
 2. Install the local `dsh-plugin/` folder through DSH's plugin manager, then click **Tailor** in the DSH sidebar.
-3. In DSH, Codex and Antigravity, choose **Language** to switch between English and 简体中文. Use the switches in Rules to update the local store and event log. Run `tailor sync` separately to update target files.
+3. In DSH, Codex and Antigravity, choose **Language** to switch between English and 简体中文. Use the switches in **Rules** to update the local store and event log. Run `tailor sync` separately to update target files. The **Profile** tab also manages isolated ZHE-12 v3 dual-zone plain-text cards (`~/.tailor-profile/`), which are not yet synced.
 
 ### Codex native panel (v0.3)
 
@@ -145,9 +145,11 @@ The dashboard is also available inside the OpenAI Codex desktop app through a lo
 
    If `codex` is not on `PATH`, use the `codex.exe` bundled with the desktop app (under its `app\resources\` folder).
 3. Restart the Codex desktop app once if the plugin is not listed, then open **插件 / Plugins → 管理 / Manage → Tailor → 打开设置 / Open settings**. The panel renders the same Overview / Rules / Growth / Health / Profile tabs in the Codex settings surface without the chat composer (Tailor does not register a `global` entrypoint, because Codex overlays its composer on global entrypoints).
-4. The dashboard uses MCP Apps messaging. Only `tailor.setRule` changes stored rule state.
+4. The dashboard uses MCP Apps messaging. Only `tailor.setRule` (rule switches in `~/.tailor/`) and `tailor.setProfile` (isolated ZHE-12 v3 dual-zone user profile actions in `~/.tailor-profile/`) change stored state.
 
-### Claude Code native panel (v0.3)
+### Claude Code native panel (v0.3, frozen read-only)
+
+Active development on the Claude Code / Claude Desktop native panel has stopped; it remains frozen at read-only `0.2.1` and is excluded from ongoing UI acceptance.
 
 The same read-only dashboard is also available inside Claude Code as a native pane through a local plugin (see [`claude-plugin/README.md`](claude-plugin/README.md)):
 
@@ -163,17 +165,18 @@ The same read-only dashboard is also available inside Claude Code as a native pa
 3. Start a new session (or run `/reload-plugins`). The row above the prompt shows **`7: 打开 Tailor 面板`** — press `7` in an empty prompt (or click it in the Desktop app, the VS Code chat panel, or a fullscreen terminal); `/tailor` in the command list does the same. Keys `1`–`5` switch tabs (总览 / 规则 / 成长 / 健康 / 说明书), **刷新数据** reloads the state, and **Esc** returns focus to the prompt. Claude Code mods cannot add a sidebar item or a settings entrypoint like the DSH and Codex plugins, so the band above the prompt is the visible entry (it hides while a host survey occupies the band; `/tailor` always works).
 4. Requires Claude Code with mods: terminal v2.1.287+, Claude Desktop's Code tab v2.1.286+, VS Code extension chat v2.1.299+ (v2.1.304+ when the session doesn't fetch feature flags, for example on Bedrock). Hooks run whichever provider serves the model (API key, Bedrock, Vertex, Foundry, or a Claude subscription), but the pane draws only in those surfaces; `claude -p`, the Agent SDK, and Desktop WSL/SSH sessions run no drawable pane. The pane is read-only, makes no network requests of its own, uses the host's Pane elements, and adds no dependencies or frontend build. In the Desktop app and VS Code chat panel the pane is a graphical dashboard (inline SVG KPI cards, recurrence donut, category/activity charts, top-rules ranking, health tiles, injection-budget bars, source breakdown, each with an `alt` summary); the terminal keeps the text layout.
 
-### Not in v0.3
+### Not in v0.4
 
-Other panel writes (confirming candidates, editing/deleting rules, triggering sync), authentication or remote binding, auto-refresh polling, pack/market UI, desktop shells, web-chat/browser integration, long-term memory/fact cards, skills/workflows generation, rule packs/marketplace, automatic session scanning, cloud sync, team features, and model API calls. Still zero runtime dependencies and no model API calls.
+Dynamic profile sync (`tailor sync` profile blocks — Stage 2 contract finalized in [docs/DYNAMIC_PROFILE.md](docs/DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿尚未实现), not yet implemented), ZHE-11 automatic daily-session hooks or real rule trials (still isolated read-only pilot only), other panel writes (confirming candidates, editing/deleting rules, triggering sync), authentication or remote binding, auto-refresh polling, pack/market UI, desktop shells, web-chat/browser integration, skills/workflows generation, rule packs/marketplace, automatic session scanning, cloud sync, team features, and paid model API calls. Still zero runtime dependencies and no model API calls.
 
 ### Known limitations
 
-- Rule switches and language selection were verified on Windows in DSH, Codex and Antigravity App. The Codex user also verified persistence after refresh. On Windows, Tailor checks `TAILOR_AGY_BIN`, then `%LOCALAPPDATA%\agy\bin\agy.exe`, then PATH. If agy cannot create `.install-*`, check the selected CLI with `tailor install-ui --dry-run --json` and retry with the installed CLI. [Troubleshooting](antigravity-plugin/README.md#troubleshooting-on-windows)
-- The Claude Code panel retains its existing read-only features. Active development has ended. File-level tests cover Codex and Claude Code sync. Each host controls when a session reloads instructions.
+- Rule switches, language selection, and isolated ZHE-12 v3 dual-zone dynamic profiles (`~/.tailor-profile/`) were verified on Windows in DSH, Codex and Antigravity App. Dynamic profiles are **not** synced into `AGENTS.md` / `CLAUDE.md` yet. On Windows, Tailor checks `TAILOR_AGY_BIN`, then `%LOCALAPPDATA%\agy\bin\agy.exe`, then PATH. If agy cannot create `.install-*`, check the selected CLI with `tailor install-ui --dry-run --json` and retry with the installed CLI. [Troubleshooting](antigravity-plugin/README.md#troubleshooting-on-windows)
+- ZHE-11 proactive reflection remains frozen at L1/L2/L3 with an 8/8 Antigravity read-only pilot (`green`); protocol calibration is synced to the host skill directory, while the 3–5 round post-calibration retest in a fresh session is still pending. Daily automatic session integration is not authorized.
+- The Claude Code / Claude Desktop panel retains its frozen read-only `0.2.1` snapshot. Active development has ended and it is excluded from ongoing UI acceptance. File-level tests cover Codex and Claude Code sync. Each host controls when a session reloads instructions.
 - Non-Windows platforms (path case/symlink checks verified on Windows; CI covers Node 20/22/24).
 - Growth metrics depend on how completely corrections are recorded: missed corrections never enter the denominator, duplicate recordings inflate it, and a zero or unchanged recurrence rate can reflect under-recording rather than perfect compliance.
-- The read-only web panel is verified by automated tests and real-process HTTP checks; no manual browser walkthrough was performed in the headless environment. It has no authentication and must stay bound to `127.0.0.1`.
+- The read-only web panel (`tailor ui`) is verified by automated tests and real-process HTTP checks; no manual browser walkthrough was performed in the headless environment. It remains strictly read-only, has no authentication, and must stay bound to `127.0.0.1`.
 
 ### Where the global rules are installed
 

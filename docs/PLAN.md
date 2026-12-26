@@ -1,6 +1,6 @@
 # Tailor 产品计划
 
-v0.3.0 已发布。Tailor 把用户确认的纠正整理成可审计、可迁移的个人规则。当前「成长性 AI」里程碑覆盖 ZHE-11 主动复盘和 ZHE-12 动态画像，两项进展均未纳入 v0.3.0。见[工作队列](ISSUES.md#当前规划)。
+v0.4.0 已发布。Tailor 把用户确认的纠正整理成可审计、可迁移的个人规则。当前「成长性 AI」里程碑覆盖 ZHE-11 主动复盘（L1/L2/L3 冻结与首轮 8/8 只读试点已纳入 `v0.4.0`；校准后二轮复测待执行）和 ZHE-12 动态画像（v3 隔离双区画像已纳入 `v0.4.0`；阶段 2 同步区块契约已定稿待实现）。见[工作队列](ISSUES.md#当前规划)。
 
 ## ZHE-11
 
@@ -106,7 +106,7 @@ L1 [多轮实验](ACCEPTANCE.md#l1-同一模型多轮提取)仅用于合成任�
 1. **阶段 1，隔离验证（v2 / UI v1.5，已完成）**。2026-12-26 已在 DSH、Codex、Antigravity 完成[三端实机验收](ACCEPTANCE.md#zhe-12-v2-阶段-1-三端实机验收)与[隔离回归](ACCEPTANCE.md#zhe-12-v2-阶段-1-隔离回归)。Web 与 Claude Code 保持只读，此阶段未接入同步。
 2. **阶段 1.5，低打扰与合并走查（v2.1 / UI v1.6，已走查闭环并转向 v3）**。2026-12-26 完成 250/250 隔离回归与[三端实机走查](ACCEPTANCE.md#zhe-12-v21-阶段-15-三端实机验收与体验结论)，验证了隔离边界与零改动，并沉淀取消审批流、转向双区免审核的决议。
 3. **ZHE-12 v3，双区免审核（UI v1.7，已完成）**。2026-12-26 已完成代码实现（`e09ea91` + `3c1dae7`）、**245/245** 隔离回归与[三端实机验收](ACCEPTANCE.md#zhe-12-v3ui-v17-三端实机验收)。仍不接入 `tailor sync`。
-4. **阶段 2，独立同步区块（另行立项）**。仅在取得独立授权后评审接入 `tailor sync`。**默认仅允许「我的说明」（`zone: "user"`）同步**，「AI 自动画像」是否以低权重软语境区块同步须单独审批。画像与行为规则分块管理、互不覆盖，历史版本不得同步。
+4. **阶段 2，独立同步区块（2026-12-26 评审定稿，尚未进入代码实现）**。定稿契约见[画像契约 §7](DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿尚未实现)：`tailor sync` **默认关闭、显式开关开启、仅写入全局目标**（沿用 `dsh` / `codex` / `claude-code`；新增 `antigravity` 目标另行立项）；「我的说明」（`zone: "user"`）与可选「AI 自动画像」（`zone: "ai"`，默认关闭、显式开启为低权重软语境区块）分别使用独立命名空间 `tailor-profile:begin/end` 与 `tailor-profile-ai:begin/end`，与 Rules 块严格隔离、互不覆盖、禁止嵌套；严禁同步 `history`/`basis`/`originId`；提供 `--remove-profile`/`--remove-ai-profile` 幂等清理并复用单次 `.tailor.bak` 备份；分 **阶段 2a**（`user` 区核心同步 + `doctor`/`prune` 联合预算）与 **阶段 2b**（按需 `ai` 区）两段实施。当前仍未接入 `tailor sync`。
 
 ## 0. 决策快照
 
@@ -355,6 +355,7 @@ source: {"kind":"correction","agent":"dsh","quote":"以后回答先用一句话�
 - 注入内容不包含 `source.quote` 等证据字段，保持 AGENTS.md 精简；证据在 `tailor show` 中查看。
 - 同步只包含 `state=active` 的规则；`candidates/` 与 `state=disabled` 永不进入目标文件。
 - 项目同步（`sync --project <dir>`）的受管区块包含全局 active 规则 + 该项目 active 规则，写在项目 `AGENTS.md`（dsh/codex）或 `CLAUDE.md`（claude-code）中；项目规则在后，位于 `## Project rules (higher priority)` 下并声明优先。全局 legacy 包只进入全局目标，不复制进项目区块。
+- **阶段 2 独立画像区块（2026-12-26 评审定稿，尚未实现）**：拟使用 `tailor-profile:begin/end`（`zone: "user"`）与 `tailor-profile-ai:begin/end`（`zone: "ai"`，默认关闭、显式开启）两套独立命名空间，仅限全局目标、默认关闭、显式开关开启，与 Rules `tailor:begin/end` 严格隔离且不得嵌套。详见[画像契约 §7](DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿尚未实现)。
 
 ## 5. CLI 与 DSH skill 协议
 
@@ -391,6 +392,7 @@ tailor --help | --version
 - `add` 是显式写入（手动或已确认的 skill 调用）；`candidate` 只写 `candidates/`；`confirm` 才把候选变成 active。
 - v0.2 增量：`correction`、`prune` 与 `report` 的 Growth 区（见 §11）；仍遵守零依赖、纯本地；`correction` 只追加事件、`prune` 只读，均不修改规则文件、不触发 sync。
 - v0.3 增量：`ui [--port <n>] [--json]`（只读本地 Web 面板与一次性状态 JSON，见 §12/§12.7）、`mcp`（只读 MCP stdio server，供 Codex 原生面板使用，见 §12.5），以及 DSH 原生面板插件（`dsh-plugin/`，见 §12.4）与 Claude Code 原生面板插件（`claude-plugin/`，见 §12.7）；仍零依赖、只读、无模型 API。
+- 阶段 2 规划（2026-12-26 评审定稿，尚未实现）：`tailor sync` 拟新增 `--with-profile` / `--no-profile` / `--with-ai-profile` / `--no-ai-profile` / `--remove-profile` / `--remove-ai-profile` / `--profile-home <dir>`（默认关闭、仅全局、与 `--project` 显式组合拒写）。详见[画像契约 §7](DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿尚未实现)。
 
 ### 5.2 DSH skill（`skills/tailor/SKILL.md`）
 
@@ -668,7 +670,7 @@ tailor prune [--days 30] [--json]
    - T-31 在 Desktop 为每个 SVG 预留不可压缩的最小高度，整页由宿主原生滚动。Windows Claude Desktop 新会话已验证五页图形与页脚，滚轮可越过「输出」到达「边界」和「项目」。实体触控板未单独验证。
    - 更新现有安装时运行 `claude plugin update tailor@tailor-local`，然后新开 Code 会话。旧会话执行 `/reload-plugins` 后仍可能使用旧版。
    - **T-30 / T-33**（2026-12-22 用户要求开发 Antigravity 插件，UI-R-11 v1.2）：`tailor install-ui` 同包匹配 DSH 侧栏、Claude Code Pane、Codex settings 和 Antigravity App 全页。交互逐端确认，非交互默认预览，仅对明确列出的宿主执行。核对管理器登记，跳过已安装项，隔离各端失败，不覆盖来源或自动升级、卸载。实机 UI 另验。`install-skill` 仍只安装技能。
-4. 除本节限定的 T-34 规则开关和 ZHE-12 v2 隔离画像操作外，现有面板保持只读。完整编辑与同步面板、桌面壳、规则包与市场页面、T-30 后续扩展均已冻结后置。安装须通过宿主官方插件管理器，环境级改动逐项取得用户授权。无扩展点或安装失败时回退到 `tailor ui` 通用面板并说明原因。保持零运行时依赖，不调用模型，不扫描日志。
+4. 除本节限定的 T-34 规则开关和 ZHE-12 v3 隔离画像操作外，现有面板保持只读。完整编辑与同步面板、桌面壳、规则包与市场页面、T-30 后续扩展均已冻结后置。安装须通过宿主官方插件管理器，环境级改动逐项取得用户授权。无扩展点或安装失败时回退到 `tailor ui` 通用面板并说明原因。保持零运行时依赖，不调用模型，不扫描日志。
 5. 验收与变更：以用户真实路径（真实宿主入口 → 真实数据 → 关键操作 → 滚动到底/截图）为准，离线测试与模拟只是回归证据；证据写入 `docs/ACCEPTANCE.md`，状态摘要维护在 `docs/context/NOW.md`；需求变化先更新需求文档与本节，经用户确认后进入 `docs/ISSUES.md` 与实现。
 
 ### 12.9 Antigravity App 只读插件（T-33）
@@ -682,7 +684,7 @@ tailor prune [--days 30] [--json]
 **核心主线（成长性 AI）：**
 
 1. **ZHE-11 AI 主动复盘与自主补充规则**。L1、L2、L3 已冻结。Antigravity [首轮只读试点](ACCEPTANCE.md#zhe-11-最小真实只读观察88-实机验收)完成 8/8，达到 `green`。三项提取偏差已在仓库协议中校准，尚未同步至宿主或验证校准效果。
-2. **ZHE-12 动态用户画像**。旧版枚举验收队列已关闭。阶段 1（v2 / UI v1.5）已通过[三端实机验收](ACCEPTANCE.md#zhe-12-v2-阶段-1-三端实机验收)；v2.1 / UI v1.6 已完成[三端实机走查闭环](ACCEPTANCE.md#zhe-12-v21-阶段-15-三端实机验收与体验结论)并拍板转向 v3；**v3 / UI v1.7（双区免审核、UTF-8 字节独立配额池、强化陈述句护栏、`version: 3` 只读 `legacy` 兼容）契约已确认，尚未进入代码实现**。
+2. **ZHE-12 动态用户画像**。旧版枚举验收队列已关闭。阶段 1（v2 / UI v1.5）已通过[三端实机验收](ACCEPTANCE.md#zhe-12-v2-阶段-1-三端实机验收)；v2.1 / UI v1.6 已完成[三端实机走查闭环](ACCEPTANCE.md#zhe-12-v21-阶段-15-三端实机验收与体验结论)并拍板转向 v3；**v3 / UI v1.7（双区免审核、UTF-8 字节独立配额池、强化陈述句护栏、`version: 3` 只读 `legacy` 兼容）已实现并通过隔离回归与[三端实机验收](ACCEPTANCE.md#zhe-12-v3ui-v17-三端实机验收)（2026-12-26）**；**阶段 2（独立画像同步区块）契约已于 2026-12-26 评审定稿（见[画像契约 §7](DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿尚未实现)，分 2a/2b 两段，尚未进入代码实现）**。
 
 **已交付底座：** v0.2.0 成长闭环（T-17–T-21）、v0.3.0 多端面板与统一安装基线（T-22–T-26、T-29–T-34）、`tailor card` 纯文本规则卡（T-14）、`tailor schedule` 本地预览（T-27）。
 

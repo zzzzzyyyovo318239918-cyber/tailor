@@ -402,12 +402,19 @@ for (const host of ['codex', 'antigravity']) {
     call(restarted, 'initialize', { capabilities: appCapabilities });
     if (host === 'codex') {
       assert.equal(restarted.toolDefinitions()[0]._meta.ui.resourceUri, uri);
+      const prevFingerprint = 'ui://tailor/dashboard/' + (uri.endsWith('0123456789ab') ? 'fedcba987654' : '0123456789ab');
+      const prevRead = call(restarted, 'resources/read', { uri: prevFingerprint });
+      assert.equal(prevRead.result.contents[0].uri, prevFingerprint);
+      assert.ok(prevRead.result.contents[0].text.includes('__tailorLoadState'));
+      assert.equal(call(restarted, 'resources/read', { uri: prevFingerprint + '/extra' }).error.code, -32602);
+      assert.equal(call(restarted, 'resources/read', { uri: 'ui://tailor/dashboard/zzzzzzzzzzzz' }).error.code, -32602);
       const legacy = 'ui://tailor/dashboard/0123456789ab/' + 'a'.repeat(24);
       assert.equal(call(restarted, 'resources/read', { uri: legacy }).result.contents[0].uri, legacy);
       assert.equal(call(restarted, 'resources/read', { uri: legacy + '/extra' }).error.code, -32602);
     } else {
       assert.notEqual(restarted.toolDefinitions()[0]._meta.ui.resourceUri, uri);
       assert.equal(call(restarted, 'resources/read', { uri }).error.code, -32602);
+      assert.equal(call(restarted, 'resources/read', { uri: 'ui://tailor/dashboard/0123456789ab' }).error.code, -32602);
     }
     const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
     let receive;

@@ -479,9 +479,9 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
       case 'resources/read': {
         if (!dashboard) return errorResponse(id, -32602, fallback);
         const uri = params.uri;
-        // Existing Codex settings entries may still reference a pre-upgrade session URI.
+        // Existing Codex settings entries may still reference a pre-upgrade fingerprinted or session URI.
         const legacy = !antigravity && typeof uri === 'string'
-          && /^ui:\/\/tailor\/dashboard\/[a-f0-9]{12}\/[a-f0-9]{24}$/.test(uri);
+          && /^ui:\/\/tailor\/dashboard\/[a-f0-9]{12}(?:\/[a-f0-9]{24})?$/.test(uri);
         if (uri !== resourceUri && uri !== MCP_UI_RESOURCE_URI && !legacy) {
           return errorResponse(id, -32602, `Resource not found: ${String(uri)}`);
         }

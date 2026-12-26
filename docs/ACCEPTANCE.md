@@ -1,5 +1,27 @@
 # Tailor — 验收记录
 
+## v0.4.0 发布验收与打包核验
+
+2026-12-26，Windows、Node.js `v24.21.0`。基于已合入 `origin/main` 的 PR #2（`ab654a0` / `18f03ce`），叠加 `f044b5b`、`671023b`、`bc58f96` 与本轮 `v0.4.0` 发布定稿提交，按方案 A 完成正式发布收尾。
+
+| 验收项 | 实测命令 / 结果 |
+|---|---|
+| 版本号统一与测试去硬编码 | `package.json`、`package-lock.json`（根与 `packages[""]`）、`src/index.ts`、`dsh-plugin/package.json`、`antigravity-plugin/plugin.json`、`codex-plugin/plugins/tailor/.codex-plugin/plugin.json` 统一升至 `0.4.0`；`claude-plugin` 保持冻结只读 `0.2.1`；`test/dsh-plugin.test.mjs` 改用 `VERSION` 常量断言。 |
+| DSH / Codex 轻量真机复验 | 用户重启/刷新 DSH Desktop 与 Codex 后完成复验：两端均显示 `0.4.0`、DSH 侧栏正常打开（`18f03ce` 路由回环/Host 校验未误伤）、规则页与「说明书」双区动态画像页显示和滚动正常。 |
+| 类型检查与双目标构建 | `npm.cmd run typecheck` 退出 `0`；`npm.cmd run build`（`tsconfig.json` + `tsconfig.antigravity.json`）退出 `0`。 |
+| 全量自动化回归 | `npm.cmd test`：**249/249** 通过（0 失败、0 取消、0 跳过，耗时约 `16.6 s`）。 |
+| CLI 版本与统一安装预检 | `node dist/cli.js --version` 输出 `0.4.0`；`node dist/cli.js install-ui --dry-run --json` 退出 `0`（`dsh`、`claude-code`、`codex`、`antigravity` 四项均 `ready`）。 |
+| Antigravity 插件严格校验 | `agy plugin validate --strict antigravity-plugin` 退出 `0`（`mcpServers 1`，`Validation passed`）。 |
+| 真实进程只读 Web 核验 | 隔离临时 `TAILOR_HOME` 下执行 `init` 并启动 `node dist/cli.js ui --port 0`：`GET /` 返回 `200`（页面不含 `/api/profile`），`GET /api/state` 返回 `200` 且 `version === "0.4.0"`、`dynamic_profile.writeEnabled === false`、`grants === []`，`POST /api/profile` 返回 `405`。 |
+| 最终发行包与完整性 | 打包至仓库外暂存目录：`tailor-0.4.0.tgz`（`319,826` 字节，`161` 文件），仓库根目录无 `.tgz` 残留。包含 `dist/cli.js`、`antigravity-plugin/dist/ui.js`、`antigravity-plugin/dist/panel-profile.js`、`dsh-plugin/host.js`、`codex-plugin/plugins/tailor/.codex-plugin/plugin.json` 与 `skills/tailor/SKILL.md`。 |
+| 最终发行包 SHA-256 | `a922aa9385b631e8e5e9ebdda3b8e59bfffe64a98c3d03c20116d2433cf7aeeb` |
+| 公开面格式与隐私审计 | `git diff --check` 退出 `0`；对比 `origin/main` 的全部 diff 未命中个人绝对路径、Rules 受管块标记、凭据特征或个人数据（仅包含 `671023b` 阶段 2 契约文档中的 `tailor-profile:begin` 协议规范字样）。 |
+
+**已知未包含与边界说明**：
+
+- **Antigravity 独立插件副本**：本轮未改动本机已安装的独立插件副本；仓库内 `antigravity-plugin` 已通过 `agy plugin validate --strict`，用户可按需退出 App 后自行更新。
+- **范围边界**：ZHE-12 阶段 2 独立画像同步区块未实现（仅契约定稿 `671023b`）；ZHE-11 校准后 3–5 轮新会话靶向复测未执行且未启用日常自动接入；Claude Desktop / Claude Code 面板保持冻结只读 `0.2.1`。
+
 ## ZHE-12 v3（UI v1.7）三端实机验收
 
 2026-12-26，Windows。实现提交 `e09ea91`（`backup/20261226-180431`）与 DSH `version === 3` 失败关闭补丁 `3c1dae7`（`backup/20261226-181326`），契约基线 `8722db4`（`backup/20261226-175320`）。仅操作隔离目录 `~/.tailor-profile/`，正式库、试点库与同步目标零改动，未接入同步，未推送远端。

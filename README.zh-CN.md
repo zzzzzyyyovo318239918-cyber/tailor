@@ -3,7 +3,7 @@
 > **让每个 AI 都适合你。**
 > Tailor 把你已经做过的纠正，变成经你确认、可审计、可迁移的规则，让任何 AI agent 都能按适合你的方式工作。
 
-**v0.3.0** 在 DSH、Codex 和 Antigravity App 的「规则」页逐条启停已确认的规则。通过 **Language** 在简体中文与 English 之间切换，规则正文和引用原话保留原文。
+**v0.4.0** 在 v0.3.0 的 DSH、Codex、Antigravity App 双语规则开关基础上，新增 **ZHE-12 v3 双区动态画像**（「我的说明」+「AI 自动画像」，独立隔离于 `~/.tailor-profile/`，暂未接入 `tailor sync`）以及 **ZHE-11 主动复盘冻结内核与隔离只读试点**（L1/L2/L3 冻结，Antigravity 首轮 8/8 试点达 `green`）。通过 **Language** 在简体中文与 English 之间切换，规则正文、引用原话与画像说明保留原文。
 
 ![Tailor 中文规则页与启停开关](docs/images/rules-zh.png)
 
@@ -32,19 +32,19 @@
 
 ## 快速开始
 
-### 安装 v0.3.0
+### 安装 v0.4.0
 
-准备 Node.js 20 或更高版本及 npm，下载 [tailor-0.3.0.tgz](https://github.com/zzzzzyyyovo318239918-cyber/tailor/releases/download/v0.3.0/tailor-0.3.0.tgz)。如果使用 DSH Desktop，请先启动一次并完全退出。在下载目录打开终端，执行以下命令。
+准备 Node.js 20 或更高版本及 npm，下载 [tailor-0.4.0.tgz](https://github.com/zzzzzyyyovo318239918-cyber/tailor/releases/download/v0.4.0/tailor-0.4.0.tgz)。如果使用 DSH Desktop，请先启动一次并完全退出。在下载目录打开终端，执行以下命令。
 
 ```sh
-npm install --global ./tailor-0.3.0.tgz
+npm install --global ./tailor-0.4.0.tgz
 tailor --version
 tailor init
 tailor install-ui --dry-run
 tailor install-ui
 ```
 
-版本号应为 `0.3.0`。按提示选择要安装的宿主，重开宿主后按下表进入面板。若从源码安装，依次执行 `npm ci`、`npm run build` 和 `npm link` 来替代第一条命令，并保留源码目录。
+版本号应为 `0.4.0`。按提示选择要安装的宿主，重开宿主后按下表进入面板。若从源码安装，依次执行 `npm ci`、`npm run build` 和 `npm link` 来替代第一条命令，并保留源码目录。
 
 **试用开关** 在「规则」页切换一条规则，再刷新确认状态。开关更新本地规则库并记录事件。更新宿主指令文件前，先用 `tailor sync --target codex --dry-run` 预览，确认后去掉 `--dry-run`。DSH 用户将目标改为 `dsh`。Antigravity App 可管理共享规则库，当前没有独立的同步目标。
 
@@ -127,7 +127,7 @@ tailor ui --port 0   # 自动选空闲端口并打印 URL
 
 1. 先构建 Tailor：`npm run build`（插件读取 `dist/ui.js`）。
 2. 在 DSH 插件管理器里安装本地 `dsh-plugin/` 目录，然后点击 DSH 侧栏的 **Tailor** 入口。
-3. DSH、Codex 和 Antigravity 均支持 **Language** 切换简体中文与 English。规则页的开关保存到本地规则库并记录事件。更新目标文件需另行运行 `tailor sync`。
+3. DSH、Codex 和 Antigravity 均支持 **Language** 切换简体中文与 English。「规则」页的开关保存到本地规则库并记录事件，更新目标文件需另行运行 `tailor sync`。「说明书」页另提供隔离的 ZHE-12 v3 双区动态画像（`~/.tailor-profile/`），当前暂未接入 `tailor sync`。
 
 ### Codex 原生面板（v0.3）
 
@@ -143,9 +143,11 @@ tailor ui --port 0   # 自动选空闲端口并打印 URL
 
    如果 `codex` 不在 PATH 上，请使用桌面版自带的 `codex.exe`（位于其 `app\resources\` 目录）。
 3. 若插件未出现，重启一次 Codex 桌面版；然后进入 Codex **插件 → 管理 → Tailor → 打开设置** 打开仪表盘。面板显示在设置界面中，没有聊天输入条，内容与 Web 面板一致（总览 / 规则 / 成长 / 健康 / 说明书）。Tailor 不注册 `global` 入口：Codex 会给全局入口叠加无法由插件隐藏的聊天输入条。
-4. 页面通过 MCP Apps 与 Codex 通信。仅 `tailor.setRule` 可以更改规则状态。
+4. 页面通过 MCP Apps 与 Codex 通信。仅 `tailor.setRule`（规则开关，`~/.tailor/`）与 `tailor.setProfile`（隔离的 ZHE-12 v3 双区用户画像操作，`~/.tailor-profile/`）可以更改本地状态。
 
-### Claude Code 原生面板（v0.3）
+### Claude Code 原生面板（v0.3，冻结只读存量）
+
+Claude Code / Claude Desktop 原生面板专项已停止新增开发，保留只读 `0.2.1` 存量，不纳入后续 UI 实机验收。
 
 同一套只读仪表盘也可以通过本地插件在 Claude Code 里作为原生面板打开（见 [`claude-plugin/README.md`](claude-plugin/README.md)）：
 
@@ -161,17 +163,18 @@ tailor ui --port 0   # 自动选空闲端口并打印 URL
 3. 新开会话（或运行 `/reload-plugins`）后，输入框上方一行会显示 **`7: 打开 Tailor 面板`** —— 空输入框按 `7`（或点击按钮；Desktop、VS Code 聊天面板与全屏终端均可点击），也可以像以前一样在命令列表里输入 `/tailor`。打开后按键 `1`–`5` 切换标签（总览 / 规则 / 成长 / 健康 / 说明书），**刷新数据** 重新读取状态，**Esc** 把焦点还给输入框。Claude Code 的 mods 不能注册 DSH 那样的侧栏条目或 Codex 那样的设置入口，所以用提示符上方这一行作为可见入口（宿主问卷占用该行时会隐藏，`/tailor` 始终可用）。
 4. 需要带 mods 的 Claude Code：终端 v2.1.287+、Claude Desktop 的 Code 标签页 v2.1.286+、VS Code 扩展聊天面板 v2.1.299+（不拉取 feature flags 的会话例如 Bedrock 需 v2.1.304+）。hooks 在任何模型提供方（Claude 订阅、API key、Bedrock、Vertex、Foundry）下都会运行，但只有上述界面会绘制面板；`claude -p`、Agent SDK 以及 Desktop 的 WSL/SSH 会话不会显示。面板只读、自身不发网络请求、使用宿主自带的 Pane 元素，不新增依赖、无前端构建。Claude Desktop 与 VS Code 聊天面板中面板为**图形化仪表盘**（内联 SVG：关键指标卡、复发率环图、分类/活动图、Top 复发规则排名、健康卡、注入预算进度条、来源构成，每块带 `alt` 摘要），终端保持文字行布局。
 
-### v0.3 不做
+### v0.4 不做
 
-其他面板写操作（确认候选、编辑/删除规则、触发 `sync`）、登录鉴权或远程访问、自动刷新轮询、规则包/市场界面、桌面壳、网页聊天/浏览器扩展、长期记忆/事实卡、技能/工作流生成、规则包/社区市场、自动会话扫描、云同步、团队功能、模型 API 调用。仍然零运行时依赖、不调模型 API。
+动态画像接入 `tailor sync`（阶段 2 独立画像同步区块契约已于 [docs/DYNAMIC_PROFILE.md](docs/DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿尚未实现) 定稿，尚未编码）、ZHE-11 日常会话自动接入与真实试用（仍限隔离只读试点）、其他面板写操作（确认候选、编辑/删除规则、触发 `sync`）、登录鉴权或远程访问、自动刷新轮询、规则包/市场界面、桌面壳、网页聊天/浏览器扩展、技能/工作流生成、规则包/社区市场、自动会话扫描、云同步、团队功能、付费模型 API 调用。仍然零运行时依赖、不调模型 API。
 
 ### 已知限制
 
-- Windows 上已验证 DSH、Codex、Antigravity App 的规则开关与中英文切换。Codex 用户已确认刷新后状态正确。Windows 上显式指定的 `TAILOR_AGY_BIN` 优先，其次查找 `%LOCALAPPDATA%\agy\bin\agy.exe`，最后查 PATH。若创建 `.install-*` 被拒，用 `tailor install-ui --dry-run --json` 核对 CLI 路径，改用正式安装的 CLI 后重试。[排查与回退](antigravity-plugin/README.md#troubleshooting-on-windows)
-- Claude Code 面板保留现有只读功能，已停止新增开发。Codex 与 Claude Code 的指令文件同步有文件级测试，具体会话的加载行为取决于宿主。
+- Windows 上已验证 DSH、Codex、Antigravity App 的规则开关、中英文切换与隔离 ZHE-12 v3 双区动态画像（`~/.tailor-profile/`）；动态画像**尚未**接入 `tailor sync`。Windows 上显式指定的 `TAILOR_AGY_BIN` 优先，其次查找 `%LOCALAPPDATA%\agy\bin\agy.exe`，最后查 PATH。若创建 `.install-*` 被拒，用 `tailor install-ui --dry-run --json` 核对 CLI 路径，改用正式安装的 CLI 后重试。[排查与回退](antigravity-plugin/README.md#troubleshooting-on-windows)
+- ZHE-11 主动复盘内核保持 L1/L2/L3 冻结，Antigravity 首轮 8/8 只读试点达 `green`；校准协议已同步至宿主技能目录，但新会话 3–5 轮靶向复测尚待执行，日常自动接入未授权。
+- Claude Code / Claude Desktop 面板保留只读 `0.2.1` 存量，已停止新增开发且不纳入后续 UI 验收。Codex 与 Claude Code 的指令文件同步有文件级测试，具体会话的加载行为取决于宿主。
 - 非 Windows 平台未做人工验收（CI 覆盖 Node 20/22/24）。
 - Growth 指标依赖纠正记录的完整度：漏记的纠正不进分母，重复记录会虚增分母；复发率为零或没有变化也可能只是记录不全，不等于完全遵守。
-- 只读 Web 面板目前由自动化测试和真实进程 HTTP 检查核验；无头环境未做人工浏览器点击走查。面板无鉴权，必须保持只监听 `127.0.0.1`。
+- 只读 Web 面板（`tailor ui`）目前由自动化测试和真实进程 HTTP 检查核验；无头环境未做人工浏览器点击走查。它保持严格只读、无鉴权，必须只监听 `127.0.0.1`。
 
 ### 全局规则装在哪
 
