@@ -1,5 +1,30 @@
 # Tailor — 验收记录
 
+## ZHE-12 v3（UI v1.7）三端实机验收
+
+2026-12-26，Windows。实现提交 `e09ea91`（`backup/20261226-180431`）与 DSH `version === 3` 失败关闭补丁 `3c1dae7`（`backup/20261226-181326`），契约基线 `8722db4`（`backup/20261226-175320`）。仅操作隔离目录 `~/.tailor-profile/`，正式库、试点库与同步目标零改动，未接入同步，未推送远端。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| 插件更新与阶段 A（`v2` 只读 `legacy`）核验 | 先完整备份 `~/.gemini/config/plugins/tailor` 全部 **21** 个文件及 SHA-256 清单、备份现网 `v2` 文件并记录 **18** 项受保护基线；`agy plugin validate --strict` 通过；App 运行中 `agy plugin install` 因占用安全拒绝且未损坏（与备份 **21/21** 一致、无残留 `.install-*`）；用户退出 App 执行官方 `agy plugin install` 更新后复核 **21/21 SHA-256 零差异、`EXTRA=0`**，`agy plugin list --json` 显示 `tailor v0.3.0 / enabled / dashboard`。阶段 A 三端截图确认 Antigravity 已显示 v1.7 `legacy (v1/v2)` 只读提示，同时实机捕获 DSH 未重启旧后端 ESM 缓存返回 `version: 2` 导致前端误显可写的风险，当场补齐 `dsh-plugin/client.js` 的 `dp.version === 3` 失败关闭护栏（`3c1dae7`，不改动 `antigravity-plugin/`）。 |
+| `v2` 非破坏归档、三类护栏实测与 `v3` 合成样例 | 经用户授权非破坏移动旧 `v2` 文件至目录外归档并核验 SHA-256 一致、保留一键恢复命令；空库实测三类 `ai-update` 护栏（显式指令、隐性/面向 AI 约束、心理/MBTI 定性标签）**3/3 拒收**且不回显原文、零建文件；注入合成双区样例后 `nudge.updatesSinceAck=3 / shouldNudge=true`、`formalRulesTouched=0`。 |
+| 阶段 B 三端实机走查与终态 | 用户重启 DSH Desktop / Codex 并刷新 Antigravity App 完成三端双区免审核交互审查。终态隔离库 `version=3`、`totals={total:7, active:3, activeUser:1, activeAi:2, history:4}`、`revisions={background:{user:4, ai:4}, collaboration:{user:0, ai:1}, cognition:{user:0, ai:0}, boundaries:{user:0, ai:0}}`、`budget={userPoolBytes:132/1800, aiPoolBytes:186/1800, totalActiveBytes:318/3600}`、`nudge.updatesSinceAck=0`（用户写操作自动归零）、`formalRulesTouched=0`。 |
+| Web 只读与受保护基线零改动复核 | 实启 `tailor ui --port 0` 在 `legacy` 与 `v3 ready` 两态下均验证 `GET /` `200`（无写控件/无 `/api/profile`/无旧审批与复制提示按钮）、`GET /api/state` `200`（`writeEnabled=false`、`grants=[]`）、`POST /api/profile` 返回 `405 (Allow: GET)`。验收后复核 **18/18** 受保护基线项（`~/.tailor/`、`~/.tailor-pilot/observations.json`、`~/.dsh/AGENTS.md`、`~/.codex/AGENTS.md` 及仍缺失的 `~/.claude/CLAUDE.md`）哈希与修改时间均零变化。 |
+
+**未验证边界**：Claude Desktop 本轮未重开实机复测；阶段 2 独立画像同步区块未立项、未接入 `tailor sync`；未推送远端。
+
+## ZHE-12 v3（UI v1.7）隔离回归
+
+2026-12-26，Windows、Node.js。提交 `e09ea91` + `3c1dae7`，契约基线 `8722db4`。使用临时目录与合成数据，`npm.cmd run typecheck`、`npm.cmd run build`（含 `antigravity-plugin/dist`）、`npm.cmd test`（**245/245** 全部通过、0 失败、0 跳过）及 `git diff --check` 全部通过。
+
+| 范围 | 自动化证据 |
+|---|---|
+| 存储与 `legacy` 保护 | `version: 3` 双区独立版本号 `revisions[card].user / .ai`；`v1` 与 `v2` 文件统一识别为只读 `legacy` 拒写且不暴露原正文、不建 `.lock`；未来版本/损坏/非法 `zone-actor` 配对/超池均拒写。 |
+| UTF-8 字节上限与双池独立配额 | 单区 `1–600 B`（含 3 字节中文与 4 字节 emoji）、用户池 `≤1,800 B` + AI 池 `≤1,800 B`（独立防挤占，活跃总顶 `3,600 B`）、`basis` `1–360 B`、请求 `≤8 KiB`、单文件 `≤1 MiB`；超限拒写不截断。 |
+| 强化三类 `ai-update` 护栏 | 拦截显式指令、隐性/面向 AI 约束句式、心理/性格/MBTI/九型人格定性标签（错误不回显原文）；放行合规客观陈述句及用户手动 `user-save` / `ai-save`。 |
+| 双区解耦状态机与 3 次轻提示 | 双区互不影响；AI 区经用户编辑或清空后仍可免审核 `ai-update` 并全量保留 `history`；双区各自支持从同卡同区历史回退；`nudge.updatesSinceAck` 累计 `3` 次置 `shouldNudge=true`，`ack-nudge` 或任意用户写操作归零。 |
+| 三端 UI 与安全网关 | 移除全部审批流与「复制 AI 整理提示」按钮；对齐 v1.7 双语文案表、顶部双池预算条、实时 UTF-8 字节计数与全量 `history`；DSH `client.js` 新增 `dp.version === 3` 失败关闭护栏；MCP `setProfile` 与 DSH `POST /tailor-dsh/api/profile` 仅放行用户 4 动作并拒绝 `ai-update`/`ack-nudge`；Web 与 Claude Code 严格只读。 |
+
 ## ZHE-12 v2.1 阶段 1.5 三端实机验收与体验结论
 
 2026-12-26，Windows。代码提交 `1164e98`（`backup/20261226-172248`），契约基线 `fa53720`（`backup/20261226-171825`）。仅操作隔离目录 `~/.tailor-profile/`，正式库、试点库与同步目标零改动，未接入同步，未推送远端。

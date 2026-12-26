@@ -7,8 +7,8 @@ Tailor 将用户确认的纠正整理成可追溯、可迁移的个人规则。�
 - 四端通过隔离安装。[T-33](docs/ACCEPTANCE.md#t-33-antigravity-app-全页插件) Windows 标准位置 agy 首装及重复验证通过，保留已有异版。DSH 侧栏和 Codex 设置页已通过 [T-32 交互回归](docs/ACCEPTANCE.md#t-32-三端面板交互)。
 - T-34 规则开关和双语界面已通过 [DSH、Antigravity 双端 v0.3.0 实机验收](docs/ACCEPTANCE.md#双端-v030-实机验收)，用户确认 Codex 设置页、规则启停和双语切换通过。开关仅更新本地规则与事件，同步单独执行。
 - [UI 需求基线](docs/UI_REQUIREMENTS.md) §6 记录宿主验证范围。Claude 插件 `0.2.1` 在 Windows Desktop 新会话通过图形与滚动[验收](docs/ACCEPTANCE.md#t-31-claude-desktop-图形与滚动)。
-- **当前里程碑 · [ZHE-12 v2 / v2.1](docs/PLAN.md#zhe-12)**。关闭旧 18 键枚举的三端交互验收队列。改用四张选填文字卡片描述协作语境，与行为规则分开。阶段 1（v2 / UI v1.5）已通过[三端实机验收](docs/ACCEPTANCE.md#zhe-12-v2-阶段-1-三端实机验收)与[隔离回归](docs/ACCEPTANCE.md#zhe-12-v2-阶段-1-隔离回归)（`formalRulesTouched=0`，Web 与 Claude Code 只读，正式库、试点库与同步目标零改动）。
-- **2026-12-26 v2.1 走查闭环 & v3 方向决议**。**ZHE-12 v2.1 / UI v1.6** 已完成 Antigravity **21/21** 插件更新与三端实机走查（[验收记录](docs/ACCEPTANCE.md#zhe-12-v21-阶段-15-三端实机验收与体验结论)，250/250 隔离回归、Web 只读实测、`17/17` 正式库/试点库/同步目标零变化）。因单条替换/多选合并割裂及审批心智负担，下一步转向 **ZHE-12 v3（双区免审核 · 知情可编辑 · 陈述句 · 严格字数/资源上限）**，见[当前任务](docs/context/NOW.md)。未接入同步、未推远端。
+- **当前里程碑 · [ZHE-12 v3 / UI v1.7](docs/PLAN.md#zhe-12)**。关闭旧 18 键枚举与候选审批流。改用四张双区选填文字卡片（「我的说明」用户手写 AI 永不覆盖 +「AI 自动画像」单段客观陈述句免审核更新、可编辑/清空/回退），配合 UTF-8 字节上限与双池独立配额。2026-12-26 已完成代码实现（`e09ea91` + `3c1dae7`）、**245/245** 隔离回归、Antigravity **21/21** 插件更新与 DSH / Codex / Antigravity **三端实机验收**（[验收记录](docs/ACCEPTANCE.md#zhe-12-v3ui-v17-三端实机验收)，**18/18** 正式库/试点库/同步目标零变化，`formalRulesTouched=0`，Web 与 Claude Code 严格只读）。未接入 `tailor sync`、未推远端。
+- 历史里程碑：阶段 1（v2 / UI v1.5）[三端实机验收](docs/ACCEPTANCE.md#zhe-12-v2-阶段-1-三端实机验收)与阶段 1.5（v2.1 / UI v1.6）[三端走查闭环](docs/ACCEPTANCE.md#zhe-12-v21-阶段-15-三端实机验收与体验结论)均已归档记录，详见[当前任务](docs/context/NOW.md)与[本月阶段记录](docs/context/history/2026-12.md)。
 
 ## 按需阅读
 

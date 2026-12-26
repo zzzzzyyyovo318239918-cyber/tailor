@@ -1,18 +1,15 @@
 # 当前任务
 
-## ZHE-12 v2.1 / v3 · 隔离画像与双区免审核契约
+## ZHE-12 v3（UI v1.7）· 已完成三端实机验收
 
-**阶段 1.5（v2.1 / UI v1.6）三端实机走查已闭环（2026-12-26，代码 `1164e98` / 契约 `fa53720`）。** 全套隔离测试 **250/250** 绿灯，Antigravity 插件副本 **21/21** SHA-256 零差异，实机 `observe` 语态护栏 **2/2** 拒收零写入；用户已完成 Antigravity / DSH / Codex 三端走查，终态隔离库 `totals={total:23, confirmed:4, observing:1, expired:18}`、`nudge.updatesSinceAck=0`、`formalRulesTouched=0`；Web `tailor ui --port 0` 只读实测通过（非 GET `405`），**17/17** 正式库/试点库/同步目标基线哈希零变化。详情见[验收记录](../ACCEPTANCE.md#zhe-12-v21-阶段-15-三端实机验收与体验结论)。
+**ZHE-12 v3 / UI v1.7 代码实现、隔离回归与三端实机验收已闭环（2026-12-26，代码 `e09ea91` + DSH `version === 3` 失败关闭补丁 `3c1dae7`，契约 `8722db4`）。**
 
-**ZHE-12 v3 / UI v1.7 · 代码实现与隔离回归已完成（2026-12-26，契约 `8722db4`，待另行授权更新宿主插件并开展三端实机验收）：**
+- **隔离回归**：`npm.cmd run typecheck`、`npm.cmd run build`（含 `antigravity-plugin/dist`）、`npm.cmd test`（**245/245** 全部通过、0 失败、0 跳过）及 `git diff --check` 全部通过。
+- **插件更新与实机验收**：Antigravity 插件副本经备份后官方更新并复核 **21/21** SHA-256 零差异；旧 `v2` 隔离文件已非破坏归档（保留一键恢复命令）；空库实测三类 `ai-update` 护栏 **3/3 拒收**零写入。用户已完成 DSH Desktop / Codex / Antigravity 三端实机审查，终态隔离库 `version=3`、`totals={total:7, active:3, activeUser:1, activeAi:2, history:4}`、`budget={userPoolBytes:132/1800, aiPoolBytes:186/1800, totalActiveBytes:318/3600}`、`nudge.updatesSinceAck=0`、`formalRulesTouched=0`。
+- **只读与零改动复核**：Web `tailor ui --port 0` 在 `legacy` 与 `v3 ready` 两态下均只读通过（`POST /api/profile` 返回 `405`）；**18/18** 受保护基线（正式库、试点库与同步目标）哈希与修改时间均零变化。详情见[验收记录](../ACCEPTANCE.md#zhe-12-v3ui-v17-三端实机验收)。
+- 历史阶段记录：阶段 1.5（v2.1 / UI v1.6）走查闭环与转向 v3 决议已移入[本月记录](history/2026-12.md#zhe-12-v21-阶段-15-走查闭环与-v3-方向决议)。
 
-1. **双区免审核**：按 `UI-R-12` 修订[画像契约](../DYNAMIC_PROFILE.md)、[UI 需求 v1.7](../UI_REQUIREMENTS.md)与[产品计划](../PLAN.md#zhe-12)，取消全部「待审核 / 采用 / 改写后采用 / 合并所选进草稿 / 驳回」审批流及面板内「复制 AI 整理提示」按钮；每卡拆为 **「我的说明」（`zone: "user"`，AI 永不覆盖）** + **「AI 自动画像」（`zone: "ai"`，单卡单段客观陈述句，AI 免审核更新、附客观依据与全量不可覆盖历史，用户随时可编辑/清空/回退，编辑或清空后 AI 仍可免审核更新）**。
-2. **中英文兼顾 UTF-8 字节上限与独立配额池**：单区 **1–600 B**（约 200 汉字 / 600 英文字符），四卡「我的说明」总计 **≤1,800 B** + 「AI 自动画像」总计 **≤1,800 B**（独立配额池防挤占，活跃总顶 **3,600 B**），客观依据 `basis` **1–360 B**，单次请求 **≤8 KiB**，单文件历史 **≤1 MiB**；超限拒写不截断。
-3. **强化陈述句护栏与零外部模型 API**：仅对 `ai-update` 强化三类拦截（显式行为指令、隐性面向 AI 约束句式、心理/性格定性标签），不拦截用户手动 `user-save` / `ai-save`；继续保持零外部模型 API、零新增运行时依赖与隔离存储边界。
-4. **`version: 3` 与 `v1 / v2` 兼容策略**：双区独立版本号与清晰 6 动作 CLI（`ai-update` / `user-save` / `user-clear` / `ai-save` / `ai-clear` / `ack-nudge`）；遇到旧版 `version: 1` 或 `version: 2` 统一识别为只读 `legacy` 拒写并保留原文件，禁止自动迁移或静默截断。
-5. **知情权与低打扰**：保留完整不可覆盖历史快照与依据；累计 **`3` 次** `ai-update` 在对话末尾单行非阻塞轻提示一次（单次会话最多一次，沉默绝不作确认）。
-
-**已验证与未验证边界**：`npm.cmd run typecheck`、`npm.cmd run build`（含 `antigravity-plugin/dist`）、`npm.cmd test`（**245/245** 隔离回归，全部使用临时目录与合成数据）及 `git diff --check` 均通过。**尚未**更新宿主插件，**尚未**完成 DSH / Codex / Antigravity 三端实机验收（Claude Desktop 亦未重开复测）；未触碰 `~/.tailor/`、`~/.tailor-profile/`、`~/.tailor-pilot/` 与同步目标；独立的 `tailor sync` 画像区块（阶段 2）须另行立项评审并取得授权，当前未接入同步、未推远端。
+**未验证边界与门禁**：Claude Desktop 本轮未重开实机复测；独立的 `tailor sync` 画像区块（阶段 2，默认仅考虑同步「我的说明」区）须另行立项评审并取得授权，当前未接入同步、未推远端。
 
 ## ZHE-11 · 首轮试点完成，内核保持冻结
 
@@ -22,7 +19,7 @@ Antigravity [首轮只读试点](../ACCEPTANCE.md#zhe-11-最小真实只读观�
 
 ## 当前规划
 
-2026-12-26 已与 Linear「成长性 AI」里程碑核对。ZHE-11 与 ZHE-12 均在进行中，本地当前重点是 ZHE-12 v2 阶段 1 三端实机验收。ZHE-6 / T-28 已取消，保留 T-27 本地预览。冻结与低优先级事项见[工作队列](../ISSUES.md#当前规划)。
+2026-12-26 已与 Linear「成长性 AI」里程碑核对。ZHE-12 v3 / UI v1.7 已完成三端实机验收闭环；下一步待独立评估阶段 2（画像同步区块）立项，或另行审批推送远端 / 发版。ZHE-6 / T-28 已取消，保留 T-27 本地预览。冻结与低优先级事项见[工作队列](../ISSUES.md#当前规划)。
 
 ## 宿主安装边界
 
