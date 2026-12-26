@@ -3,7 +3,7 @@
 > **让每个 AI 都适合你。**
 > Tailor 把你已经做过的纠正，变成经你确认、可审计、可迁移的规则，让任何 AI agent 都能按适合你的方式工作。
 
-**v0.4.0（发布准备中 / 候选发布）** 在 v0.3.0 的 DSH、Codex、Antigravity App 双语规则开关基础上，新增 **ZHE-12 v3 双区动态画像**（「我的说明」+「AI 自动画像」，独立隔离于 `~/.tailor-profile/`，暂未接入 `tailor sync`）以及 **ZHE-11 主动复盘冻结内核与隔离只读试点**（L1/L2/L3 冻结，Antigravity 首轮 8/8 试点达 `green`）。通过 **Language** 在简体中文与 English 之间切换，规则正文、引用原话与画像说明保留原文。
+**v0.4.0** 在 v0.3.0 的 DSH、Codex、Antigravity App 双语规则开关基础上，新增 **ZHE-12 v3 双区动态画像**（「我的说明」+「AI 自动画像」，独立隔离于 `~/.tailor-profile/`，暂未接入 `tailor sync`）以及 **ZHE-11 主动复盘冻结内核与隔离只读试点**（L1/L2/L3 冻结，Antigravity 首轮 8/8 试点达 `green`）。通过 **Language** 在简体中文与 English 之间切换，规则正文、引用原话与画像说明保留原文。
 
 ![Tailor 中文规则页与启停开关](docs/images/rules-zh.png)
 
@@ -32,9 +32,9 @@
 
 ## 快速开始
 
-### 安装 v0.4.0（候选发布）
+### 安装 v0.4.0
 
-准备 Node.js 20 或更高版本及 npm；在 `v0.4.0` Release 正式发布后下载 [tailor-0.4.0.tgz](https://github.com/zzzzzyyyovo318239918-cyber/tailor/releases/download/v0.4.0/tailor-0.4.0.tgz)（或按下文从源码安装）。如果使用 DSH Desktop，请先启动一次并完全退出。在下载目录打开终端，执行以下命令。
+准备 Node.js 20 或更高版本及 npm，下载 [tailor-0.4.0.tgz](https://github.com/zzzzzyyyovo318239918-cyber/tailor/releases/download/v0.4.0/tailor-0.4.0.tgz)。如果使用 DSH Desktop，请先启动一次并完全退出。在下载目录打开终端，执行以下命令。
 
 ```sh
 npm install --global ./tailor-0.4.0.tgz

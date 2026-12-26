@@ -1,11 +1,10 @@
 # 当前任务
 
-## v0.4.0 发布准备（2026-12-26，候选发布 / 未推送未发布）
+## v0.4.0 发布（2026-12-26）
 
-- **Git 与分支基线**：`18f03ce` 及之前的提交（含 ZHE-12 v3 实现与三端验收、4 项代码审查修复）已通过 PR #2（`ab654a0`）合入 `origin/main`；当前分支 `feature/tailor-ui-install` 包含最新两笔纯文档提交（`f044b5b`、`671023b`）以及本轮 `v0.4.0` 升版与发布前预检改动。
+- **Git 与分支基线**：`18f03ce` 及之前的提交（含 ZHE-12 v3 实现与三端验收、4 项代码审查修复）已通过 PR #2（`ab654a0`）合入 `origin/main`；本轮合并 `f044b5b`、`671023b`、`bc58f96` 及定稿文档提交并正式发布 `v0.4.0`（tag 与 GitHub Release）。
 - **v0.4.0 范围（方案 A）**：纳入 **ZHE-12 v3 / UI v1.7** 隔离双区动态画像（`~/.tailor-profile/`，未接入 `tailor sync`）、**ZHE-11** L1/L2/L3 冻结内核与 Antigravity 8/8 首轮只读试点（`green`）、多端 UI 视觉统一及 `18f03ce` 四项审查修复。`claude-plugin` 保持冻结只读 `0.2.1`。
-- **版本号与测试**：`package.json`、`package-lock.json`、`src/index.ts`、`dsh-plugin/package.json`、`antigravity-plugin/plugin.json`、`codex-plugin/plugins/tailor/.codex-plugin/plugin.json` 已统一升至 `0.4.0`；`test/dsh-plugin.test.mjs` 改用 `VERSION` 常量校验。
-- **待用户确认 / 未执行**：① DSH / Codex / Antigravity 轻量真机复验（核对 `0.4.0` 显示与 `18f03ce` 修复）；② 远端 `git push`、PR 合并 `main`、`v0.4.0` tag 与 GitHub Release 上传 `tailor-0.4.0.tgz` 须待用户明确授权后执行。预检与打包证据见[验收记录](../ACCEPTANCE.md#v040-发布前自动化与预检核验)。
+- **版本号与验收**：`package.json`、`package-lock.json`、`src/index.ts`、`dsh-plugin/package.json`、`antigravity-plugin/plugin.json`、`codex-plugin/plugins/tailor/.codex-plugin/plugin.json` 已统一升至 `0.4.0`；`test/dsh-plugin.test.mjs` 改用 `VERSION` 常量校验。用户已完成 **DSH / Codex `0.4.0` 轻量真机复验**。Antigravity 独立副本本次未改，按需退出 App 后自行更新；ZHE-12 阶段 2 同步区块与 ZHE-11 二轮复测留在后续。验收与打包记录见[验收记录](../ACCEPTANCE.md#v040-发布验收与打包核验)。
 
 ## ZHE-12 v3（UI v1.7）· 已完成三端实机验收
 
@@ -38,7 +37,7 @@ Antigravity [首轮只读试点](../ACCEPTANCE.md#zhe-11-最小真实只读观�
 
 ## 当前规划
 
-2026-12-26 已与 [ISSUES.md](../ISSUES.md#当前规划) 同步（注：Linear 上 ZHE-11 与 ZHE-12 已标 `Done`，仓库内继续如实追踪后续实测与阶段 2 编码）。ZHE-12 v3 / UI v1.7 三端实机验收与首版真实画像审核已完成（Claude Desktop 专项停更）；当前按方案 A 推进 **`v0.4.0` 发布准备**（未推送、未打 tag、未发 Release）。后续待选：① 完成 `v0.4.0` 轻量真机复验与发版授权；② ZHE-12 阶段 2a（「我的说明」同步，契约已定稿 `671023b`）；③ ZHE-11 校准后 3–5 轮新会话靶向复测（宿主技能已同步，待新会话「试点复盘」实测）。ZHE-6 / T-28 已取消，保留 T-27 本地预览。冻结与低优先级事项见[工作队列](../ISSUES.md#当前规划)。
+2026-12-26 已与 [ISSUES.md](../ISSUES.md#当前规划) 同步（注：Linear 上 ZHE-11 与 ZHE-12 已标 `Done`，仓库内继续如实追踪后续实测与阶段 2 编码）。ZHE-12 v3 / UI v1.7 三端实机验收与首版真实画像审核已完成（Claude Desktop 专项停更）；**`v0.4.0` 已按方案 A 完成 DSH / Codex 轻复验并发布**。后续待选：① ZHE-12 阶段 2a（「我的说明」同步，契约已定稿 `671023b`）；② ZHE-11 校准后 3–5 轮新会话靶向复测（宿主技能已同步，待新会话「试点复盘」实测）；③ 按需退出 Antigravity App 后更新独立插件副本。ZHE-6 / T-28 已取消，保留 T-27 本地预览。冻结与低优先级事项见[工作队列](../ISSUES.md#当前规划)。
 
 ## 宿主安装边界
 

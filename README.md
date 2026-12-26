@@ -3,7 +3,7 @@
 > **Make every AI suit you.**
 > Tailor turns the corrections you already make into confirmed, auditable, portable rules that any AI agent can follow.
 
-**v0.4.0 (release candidate / preparing)** builds on v0.3.0's bilingual rule switches in DSH, Codex and Antigravity App by adding **ZHE-12 v3 dual-zone dynamic profiles** (`My notes` + `AI auto-profile`, stored in isolated `~/.tailor-profile/`, not yet synced) and the frozen **ZHE-11 proactive reflection core and isolated read-only pilot** (L1/L2/L3 frozen, 8/8 Antigravity pilot reached `green`). Choose English or 简体中文 under **Language**. Your rules, source quotes, and profile notes stay in their original language.
+**v0.4.0** builds on v0.3.0's bilingual rule switches in DSH, Codex and Antigravity App by adding **ZHE-12 v3 dual-zone dynamic profiles** (`My notes` + `AI auto-profile`, stored in isolated `~/.tailor-profile/`, not yet synced) and the frozen **ZHE-11 proactive reflection core and isolated read-only pilot** (L1/L2/L3 frozen, 8/8 Antigravity pilot reached `green`). Choose English or 简体中文 under **Language**. Your rules, source quotes, and profile notes stay in their original language.
 
 ![Tailor rules and switches in English](docs/images/rules-en.png)
 
@@ -34,9 +34,9 @@ This is not "the AI learns you." It is a local, inspectable rule layer that make
 
 ## Quick start
 
-### Install v0.4.0 (release candidate)
+### Install v0.4.0
 
-Install Node.js 20 or later with npm and download [tailor-0.4.0.tgz](https://github.com/zzzzzyyyovo318239918-cyber/tailor/releases/download/v0.4.0/tailor-0.4.0.tgz) once the `v0.4.0` release is published (or build from source below). If you use DSH Desktop, open it once and quit it fully. In the download directory, run the following commands.
+Install Node.js 20 or later with npm and download [tailor-0.4.0.tgz](https://github.com/zzzzzyyyovo318239918-cyber/tailor/releases/download/v0.4.0/tailor-0.4.0.tgz). If you use DSH Desktop, open it once and quit it fully. In the download directory, run the following commands.
 
 ```sh
 npm install --global ./tailor-0.4.0.tgz
