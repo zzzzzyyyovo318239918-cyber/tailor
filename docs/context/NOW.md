@@ -14,6 +14,7 @@
 - **插件更新与实机验收**：Antigravity 插件副本经备份后官方更新并复核 **21/21** SHA-256 零差异；旧 `v2` 隔离文件已非破坏归档（保留一键恢复命令）；空库实测三类 `ai-update` 护栏 **3/3 拒收**零写入。用户已完成 DSH Desktop / Codex / Antigravity 三端实机审查，终态隔离库 `version=3`、`totals={total:7, active:3, activeUser:1, activeAi:2, history:4}`、`budget={userPoolBytes:132/1800, aiPoolBytes:186/1800, totalActiveBytes:318/3600}`、`nudge.updatesSinceAck=0`、`formalRulesTouched=0`。
 - **只读与零改动复核**：Web `tailor ui --port 0` 在 `legacy` 与 `v3 ready` 两态下均只读通过（`POST /api/profile` 返回 `405`）；**18/18** 受保护基线（正式库、试点库与同步目标）哈希与修改时间均零变化。详情见[验收记录](../ACCEPTANCE.md#zhe-12-v3ui-v17-三端实机验收)。
 - 历史阶段记录：阶段 1.5（v2.1 / UI v1.6）走查闭环与转向 v3 决议已移入[本月记录](history/2026-12.md#zhe-12-v21-阶段-15-走查闭环与-v3-方向决议)。
+- **AI 自动画像提取协议与 P0 护栏修复（2026-12-27，`e2061c7` 及后续跟进）**：新增宿主侧协议 [skills/tailor/PROFILE.md](../../skills/tailor/PROFILE.md)（`SKILL.md` frontmatter 与路由入口、`docs/DYNAMIC_PROFILE.md` 交叉引用），修复 `src/dynamic-profile.ts` 三项 P0 缺陷（G-1 `AI 应用/应对/应急` 误杀、G-2 `objectiveBasis` NFKC 归一化、G-3 `has/have/had never run/read/put` 误杀）并补齐回归测试与 `PROFILE.md` 样例断言；已同步至 `~/.agents/skills/tailor/`。**未验证**：隔离 `--profile-home` 下的真实新会话多轮观察待执行，本地提交尚未推送远端。
 
 **未验证边界与门禁**：独立的 `tailor sync` 画像区块（阶段 2）契约已于 2026-12-26 定稿（`671023b`，见[画像契约 §7](../DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿尚未实现)），尚未进入代码实现、未接入同步。（注：Claude Desktop / Claude Code 原生面板专项已停止开发，冻结只读存量，不纳入后续验收。）
 

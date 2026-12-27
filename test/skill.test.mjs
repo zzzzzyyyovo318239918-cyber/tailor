@@ -51,6 +51,19 @@ test('install-skill copies the bundled skill to $DSH_AGENTS_HOME/skills/tailor',
   const preview = t.run(['reflect'], { readStdin: () => JSON.stringify(sample) });
   assert.equal(preview.exitCode, 0, preview.stderr);
   assert.equal(JSON.parse(preview.stdout).findings[0].decision, 'preview');
+  assert.match(text, /PROFILE\.md/);
+  const profileProtocol = fs.readFileSync(path.join(path.dirname(skillFile), 'PROFILE.md'), 'utf8');
+  assert.match(profileProtocol, /tailor user-profile ai-update/);
+  const profileSample = JSON.parse(profileProtocol.match(/```json\r?\n([\s\S]+?)```/)[1]);
+  const profileUpdate = t.run(
+    ['user-profile', 'ai-update', '--profile-home', path.join(t.root, 'profile-home'), '--json'],
+    { readStdin: () => JSON.stringify(profileSample) },
+  );
+  assert.equal(profileUpdate.exitCode, 0, profileUpdate.stderr);
+  const profileOut = JSON.parse(profileUpdate.stdout);
+  assert.equal(profileOut.card, 'background');
+  assert.equal(profileOut.zone, 'ai');
+  assert.equal(profileOut.revision, 1);
   assert.equal(fs.existsSync(t.tailorHome), false);
   // v0.1 hard rules and confirmation gate are unchanged.
   assert.match(text, /Never call `tailor add` before the user explicitly chooses a confirm option/);

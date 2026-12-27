@@ -1,6 +1,6 @@
 ---
 name: tailor
-description: Use when the user says "记下来" (remember this), "复盘" (retro), or "试点复盘" (read-only isolated ZHE-11 pilot via PILOT.md) to save a personal behavior rule or run an explicit pilot review, or at the end of a task where the user clearly corrected the assistant, to propose candidate rules through the Tailor CLI. Also use on any explicit user correction to record a correction event through the CLI, and for a weekly review ("周报") to show the Growth report and prune suggestions. A rule is active only after explicit user confirmation. v0.1 stores behavior rules only, not facts or memories.
+description: Use when the user says "记下来" (remember this), "复盘" (retro), or "试点复盘" (read-only isolated ZHE-11 pilot via PILOT.md) to save a personal behavior rule or run an explicit pilot review, or at the end of a task where the user clearly corrected the assistant, to propose candidate rules through the Tailor CLI. Also use on any explicit user correction to record a correction event through the CLI, for a weekly review ("周报") to show the Growth report and prune suggestions, and at the end of a substantive task to evaluate an isolated ZHE-12 v3 AI auto-profile update (`zone: "ai"` in `~/.tailor-profile/`) via PROFILE.md without touching rules or `zone: "user"`. A rule is active only after explicit user confirmation. v0.1 stores behavior rules only, not facts or memories.
 ---
 
 # Tailor — capture personal rules
