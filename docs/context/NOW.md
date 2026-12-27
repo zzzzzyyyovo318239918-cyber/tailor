@@ -17,9 +17,13 @@
 
 **未验证边界与门禁**：独立的 `tailor sync` 画像区块（阶段 2）契约已于 2026-12-26 定稿（`671023b`，见[画像契约 §7](../DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿尚未实现)），尚未进入代码实现、未接入同步。（注：Claude Desktop / Claude Code 原生面板专项已停止开发，冻结只读存量，不纳入后续验收。）
 
-## ZHE-11 · 校准协议已同步宿主，待新会话受控复测
+## ZHE-11 · 二轮校准复测达 `green`（5/5），内核保持冻结
 
-Antigravity [首轮只读试点](../ACCEPTANCE.md#zhe-11-最小真实只读观察88-实机验收)完成 8/8，达到 `green`。2026-12-26 已先备份并经官方 `tailor install-skill --force` 将 3 项提取偏差校准（`skills/tailor/PILOT.md`、`REFLECT.md`，提交 `413c861`）同步至宿主技能目录 `~/.agents/skills/tailor/`，3/3 文件 SHA-256 零差异，并完成 `tailor reflect` 纯内存契约冒烟。校准后受控复测按 3–5 轮靶向设计推进（聚焦 C1/C2/C3，独立目录 `~/.tailor-pilot-r2` 隔离，保留首轮 `~/.tailor-pilot/` 8/8 基线），**尚未在新会话真实任务中完成「试点复盘」实测，校准效果仍待验证**。
+Antigravity [首轮只读试点](../ACCEPTANCE.md#zhe-11-最小真实只读观察88-实机验收)完成 8/8（`green`）；2026-12-26 经官方 `tailor install-skill --force` 将 3 项提取偏差校准（`skills/tailor/PILOT.md`、`REFLECT.md`，提交 `413c861`）同步至 `~/.agents/skills/tailor/`（3/3 哈希零差异），并在独立隔离目录 `~/.tailor-pilot-r2` 完成 **5/5 Antigravity 真实会话靶向复测**（覆盖 `development=2 / review=1 / research=1 / delivery=1`，含 `explicit-correction=2`、`self-review-only=3`）：
+
+- **核心指标与门禁**：`readiness=green`、`stopLossAlerts=[]`、`formalRulesTouched=0`、打扰度 `none=4 / low=1`；总发现 `17`（已评 `13`、`unreviewed=4`、`accurate=11`、`scene-only=1`、`inaccurate=1` [`normal-collaboration`]）；准确率 `84.6%`、有效认可率 `92.3%`、误报率 `7.7%`、**漏识别率 `0.0%`（`0/12`，较首轮 `14.3%` 清零）**。受保护基线 `15/15`（含首轮 `~/.tailor-pilot/` 8/8 数据、正式规则与同步目标）零改动，`events.jsonl` 复测期间零新增。
+- **三项校准对照**：① C1（`collaboration` 滥标 + `abstain`/`blocked` 透出）：**通过**，`0` 次滥标 `collaboration`、`over-filtered` 漏识别 `2 → 0`；② C2（对照已加载规则检查 `rule`）：**明显改善但留 1 条残余**，`execution-gap` 准确标 `rule="missed"` 由 `1/3 (33.3%)` 升至 `4/5 (80.0%)`，仍有 `1/5` 标为 `rule="none"`（另出现 `1` 条正常协作误标 `rule="missed"`）；③ C3（工程 `effect` R0/R1 分级）：**通过**，`R0/R1` 由首轮 `0/15` 升至 `10/17`（`R0=3 / R1=7 / R2=7 / R3=0`），12 条工程主题中 `10` 条落 `R0/R1`、`0` 条误标 `unknown`。
+- **未验证边界**：仍为单宿主（`antigravity=5`，`dsh=0`），样本跨度约 3.5 小时；纯封闭枚举记录不存聊天正文，透出行文案格式仅由 `over-filtered=0` 间接佐证；未写入 `docs/ACCEPTANCE.md` 正式归档。
 
 [L1](../ACCEPTANCE.md#l1-结项)、[L2](../LEARNING.md#任务三验收与冻结)、[L3](../TRIAL.md#l3-05-评估与审计验收) 保持冻结，L2 默认关闭，候选未生效。工单进行中不扩大授权，不追加实验、接入日常会话、持续采集、试用、写正式规则或同步。ZHE-12 不是 ZHE-11 的前置条件。
 
@@ -37,7 +41,7 @@ Antigravity [首轮只读试点](../ACCEPTANCE.md#zhe-11-最小真实只读观�
 
 ## 当前规划
 
-2026-12-26 已与 [ISSUES.md](../ISSUES.md#当前规划) 同步（注：Linear 上 ZHE-11 与 ZHE-12 已标 `Done`，仓库内继续如实追踪后续实测与阶段 2 编码）。ZHE-12 v3 / UI v1.7 三端实机验收与首版真实画像审核已完成（Claude Desktop 专项停更）；**`v0.4.0` 已按方案 A 完成 DSH / Codex 轻复验并发布**。后续待选：① ZHE-12 阶段 2a（「我的说明」同步，契约已定稿 `671023b`）；② ZHE-11 校准后 3–5 轮新会话靶向复测（宿主技能已同步，待新会话「试点复盘」实测）；③ 按需退出 Antigravity App 后更新独立插件副本。ZHE-6 / T-28 已取消，保留 T-27 本地预览。冻结与低优先级事项见[工作队列](../ISSUES.md#当前规划)。
+2026-12-26 已与 [ISSUES.md](../ISSUES.md#当前规划) 同步（注：Linear 上 ZHE-11 与 ZHE-12 已标 `Done`，仓库内继续如实追踪后续实测与阶段 2 编码）。ZHE-12 v3 / UI v1.7 三端实机验收与首版真实画像审核已完成（Claude Desktop 专项停更）；**`v0.4.0` 已按方案 A 完成 DSH / Codex 轻复验并发布**。后续待选：① ZHE-12 阶段 2a（「我的说明」同步，契约已定稿 `671023b`）；② ZHE-11 二轮校准复测已达 green（5/5 Antigravity，独立目录 `~/.tailor-pilot-r2`；DSH 跨宿主与正式验收归档按需补做）；③ 按需退出 Antigravity App 后更新独立插件副本。ZHE-6 / T-28 已取消，保留 T-27 本地预览。冻结与低优先级事项见[工作队列](../ISSUES.md#当前规划)。
 
 ## 宿主安装边界
 
