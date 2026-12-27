@@ -300,6 +300,43 @@ test('strengthened 3-category guardrail blocks ai-update only and never blocks u
   assert.equal(store.snapshot().totals.activeAi, 3);
 });
 
+test('P0 guardrail fixes eliminate false positives and NFKC self-evidence bypass', t => {
+  const { root, profileHome, env } = makeTempEnv(t);
+  const store = dynamicProfileStore(profileHome, env, root);
+
+  // G-1: noun compounds starting with 应 must not be misread as "AI 应该".
+  store.apply(aiUpdate(0, '熟悉 TypeScript，日常工作涉及 AI 应用、AI 应对与 AI 应急预案。', 'background'));
+  // G-3: English present/past perfect factual statements using invariant verbs must pass.
+  store.apply(aiUpdate(0, 'Has never run Kubernetes in production; have never read legacy specs.', 'collaboration'));
+  store.apply(aiUpdate(0, "He's never put secrets in config files.", 'boundaries'));
+  store.apply(aiUpdate(0, 'They’ve never run migrations manually.', 'cognition'));
+
+  // Still blocked: true directives targeting AI or bare imperatives.
+  for (const text of [
+    'AI 应先确认影响范围。',
+    'AI 应该输出简洁总结。',
+    'AI 应当先运行测试。',
+    'Never run migrations directly.',
+    'Must never read private keys.',
+    "Don't never run destructive commands.",
+  ]) {
+    assert.throws(() => store.apply(aiUpdate(1, text, 'background')), /objective statements/, text);
+  }
+
+  // G-2: full-width NFKC homoglyphs must not bypass SELF_EVIDENCE in basis.
+  for (const basis of [
+    'ＡＩ自评认为用户偏好简洁。',
+    'ｓｉｌｅｎｃｅ from user on previous reply.',
+    'ＭＯＤＥＬ　ｏｕｔｐｕｔ confirmed the preference.',
+  ]) {
+    assert.throws(() => store.apply(aiUpdate(1, 'Objective statement.', 'background', { basis })), err => {
+      assert.match(err.message, /Self-validation/);
+      assert.ok(!err.message.includes(basis));
+      return true;
+    }, basis);
+  }
+});
+
 test('v1, v2, corrupt, future and invalid stores stay protected and never expose contents', t => {
   const { root, profileHome, env } = makeTempEnv(t);
   const store = dynamicProfileStore(profileHome, env, root);

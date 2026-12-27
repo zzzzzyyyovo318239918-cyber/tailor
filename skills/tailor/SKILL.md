@@ -15,6 +15,10 @@ For an explicitly enabled synthetic L1 evaluation, follow the [closeout protocol
 
 When the user explicitly says `试点复盘` after a delivered answer in Antigravity or DSH, follow [PILOT.md](PILOT.md) instead of the capture steps below. Set `host` to `"antigravity"` or `"dsh"` to match the active host. Keep it strictly read-only and isolated via `tailor pilot` (never touch `~/.tailor`, never run `add`/`candidate`/`confirm`/`correction`/`sync`).
 
+## ZHE-12 v3 AI auto-profile (host closeout protocol)
+
+At the end of a substantive task when considering an update to the isolated `zone: "ai"` profile (`~/.tailor-profile/`), follow [PROFILE.md](PROFILE.md). Never modify `zone: "user"`, never touch `~/.tailor/`, never run `tailor sync` for profile data, and prefer `NONE` over noisy paraphrases. Keep rules and profile strictly separate: directives always go through the rule flow below.
+
 ## Before you start
 
 1. Check the CLI: run `tailor --version` in the shell (on Windows PowerShell, use `tailor.cmd --version` if script execution is blocked). If it is missing, tell the user how to install it (`npm install && npm run build && npm link` in the Tailor repo) and stop. **Never edit `AGENTS.md` / `CLAUDE.md` by hand.**

@@ -24,7 +24,7 @@ Rules（`~/.tailor/`）记录 AI 必须做什么、禁止做什么。Profile（`
 
 ### AI 陈述句与非规则护栏（v3 强化，已实现并验收）
 
-- **契约与协议层**：AI 提交 `ai-update` 之前必须判断句意归属。画像正文**仅允许客观陈述句**，主语应落在用户的技术背景、习惯、关注重点或可观察协作特征上。凡要求 AI 做什么/不做什么的行为指令，必须分流给 Rules（`tailor candidate` / `tailor add`），禁止换皮写入 `boundaries` 或 `cognition` 卡。
+- **契约与协议层**：AI 提交 `ai-update` 之前必须判断句意归属。画像正文**仅允许客观陈述句**，主语应落在用户的技术背景、习惯、关注重点或可观察协作特征上。凡要求 AI 做什么/不做什么的行为指令，必须分流给 Rules（`tailor candidate` / `tailor add`），禁止换皮写入 `boundaries` 或 `cognition` 卡。宿主侧提取、四态判定（`ADD / UPDATE / DELETE / NONE`）、同义防抖动、`600 B / 1,800 B` 信息量优先压缩与 `basis` 自检协议见 [skills/tailor/PROFILE.md](../skills/tailor/PROFILE.md)。
 - **正反例（合成示例）**：
 
 | 类型 | 合规示例（客观陈述句，可写入画像） | 不合规示例（应分流至 Rules 或拒绝） |
