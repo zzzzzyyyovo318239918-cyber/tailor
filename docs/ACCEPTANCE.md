@@ -1,5 +1,19 @@
 # Tailor — 验收记录
 
+## ZHE-12 v3 AI 自动画像提取协议与 P0 护栏修复验收
+
+2026-12-27，Windows、Node.js `v24.21.0`。提交 `e2061c7`（`backup/20261227-190238`）与 `b3577e1`（`backup/20261227-191452`）。借鉴 `mem0ai/mem0`（Apache-2.0，`main@01e7109`）核心四态提取与防串味思想，独立重构为 MIT 兼容的宿主侧本地协议（零外部 API、零新增运行时依赖）。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| 协议落盘与 P0 护栏修复 | 新增 [skills/tailor/PROFILE.md](../skills/tailor/PROFILE.md)，更新 [skills/tailor/SKILL.md](../skills/tailor/SKILL.md)（frontmatter 触发描述与路由入口）及 [docs/DYNAMIC_PROFILE.md](DYNAMIC_PROFILE.md) 交叉引用；修复 `src/dynamic-profile.ts` 三项 P0 缺陷：G-1 收紧 `IMPLICIT_AI_DIRECTIVE_VOICE` 单字 `应` 负向前瞻（消除 `AI 应用` / `AI 应对` / `AI 应急` 误杀）、G-2 `objectiveBasis` 校验 `SELF_EVIDENCE` 前补齐 `.normalize('NFKC')`、G-3 `EXPLICIT_DIRECTIVE_VOICE` 放行英文完成时 `has/have/had never run/read/put`。 |
+| 自动化回归与全局 CLI 冒烟 | `npm.cmd run typecheck`、`npm.cmd run build`（`tsconfig.json` + `tsconfig.antigravity.json`）、`npm.cmd test` **250/250** 通过（0 失败、0 跳过；含 `test/dynamic-profile.test.mjs` P0 正反回归与 `test/skill.test.mjs` `PROFILE.md` 样例闭环测试）。核验全局 `tailor.cmd`（`0.4.0`）直指本仓库 `dist/cli.js`，并在临时目录通过 G-1/G-2/G-3 实测冒烟。 |
+| Skill 同步 | 执行 `tailor.cmd install-skill --force` 同步至 `~/.agents/skills/tailor/`，复核 `PILOT.md` / `PROFILE.md` / `REFLECT.md` / `SKILL.md` **4/4** 文件名与 SHA-256 完全一致（无多余或缺失文件）。 |
+| 真实新会话隔离多轮观察 | 使用独立隔离目录 `--profile-home ~/.tailor-profile-obs`（验收后已清理），在全新会话中实测通过：① 跨会话读取与持久化；② `ADD` 客观陈述句与术语保真（保留 `AI 应用`、`Windows PowerShell 5.1`、`Kubernetes`）；③ `NONE` 同义防抖动与防回声（`background` 保持 `revision=1 / history=0`）；④ 红线过滤（指令与人格标签未写入 `boundaries`，仅落客观关注点 `51 B`）；⑤ `UPDATE` 过渡保留与防串味 `basis`（`background` 升至 `revision=2`、`history=1 ["ai-updated"]`、`189 B`，`basis` `143 B` 仅记本轮事实）；⑥ `nudge >= 3` 末尾轻提示与 `ack-nudge` 归零（`updatesSinceAck=0`、`lastNotifiedAt` 已记录）；⑦ 单句 `DELETE`（`PENDING_USER_CLEAR`，`boundaries` 保持 `revision=1 / history=0`，零 `ai-clear` 越权、零占位文案）。 |
+| 受保护基线零改动 | 终态核验 `ACTIVE_USER_ZERO=true`；`~/.tailor-profile/dynamic-profile.json`、`~/.tailor/rules/*`（`11/11`）与 `~/.agents/skills/tailor/*` SHA-256 零变化；观察期间 `~/.tailor/events.jsonl` 零新增（`delta=0`）。 |
+
+**未验证边界**：真实长段落触达 `600 B` 单区 / `1,800 B` AI 总池在线压缩与多句卡部分删除未在实机压测（字节硬顶与双池隔离已由 `250/250` 离线单测覆盖）；P1 护栏扩词表与阶段 2 `tailor sync` 画像同步区块未触碰。
+
 ## v0.4.0 发布验收与打包核验
 
 2026-12-26，Windows、Node.js `v24.21.0`。基于已合入 `origin/main` 的 PR #2（`ab654a0` / `18f03ce`），叠加 `f044b5b`、`671023b`、`bc58f96` 与本轮 `v0.4.0` 发布定稿提交，按方案 A 完成正式发布收尾。
