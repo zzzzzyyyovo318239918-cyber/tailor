@@ -1,5 +1,11 @@
 # 当前任务
 
+## ZHE-12 阶段 2a · 「我的说明」独立画像同步区块已完成实现与 DSH/Codex 实机验收（2026-12-28）
+
+- 分支 `feat/zhe-12-stage-2a-profile-sync`（基于 `feature/tailor-ui-install` `9a99e55` 切出），实现提交 `751141b`（`backup/20261228-203121`），仅落地 `zone: "user"`（默认关闭、显式 `--with-profile` / `config.profile_sync.user`、仅全局目标、独立 `tailor-profile:begin/end` 区块、`--remove-profile` 幂等清理、`doctor`/`prune` 联合预算与漂移检查、`events.jsonl` 脱敏元数据）。未混入阶段 2b（`zone: "ai"` 同步），未推送远端。
+- **已验证**：`npm.cmd run typecheck`、CLI + Antigravity 双目标 `build`、`npm.cmd test` **267/267** 通过、`git diff --check` 退出 `0`、独立只读审查修复（1 P1 + 3 P2 + 1 Nit）；真实 DSH / Codex 空区预检零泄漏、`cognition` 卡写入/幂等/`--check`/`doctor`（`profile_status: "ok"`）、双端新会话识别 `user` 区且零透出 4 条 `ai` 区、以及 `--remove-profile` 逐字节 SHA-256 精确还原均通过（[验收记录](../ACCEPTANCE.md#zhe-12-阶段-2a我的说明独立画像同步区块实机与回归验收)）。`~/.claude/CLAUDE.md` 本机不存在，仅跑 `--dry-run` 退出 `0`（文件级回归由隔离单测覆盖）。
+- **未验证边界**：未在新会话中追加反向指令对抗追问；未做 Claude Code 真实会话实测；阶段 2b（`zone: "ai"` 同步）尚未实现；Antigravity / DSH 已安装宿主插件副本未重装。建议后续启动阶段 2b 时新开任务线程。
+
 ## T-35 · UI v1.8 待四端实机验收（2026-12-28）
 
 - 五页 SVG、双池分卡与相邻版本对比的[本地实现与隔离验证](history/2026-12.md#t-35--ui-v18-四端图形与历史对比)已完成。仅在当前分支留本地 checkpoint。未更新宿主安装副本、推送或发版。UI 基线版本独立于包版本。
@@ -21,7 +27,7 @@
 - 历史阶段记录：阶段 1.5（v2.1 / UI v1.6）走查闭环与转向 v3 决议已移入[本月记录](history/2026-12.md#zhe-12-v21-阶段-15-走查闭环与-v3-方向决议)。
 - **AI 自动画像提取协议与 P0 护栏修复（2026-12-27，`e2061c7` + `b3577e1` 及验收归档）**：新增宿主侧协议 [skills/tailor/PROFILE.md](../../skills/tailor/PROFILE.md)（`SKILL.md` frontmatter 与路由入口、`docs/DYNAMIC_PROFILE.md` 交叉引用），修复 `src/dynamic-profile.ts` 三项 P0 缺陷（G-1 `AI 应用/应对/应急` 误杀、G-2 `objectiveBasis` NFKC 归一化、G-3 `has/have/had never run/read/put` 误杀），`npm.cmd test` **250/250** 通过并已通过 `tailor.cmd install-skill --force` 同步至 `~/.agents/skills/tailor/`（4/4 SHA-256 一致）。**隔离新会话多轮实机观察已通过**（`--profile-home ~/.tailor-profile-obs`，验收后已清理；受保护基线零改动，详见[验收记录](../ACCEPTANCE.md#zhe-12-v3-ai-自动画像提取协议与-p0-护栏修复验收)）。**未验证边界**：真实长段落触达 `600 B` / `1,800 B` 在线压缩与多句卡部分删除未做实机压测；当前分支 `feature/tailor-ui-install` 待决定是否推送并提 PR 合入 `main`。
 
-**未验证边界与门禁**：独立的 `tailor sync` 画像区块（阶段 2）契约已于 2026-12-26 定稿（`671023b`，见[画像契约 §7](../DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿尚未实现)），尚未进入代码实现、未接入同步。（注：Claude Desktop / Claude Code 原生面板专项已停止开发，冻结只读存量，不纳入后续验收。）
+**未验证边界与门禁**：独立的 `tailor sync` 阶段 2a（「我的说明」`zone: "user"`）已于 2026-12-28 完成实现与 DSH / Codex 实机验收（见本页顶部）；阶段 2b（「AI 自动画像」`zone: "ai"`）尚未进入代码实现。（注：Claude Desktop / Claude Code 原生面板专项已停止开发，冻结只读存量，不纳入后续验收。）
 
 ## ZHE-11 · 二轮校准复测达 `green`（5/5），内核保持冻结
 
@@ -47,7 +53,7 @@ Antigravity [首轮只读试点](../ACCEPTANCE.md#zhe-11-最小真实只读观�
 
 ## 当前规划
 
-2026-12-26 已与 [ISSUES.md](../ISSUES.md#当前规划) 同步（注：Linear 上 ZHE-11 与 ZHE-12 已标 `Done`，仓库内继续如实追踪后续实测与阶段 2 编码）。ZHE-12 v3 / UI v1.7 三端实机验收与首版真实画像审核已完成（Claude Desktop 专项停更）；**`v0.4.0` 已按方案 A 完成 DSH / Codex 轻复验并发布**。后续待选：① ZHE-12 阶段 2a（「我的说明」同步，契约已定稿 `671023b`）；② ZHE-11 二轮校准复测已达 green（5/5 Antigravity，独立目录 `~/.tailor-pilot-r2`；DSH 跨宿主与正式验收归档按需补做）；③ 按需退出 Antigravity App 后更新独立插件副本。ZHE-6 / T-28 已取消，保留 T-27 本地预览。冻结与低优先级事项见[工作队列](../ISSUES.md#当前规划)。
+2026-12-28 已与 [ISSUES.md](../ISSUES.md#当前规划) 同步（注：Linear 上 ZHE-11 与 ZHE-12 已标 `Done`，仓库内继续如实追踪后续实测与阶段 2 编码）。ZHE-12 v3 / UI v1.7 三端实机验收与阶段 2a（「我的说明」独立同步区块，默认关闭、DSH/Codex 实测并已清理还原）已完成（Claude Desktop 专项停更）；**`v0.4.0` 已按方案 A 完成 DSH / Codex 轻复验并发布**。后续待选：① ZHE-12 阶段 2b（「AI 自动画像」`zone: "ai"` 低权重软语境同步，契约见 §7）；② T-35 UI v1.8 四端实机验收；③ ZHE-11 二轮校准复测已达 green（5/5 Antigravity，独立目录 `~/.tailor-pilot-r2`；DSH 跨宿主与正式验收归档按需补做）；④ 按需退出 Antigravity App 后更新独立插件副本。ZHE-6 / T-28 已取消，保留 T-27 本地预览。冻结与低优先级事项见[工作队列](../ISSUES.md#当前规划)。
 
 ## 宿主安装边界
 

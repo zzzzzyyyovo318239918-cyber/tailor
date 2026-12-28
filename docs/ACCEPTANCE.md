@@ -1,5 +1,20 @@
 # Tailor — 验收记录
 
+## ZHE-12 阶段 2a（「我的说明」独立画像同步区块）实机与回归验收
+
+2026-12-28，Windows、Node.js。分支 `feat/zhe-12-stage-2a-profile-sync`，实现提交 `751141b`（`backup/20261228-203121`）。严格按 [画像契约 §7](DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿2a-已验收2b-尚未实现) 仅落地 **阶段 2a（`zone: "user"`「我的说明」）**，未混入阶段 2b（`zone: "ai"` 同步）、未新增 `antigravity` 同步目标、未改面板写权限或 ZHE-11 冻结内核、零新运行时依赖。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| 隔离回归与独立审查 | 先写失败测试（RED）再实现（GREEN），覆盖默认关闭零耦合、`uninitialized` / `ready` / `legacy` (v1/v2) / `unavailable` / 非隔离与符号链接拒写、三类受管标记不碰撞与防嵌套/重叠、卡片内保留标记拒写、`LF`/`CRLF` 保留、逐字节还原、零泄漏与联合预算边界；独立只读子代理审查（无 P0）后修复 1 P1（`UI_ASSETS` 补齐 `dynamic-profile.js`）、3 P2（`prune` 关闭态不读画像库、顶部区块移除多余空行、`--project --profile-home ""` 拒写）及 1 Nit（`blockDiff` 移除块空 `+ ` 行）。`npm.cmd run typecheck`、CLI + Antigravity 双目标 `npm.cmd run build`、`npm.cmd test`（**267/267** 通过，0 失败 / 0 跳过）与 `git diff --check` 全部通过。 |
+| 默认关闭与空区零泄漏预检 | 真实 `~/.tailor-profile/` 为 `version: 3`、`status: ready`；当 `activeUser=0 / activeAi=4 (1,558 B)` 时，对 `~/.dsh/AGENTS.md`、`~/.codex/AGENTS.md` 与缺失的 `~/.claude/CLAUDE.md` 执行 `sync --with-profile --dry-run` 均退出 `0` 并输出 `Profile sync (user): omitted (cards: none, 0 bytes)`，零泄漏 AI 区内容。 |
+| DSH / Codex 真实写入、幂等、`--check`、`doctor` 与脱敏审计 | 用户写入 1 张非敏感 `zone: "user"`（`cognition` 卡 `27 B`，渲染区块 `367 B`）后：DSH（`~/.dsh/AGENTS.md`）与 Codex（`~/.codex/AGENTS.md`）均通过 `--dry-run`（Rules 块无差异）→ 真实写入（`.tailor.bak` 备份存在）→ 二次同步 `Up to date` → `--with-profile --check` 通过 → `doctor --json` 返回 `ok: true`（`0 errors / 0 warnings`、`profile_status: "ok"`；DSH 联合 `12,985/65,536 B = 12,618 + 367`，Codex 联合 `3,158/65,536 B = 2,791 + 367`）。手写区与 Rules 块逐字节不变，目标文件与 `~/.tailor/events.jsonl` 新增 2 条 `sync.written` 均零泄漏（`leakedInTarget = 0`、`leakedInEvents = 0`，日志仅含 `status` / `cards` / `bytes` / `sha256`）。 |
+| DSH / Codex 新会话实测 | 双端新会话均正确读取 `zone: "user"` 的 `cognition` 说明，且未透出 4 条 `zone: "ai"` 内容；DSH 新会话明确区分 Rules / 旧版约定 / 宿主环境信息与 User profile 边界，并指出冲突时以当次直接指令为最高优先级。核验两份 `AGENTS.md` 内 `tailor-profile` 区块各仅 8 行、4 张 AI 卡片在区块内命中 `0/4`、`tailor-profile-ai` 区块数为 `0`。 |
+| `--remove-profile` 幂等清理与逐字节还原 | 对 DSH 与 Codex 执行 `--remove-profile --dry-run` → `--remove-profile` → 复跑 `Up to date` → `--remove-profile --check` → `doctor --json`（均恢复 `ok: true`、`0 errors / 0 warnings`、`profile_status: "off"`、`profile_block_bytes: 0`）。文件体积与 SHA-256 逐字节精确还原至同步前基线（DSH `12,619 B` / `681ea2ff...`，Codex `12,566 B` / `58964a0c...`）；`events.jsonl` 新增 2 条脱敏 `removed` 元数据（`leakedInEvents = 0`）。 |
+| `claude-code` 边界 | 本机不存在 `~/.claude/CLAUDE.md`，仅执行 `--with-profile --dry-run` 退出 `0`（`Profile sync (user): written (cards: cognition, 367 bytes)`），未新建真实文件；文件级写入/检查/移除回归已由 `test/profile-sync.test.mjs` 隔离覆盖。 |
+
+**未验证边界**：未在 DSH / Codex 新会话中额外追加反向指令对抗追问（用户确认不追问直接收尾）；未做 Claude Code 真实会话实测；阶段 2b（`zone: "ai"` 同步）尚未实现；Antigravity / DSH 已安装宿主插件副本未重装；分支尚未推送远端。
+
 ## ZHE-12 v3 AI 自动画像提取协议与 P0 护栏修复验收
 
 2026-12-27，Windows、Node.js `v24.21.0`。提交 `e2061c7`（`backup/20261227-190238`）与 `b3577e1`（`backup/20261227-191452`）。借鉴 `mem0ai/mem0`（Apache-2.0，`main@01e7109`）核心四态提取与防串味思想，独立重构为 MIT 兼容的宿主侧本地协议（零外部 API、零新增运行时依赖）。
