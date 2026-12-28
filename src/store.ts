@@ -23,11 +23,17 @@ export interface TargetConfig {
   global_path?: string | null;
 }
 
+export interface ProfileSyncConfig {
+  user?: boolean;
+  ai?: boolean;
+}
+
 export interface Config {
   version: number;
   default_target: TargetName;
   targets: Partial<Record<TargetName, TargetConfig>>;
   counters: { rule: number; candidate: number; legacy: number };
+  profile_sync?: ProfileSyncConfig;
 }
 
 export interface StoredDoc<M> {
@@ -133,7 +139,25 @@ function normalizeConfig(raw: unknown): Config {
     typeof record.counters === 'object' && record.counters !== null && !Array.isArray(record.counters)
       ? (record.counters as Record<string, unknown>)
       : {};
-  return {
+  let profileSync: ProfileSyncConfig | undefined;
+  if (Object.hasOwn(record, 'profile_sync') && record.profile_sync !== undefined) {
+    const rawPs = record.profile_sync;
+    if (typeof rawPs !== 'object' || rawPs === null || Array.isArray(rawPs)) {
+      throw new Error('config.json "profile_sync" must be an object');
+    }
+    const psRecord = rawPs as Record<string, unknown>;
+    const normalized: ProfileSyncConfig = {};
+    for (const key of ['user', 'ai'] as const) {
+      if (Object.hasOwn(psRecord, key) && psRecord[key] !== undefined) {
+        if (typeof psRecord[key] !== 'boolean') {
+          throw new Error(`config.json "profile_sync.${key}" must be a boolean`);
+        }
+        normalized[key] = psRecord[key] as boolean;
+      }
+    }
+    profileSync = normalized;
+  }
+  const config: Config = {
     version: 1,
     default_target: TARGET_NAMES.includes(record.default_target as TargetName)
       ? (record.default_target as TargetName)
@@ -145,6 +169,10 @@ function normalizeConfig(raw: unknown): Config {
       legacy: nonNegativeInt(rawCounters.legacy),
     },
   };
+  if (profileSync !== undefined) {
+    config.profile_sync = profileSync;
+  }
+  return config;
 }
 
 export function loadConfig(home: string): Config {

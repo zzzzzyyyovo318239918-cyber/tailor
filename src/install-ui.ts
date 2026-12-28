@@ -10,13 +10,13 @@ const pluginId = 'tailor@tailor-local';
 const fallback = 'tailor ui --port 0';
 export const UI_ASSETS: Record<Host, readonly string[]> = {
   dsh: ['package.json', 'cordis.patch.yml', 'host.js', 'index.js', 'client.js', '../dist/ui.js',
-    '../dist/panel-rule.js', '../dist/panel-profile.js'],
+    '../dist/panel-rule.js', '../dist/panel-profile.js', '../dist/dynamic-profile.js', '../dist/profile-sync.js'],
   'claude-code': ['.claude-plugin/marketplace.json', 'plugins/tailor/.claude-plugin/plugin.json',
     'plugins/tailor/hooks/hooks.json', 'plugins/tailor/hooks/register.js', 'plugins/tailor/hooks/graphics.js'],
   codex: ['.agents/plugins/marketplace.json', 'plugins/tailor/.codex-plugin/plugin.json', 'plugins/tailor/.mcp.json'],
   antigravity: ['plugin.json', 'mcp_config.json', 'package.json', 'assets/tailor.svg', 'server.mjs',
     'dist/mcp.js', 'dist/store.js', 'dist/ui.js', 'dist/ui-page.js', 'dist/doctor.js', 'dist/frontmatter.js',
-    'dist/index.js', 'dist/panel-rule.js', 'dist/panel-profile.js', 'dist/profile.js', 'dist/prune.js',
+    'dist/index.js', 'dist/panel-rule.js', 'dist/panel-profile.js', 'dist/dynamic-profile.js', 'dist/profile-sync.js', 'dist/profile.js', 'dist/prune.js',
     'dist/report.js', 'dist/sync.js', 'dist/types.js'],
 };
 type Profile = 'desktop' | 'web';

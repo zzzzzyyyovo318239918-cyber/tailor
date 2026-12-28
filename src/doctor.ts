@@ -20,11 +20,16 @@ import {
 import {
   BLOCK_BUDGET_BYTES,
   ManagedBlockError,
-  findManagedBlock,
   renderManagedBlock,
   resolveProjectTargetPath,
   resolveTargetPath,
 } from './sync.js';
+import {
+  inspectManagedBlocks,
+  loadUserProfileForSync,
+  renderUserProfileBlock,
+  type LoadedUserProfile,
+} from './profile-sync.js';
 import {
   CATEGORIES,
   TARGET_NAMES,
@@ -58,6 +63,9 @@ export interface DoctorTargetReport {
   project_path: string | null;
   status: 'ok' | 'missing' | 'drift' | 'unpaired' | 'error';
   block_bytes: number;
+  rules_block_bytes: number;
+  profile_block_bytes: number;
+  profile_status: 'off' | 'ok' | 'drift' | 'unpaired' | 'error';
   budget_bytes: number;
 }
 
@@ -84,6 +92,7 @@ export interface DoctorOptions {
   cwd: string;
   target?: TargetName | null;
   project?: string | null;
+  profileHome?: string | null;
 }
 
 function addFinding(
@@ -692,6 +701,19 @@ export function runDoctor(options: DoctorOptions): DoctorReport {
 
     const activeGlobal = validRules.filter((doc) => doc.meta.scope === 'global' && doc.meta.state === 'active');
     const globalLegacy = validLegacy.filter((pack) => pack.meta.scope === 'global');
+    const configProfileUser = config.profile_sync?.user === true;
+    let cachedProfile: LoadedUserProfile | null = null;
+    const getLoadedProfile = (): LoadedUserProfile => {
+      if (cachedProfile === null) {
+        cachedProfile = loadUserProfileForSync({
+          profileHome: options.profileHome ?? null,
+          env: options.env,
+          cwd: options.cwd,
+          formalHome: options.home,
+        });
+      }
+      return cachedProfile;
+    };
 
     for (const entry of checkList) {
       const projectRules =
@@ -714,17 +736,122 @@ export function runDoctor(options: DoctorOptions): DoctorReport {
         env: options.env,
         newline,
       });
-      const blockBytes = Buffer.byteLength(expectedBlock, 'utf8');
-      checkByteBudget(entry.file, entry.target, blockBytes, findings);
+      const rulesBlockBytes = Buffer.byteLength(expectedBlock, 'utf8');
+
+      const evaluateGlobalProfile = (
+        existingUserBlock: string | null,
+        existingAiBytes: number,
+      ): { profileBytes: number; profileStatus: DoctorTargetReport['profile_status'] } => {
+        if (!configProfileUser && existingUserBlock === null) {
+          return { profileBytes: existingAiBytes, profileStatus: 'off' };
+        }
+        const existingUserBytes = existingUserBlock ? Buffer.byteLength(existingUserBlock, 'utf8') : 0;
+        const loaded = getLoadedProfile();
+        if (loaded.status === 'legacy') {
+          addFinding(
+            findings,
+            'error',
+            'profile_sync_error',
+            `User profile sync error for ${entry.target}: ${loaded.error} (legacy v${loaded.legacyVersion} store).`,
+            { path: entry.file },
+          );
+          return { profileBytes: existingUserBytes + existingAiBytes, profileStatus: 'error' };
+        }
+        if (loaded.status === 'unavailable') {
+          addFinding(
+            findings,
+            'error',
+            'profile_sync_error',
+            `User profile sync error for ${entry.target}: ${loaded.error}`,
+            { path: entry.file },
+          );
+          return { profileBytes: existingUserBytes + existingAiBytes, profileStatus: 'error' };
+        }
+        if (loaded.status === 'uninitialized') {
+          if (existingUserBlock !== null) {
+            addFinding(
+              findings,
+              'warning',
+              'profile_drift',
+              `Target file contains a user profile block, but the profile store is uninitialized. Run "tailor sync --remove-profile" to clean it up: ${entry.file}`,
+              { path: entry.file },
+            );
+            return { profileBytes: existingUserBytes + existingAiBytes, profileStatus: 'drift' };
+          }
+          return { profileBytes: existingAiBytes, profileStatus: 'ok' };
+        }
+        let expectedUserBlock: string | null;
+        try {
+          expectedUserBlock = renderUserProfileBlock(loaded.cards, newline);
+        } catch (error) {
+          addFinding(
+            findings,
+            'error',
+            'profile_sync_error',
+            `User profile sync error for ${entry.target}: ${(error as Error).message}`,
+            { path: entry.file },
+          );
+          return { profileBytes: existingUserBytes + existingAiBytes, profileStatus: 'error' };
+        }
+        if (expectedUserBlock === null) {
+          if (existingUserBlock !== null) {
+            addFinding(
+              findings,
+              'warning',
+              'profile_drift',
+              `Target file contains a stale user profile block, but active user notes are empty: ${entry.file}`,
+              { path: entry.file },
+            );
+            return { profileBytes: existingUserBytes + existingAiBytes, profileStatus: 'drift' };
+          }
+          return { profileBytes: existingAiBytes, profileStatus: 'ok' };
+        }
+        const expectedUserBytes = Buffer.byteLength(expectedUserBlock, 'utf8');
+        if (existingUserBlock === null) {
+          if (existing) {
+            addFinding(
+              findings,
+              'warning',
+              'profile_drift',
+              `Target file has no Tailor user profile block yet: ${entry.file}`,
+              { path: entry.file },
+            );
+          }
+          return { profileBytes: expectedUserBytes + existingAiBytes, profileStatus: 'drift' };
+        }
+        if (existingUserBlock !== expectedUserBlock) {
+          addFinding(
+            findings,
+            'warning',
+            'profile_drift',
+            `Target file user profile block is out of date: ${entry.file}`,
+            { path: entry.file },
+          );
+          return { profileBytes: expectedUserBytes + existingAiBytes, profileStatus: 'drift' };
+        }
+        return { profileBytes: expectedUserBytes + existingAiBytes, profileStatus: 'ok' };
+      };
 
       if (!existing) {
+        let profileBlockBytes = 0;
+        let profileStatus: DoctorTargetReport['profile_status'] = 'off';
+        if (entry.scope === 'global' && configProfileUser) {
+          const profileEval = evaluateGlobalProfile(null, 0);
+          profileBlockBytes = profileEval.profileBytes;
+          profileStatus = profileEval.profileStatus;
+        }
+        const totalBytes = rulesBlockBytes + profileBlockBytes;
+        checkByteBudget(entry.file, entry.target, totalBytes, findings);
         targets.push({
           target: entry.target,
           path: entry.file,
           scope: entry.scope,
           project_path: entry.projectPath,
           status: 'missing',
-          block_bytes: blockBytes,
+          block_bytes: totalBytes,
+          rules_block_bytes: rulesBlockBytes,
+          profile_block_bytes: profileBlockBytes,
+          profile_status: profileStatus,
           budget_bytes: BLOCK_BUDGET_BYTES,
         });
         addFinding(findings, 'warning', 'target_missing', `Target file does not exist yet: ${entry.file}`, {
@@ -734,7 +861,34 @@ export function runDoctor(options: DoctorOptions): DoctorReport {
       }
 
       try {
-        const marker = findManagedBlock(raw, entry.file);
+        const blocks = inspectManagedBlocks(raw, entry.file);
+        const marker = blocks.rules;
+        const existingUserBlock = blocks.userProfile?.block ?? null;
+        const existingAiBytes = blocks.aiProfile ? Buffer.byteLength(blocks.aiProfile.block, 'utf8') : 0;
+        let profileBlockBytes = existingAiBytes;
+        let profileStatus: DoctorTargetReport['profile_status'] = 'off';
+
+        if (entry.scope === 'project') {
+          if (existingUserBlock !== null) {
+            profileBlockBytes += Buffer.byteLength(existingUserBlock, 'utf8');
+            profileStatus = 'drift';
+            addFinding(
+              findings,
+              'warning',
+              'profile_in_project',
+              `Project target file contains a global-only Tailor user profile block: ${entry.file}`,
+              { path: entry.file },
+            );
+          }
+        } else {
+          const profileEval = evaluateGlobalProfile(existingUserBlock, existingAiBytes);
+          profileBlockBytes = profileEval.profileBytes;
+          profileStatus = profileEval.profileStatus;
+        }
+
+        const totalBytes = rulesBlockBytes + profileBlockBytes;
+        checkByteBudget(entry.file, entry.target, totalBytes, findings);
+
         if (marker === null) {
           targets.push({
             target: entry.target,
@@ -742,7 +896,10 @@ export function runDoctor(options: DoctorOptions): DoctorReport {
             scope: entry.scope,
             project_path: entry.projectPath,
             status: 'drift',
-            block_bytes: blockBytes,
+            block_bytes: totalBytes,
+            rules_block_bytes: rulesBlockBytes,
+            profile_block_bytes: profileBlockBytes,
+            profile_status: profileStatus,
             budget_bytes: BLOCK_BUDGET_BYTES,
           });
           addFinding(findings, 'warning', 'target_drift', `Target file has no Tailor managed block yet: ${entry.file}`, {
@@ -755,7 +912,10 @@ export function runDoctor(options: DoctorOptions): DoctorReport {
             scope: entry.scope,
             project_path: entry.projectPath,
             status: 'drift',
-            block_bytes: blockBytes,
+            block_bytes: totalBytes,
+            rules_block_bytes: rulesBlockBytes,
+            profile_block_bytes: profileBlockBytes,
+            profile_status: profileStatus,
             budget_bytes: BLOCK_BUDGET_BYTES,
           });
           addFinding(findings, 'warning', 'target_drift', `Target file managed block is out of date: ${entry.file}`, {
@@ -768,19 +928,26 @@ export function runDoctor(options: DoctorOptions): DoctorReport {
             scope: entry.scope,
             project_path: entry.projectPath,
             status: 'ok',
-            block_bytes: blockBytes,
+            block_bytes: totalBytes,
+            rules_block_bytes: rulesBlockBytes,
+            profile_block_bytes: profileBlockBytes,
+            profile_status: profileStatus,
             budget_bytes: BLOCK_BUDGET_BYTES,
           });
         }
       } catch (error) {
         const status = error instanceof ManagedBlockError ? 'unpaired' : 'error';
+        checkByteBudget(entry.file, entry.target, rulesBlockBytes, findings);
         targets.push({
           target: entry.target,
           path: entry.file,
           scope: entry.scope,
           project_path: entry.projectPath,
           status,
-          block_bytes: blockBytes,
+          block_bytes: rulesBlockBytes,
+          rules_block_bytes: rulesBlockBytes,
+          profile_block_bytes: 0,
+          profile_status: status,
           budget_bytes: BLOCK_BUDGET_BYTES,
         });
         addFinding(findings, 'error', status === 'unpaired' ? 'unpaired_markers' : 'target_error', (error as Error).message, {
@@ -824,7 +991,10 @@ export function formatDoctorReport(report: DoctorReport): string {
     lines.push('Targets:');
     for (const target of report.targets) {
       const label = target.scope === 'project' && target.project_path ? `${target.target} (${target.project_path})` : target.target;
-      lines.push(`  - ${label}: ${target.status} (${target.block_bytes}/${target.budget_bytes} bytes) -> ${target.path}`);
+      const profileSuffix = target.profile_status !== 'off' ? `, profile=${target.profile_status}` : '';
+      lines.push(
+        `  - ${label}: ${target.status}${profileSuffix} (${target.block_bytes}/${target.budget_bytes} bytes) -> ${target.path}`,
+      );
     }
   }
   if (report.findings.length > 0) {

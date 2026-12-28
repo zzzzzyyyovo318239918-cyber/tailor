@@ -19,9 +19,11 @@ function makeEnv() {
   delete env.CODEX_HOME;
   delete env.CLAUDE_CONFIG_DIR;
   delete env.DSH_AGENTS_HOME;
+  delete env.TAILOR_PROFILE_HOME;
+  const profileHome = path.join(root, 'tailor-profile-home');
   const run = (argv, options = {}) =>
-    runCli(argv, { env: options.env ?? env, cwd: options.cwd ?? root });
-  return { root, home, userHome, env, run };
+    runCli(argv, { env: options.env ?? env, cwd: options.cwd ?? root, readStdin: options.readStdin });
+  return { root, home, userHome, profileHome, env, run };
 }
 
 function appendEvents(home, records) {
@@ -382,4 +384,55 @@ test('prune rejects invalid arguments', () => {
     assert.equal(res.exitCode, 1, `expected failure for ${argv.join(' ')}`);
     assert.match(res.stderr, pattern);
   }
+});
+
+test('prune includes user profile block bytes in the joint 80% DSH budget warning without writing', () => {
+  const t = makeEnv();
+  assert.equal(t.run(['init']).exitCode, 0);
+  const padFile = path.join(t.root, 'rules-pad.md');
+  fs.writeFileSync(padFile, 'r'.repeat(51200), 'utf8');
+  assert.equal(t.run(['import', padFile]).exitCode, 0);
+
+  // Without user profile, rules alone are under 52,429 bytes (no budget warning).
+  const alone = buildPruneReport({ home: t.home, days: 30, env: t.env, cwd: t.root, profileHome: t.profileHome });
+  assert.ok(!alone.budget.items.some((item) => item.kind === 'dsh_global_block'));
+
+  // Add ~1,740 bytes of user profile notes.
+  for (const [card, ch] of [['background', 'A'], ['collaboration', 'B'], ['cognition', 'C']]) {
+    const status = JSON.parse(t.run(['user-profile', 'status', '--profile-home', t.profileHome, '--json']).stdout);
+    const res = t.run(['user-profile', 'user-save', '--profile-home', t.profileHome, '--json'], {
+      readStdin: () =>
+        JSON.stringify({
+          action: 'user-save',
+          card,
+          baseRevision: status.revisions[card].user,
+          explicitConfirmation: true,
+          text: ch.repeat(580),
+        }),
+    });
+    assert.equal(res.exitCode, 0, res.stderr);
+  }
+
+  // When config.profile_sync.user is true, prune adds user profile bytes and warns.
+  const cfgPath = path.join(t.home, 'config.json');
+  const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+  cfg.profile_sync = { user: true };
+  fs.writeFileSync(cfgPath, `${JSON.stringify(cfg, null, 2)}\n`, 'utf8');
+
+  const withConfig = buildPruneReport({ home: t.home, days: 30, env: t.env, cwd: t.root, profileHome: t.profileHome });
+  const item = withConfig.budget.items.find((entry) => entry.kind === 'dsh_global_block');
+  assert.ok(item, 'expected joint dsh_global_block warning with profile_sync.user enabled');
+  assert.ok(item.current >= 52429);
+
+  // Even when config.profile_sync.user is false, an already-synced profile block on disk counts toward the budget.
+  assert.equal(t.run(['sync', '--target', 'dsh', '--profile-home', t.profileHome]).exitCode, 0);
+  cfg.profile_sync = { user: false };
+  fs.writeFileSync(cfgPath, `${JSON.stringify(cfg, null, 2)}\n`, 'utf8');
+
+  const before = homeSnapshot(t.home);
+  const cliRes = t.run(['prune', '--json', '--profile-home', t.profileHome]);
+  assert.equal(cliRes.exitCode, 0, cliRes.stderr);
+  const diskReport = JSON.parse(cliRes.stdout);
+  assert.ok(diskReport.budget.items.some((entry) => entry.kind === 'dsh_global_block' && entry.current >= 52429));
+  assert.deepEqual(homeSnapshot(t.home), before);
 });

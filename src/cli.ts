@@ -104,13 +104,14 @@ Usage:
   tailor disable <rule-id>
   tailor enable <rule-id>
   tailor sync [--target dsh|codex|claude-code] [--project <dir>] [--dry-run] [--check]
-  tailor doctor [--target dsh|codex|claude-code] [--project <dir>] [--json]
+              [--with-profile | --no-profile | --remove-profile] [--profile-home <dir>]
+  tailor doctor [--target dsh|codex|claude-code] [--project <dir>] [--profile-home <dir>] [--json]
   tailor report [--days <n>] [--out <file>] [--json]
   tailor profile [--out <file>] [--json]
   tailor card [--project <dir>] [--out <file>]
   tailor correction "<quote>" [--rule <rule-id>] [--agent manual|dsh]
                     [--source session|retro] [--project <dir>] [--json]
-  tailor prune [--days <n>] [--json]
+  tailor prune [--days <n>] [--profile-home <dir>] [--json]
   tailor reflect
   tailor pilot status|record|list|summary|clear [--pilot-home <dir>] [--json]
   tailor user-profile status|snapshot [--profile-home <dir>] [--json]
@@ -138,7 +139,11 @@ Targets for sync:
               project: <project>/CLAUDE.md
 
 Sync writes only the <!-- tailor:begin ... --> managed block and never edits content
-outside it. Candidates are never synced; only confirmed rules are written. Global sync
+outside it. Optional global-only user profile sync (off by default, enabled via
+--with-profile or config.json profile_sync.user) writes a separate
+<!-- tailor-profile:begin ... --> block for active zone "user" notes only; --no-profile
+skips it and --remove-profile removes it idempotently. Candidates are never synced; only
+confirmed rules are written. Global sync
 also includes imported legacy packs; project sync writes global rules plus that
 project's rules, with project rules taking priority. install-skill copies the bundled
 DSH skill to $DSH_AGENTS_HOME/skills/tailor (default ~/.agents/skills/tailor). Conflicts
@@ -878,6 +883,10 @@ function cmdSync(args: ParsedArgs, ctx: CliEnvironment): CliResult {
     project: args.values.project ?? null,
     dryRun: args.booleans['dry-run'] === true,
     check: args.booleans.check === true,
+    withProfile: args.booleans['with-profile'] === true,
+    noProfile: args.booleans['no-profile'] === true,
+    removeProfile: args.booleans['remove-profile'] === true,
+    profileHome: args.values['profile-home'] ?? null,
   });
   return { exitCode: result.exitCode, stdout: formatSyncOutput(result), stderr: '' };
 }
@@ -900,6 +909,7 @@ function cmdDoctor(args: ParsedArgs, ctx: CliEnvironment): CliResult {
     cwd: ctx.cwd,
     target,
     project: args.values.project ?? null,
+    profileHome: args.values['profile-home'] ?? null,
   });
   const exitCode = report.ok ? 0 : 1;
   if (args.booleans.json === true) {
@@ -985,7 +995,13 @@ function cmdPrune(args: ParsedArgs, ctx: CliEnvironment): CliResult {
     }
     days = Number(raw);
   }
-  const report = buildPruneReport({ home, days, env: ctx.env, cwd: ctx.cwd });
+  const report = buildPruneReport({
+    home,
+    days,
+    env: ctx.env,
+    cwd: ctx.cwd,
+    profileHome: args.values['profile-home'] ?? null,
+  });
   const output =
     args.booleans.json === true ? `${JSON.stringify(report, null, 2)}\n` : formatPruneMarkdown(report);
   return { exitCode: 0, stdout: output, stderr: '' };
@@ -1296,12 +1312,15 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         result = cmdImport(parsed, ctx);
         break;
       case 'sync':
-        parsed = parseArgs(rest, specFor(['target', 'project'], ['dry-run', 'check']));
+        parsed = parseArgs(
+          rest,
+          specFor(['target', 'project', 'profile-home'], ['dry-run', 'check', 'with-profile', 'no-profile', 'remove-profile']),
+        );
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdSync(parsed, ctx);
         break;
       case 'doctor':
-        parsed = parseArgs(rest, specFor(['target', 'project'], ['json']));
+        parsed = parseArgs(rest, specFor(['target', 'project', 'profile-home'], ['json']));
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdDoctor(parsed, ctx);
         break;
@@ -1326,7 +1345,7 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         result = cmdCorrection(parsed, ctx);
         break;
       case 'prune':
-        parsed = parseArgs(rest, specFor(['days'], ['json']));
+        parsed = parseArgs(rest, specFor(['days', 'profile-home'], ['json']));
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdPrune(parsed, ctx);
         break;

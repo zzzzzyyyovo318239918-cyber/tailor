@@ -15,9 +15,11 @@ function makeEnv() {
   delete env.DSH_HOME;
   delete env.CODEX_HOME;
   delete env.CLAUDE_CONFIG_DIR;
+  delete env.TAILOR_PROFILE_HOME;
+  const profileHome = path.join(root, 'tailor-profile-home');
   const run = (argv, options = {}) =>
-    runCli(argv, { env: options.env ?? env, cwd: options.cwd ?? root });
-  return { root, home, userHome, env, run };
+    runCli(argv, { env: options.env ?? env, cwd: options.cwd ?? root, readStdin: options.readStdin });
+  return { root, home, userHome, profileHome, env, run };
 }
 
 test('doctor passes with exit 0 on clean synced data and does not modify files', () => {
@@ -206,4 +208,102 @@ test('doctor reports target missing, drift, unpaired markers, and 64KB block bud
   assert.equal(hugeRes.exitCode, 1);
   const hugeReport = JSON.parse(hugeRes.stdout);
   assert.ok(hugeReport.findings.some((f) => f.code === 'block_size_exceeded'));
+});
+
+test('doctor checks joint 64KB budget, profile drift, unpaired profile markers, and zero coupling when off', () => {
+  const t = makeEnv();
+  assert.equal(t.run(['init']).exitCode, 0);
+  assert.equal(t.run(['add', 'Joint budget rule.']).exitCode, 0);
+
+  const saveUserCard = (card, text) => {
+    const statusRes = t.run(['user-profile', 'status', '--profile-home', t.profileHome, '--json']);
+    assert.equal(statusRes.exitCode, 0, statusRes.stderr);
+    const status = JSON.parse(statusRes.stdout);
+    const res = t.run(['user-profile', 'user-save', '--profile-home', t.profileHome, '--json'], {
+      readStdin: () =>
+        JSON.stringify({
+          action: 'user-save',
+          card,
+          baseRevision: status.revisions[card].user,
+          explicitConfirmation: true,
+          text,
+        }),
+    });
+    assert.equal(res.exitCode, 0, res.stderr);
+  };
+
+  // Zero coupling when profile_sync.user is off and target has no profile block.
+  fs.mkdirSync(t.profileHome, { recursive: true });
+  fs.writeFileSync(path.join(t.profileHome, 'dynamic-profile.json'), '{broken', 'utf8');
+  assert.equal(t.run(['sync', '--target', 'dsh']).exitCode, 0);
+  const offReport = JSON.parse(t.run(['doctor', '--profile-home', t.profileHome, '--json']).stdout);
+  assert.equal(offReport.ok, true);
+  assert.ok(!offReport.findings.some((f) => f.code.startsWith('profile_')));
+
+  // Unpaired user profile marker is error (exit 1).
+  const dshFile = path.join(t.userHome, '.dsh', 'AGENTS.md');
+  const cleanDsh = fs.readFileSync(dshFile, 'utf8');
+  fs.writeFileSync(dshFile, `${cleanDsh}\n<!-- tailor-profile:begin -->\norphan\n`, 'utf8');
+  const unpairedRes = t.run(['doctor', '--profile-home', t.profileHome, '--json']);
+  assert.equal(unpairedRes.exitCode, 1);
+  const unpairedReport = JSON.parse(unpairedRes.stdout);
+  assert.ok(unpairedReport.findings.some((f) => f.code === 'unpaired_markers'));
+  assert.equal(unpairedReport.targets[0].profile_status, 'unpaired');
+
+  // Enable config.profile_sync.user: true with corrupt store -> profile_sync_error (exit 1).
+  fs.writeFileSync(dshFile, cleanDsh, 'utf8');
+  const cfgPath = path.join(t.home, 'config.json');
+  const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+  cfg.profile_sync = { user: true };
+  fs.writeFileSync(cfgPath, `${JSON.stringify(cfg, null, 2)}\n`, 'utf8');
+  const errRes = t.run(['doctor', '--profile-home', t.profileHome, '--json']);
+  assert.equal(errRes.exitCode, 1);
+  const errReport = JSON.parse(errRes.stdout);
+  assert.ok(errReport.findings.some((f) => f.code === 'profile_sync_error'));
+
+  // Valid v3 profile -> missing block reports profile_drift (warning).
+  fs.rmSync(path.join(t.profileHome, 'dynamic-profile.json'));
+  saveUserCard('background', 'A'.repeat(580));
+  saveUserCard('collaboration', 'B'.repeat(580));
+  saveUserCard('cognition', 'C'.repeat(580));
+  const driftRes = t.run(['doctor', '--profile-home', t.profileHome, '--json']);
+  assert.equal(driftRes.exitCode, 0);
+  const driftReport = JSON.parse(driftRes.stdout);
+  assert.ok(driftReport.findings.some((f) => f.code === 'profile_drift'));
+  assert.equal(driftReport.targets[0].profile_status, 'drift');
+  assert.ok(driftReport.targets[0].profile_block_bytes > 1700);
+  assert.equal(
+    driftReport.targets[0].block_bytes,
+    driftReport.targets[0].rules_block_bytes + driftReport.targets[0].profile_block_bytes,
+  );
+
+  // Sync brings profile_status to ok.
+  assert.equal(t.run(['sync', '--target', 'dsh', '--profile-home', t.profileHome]).exitCode, 0);
+  const okReport = JSON.parse(t.run(['doctor', '--profile-home', t.profileHome, '--json']).stdout);
+  assert.equal(okReport.ok, true);
+  assert.equal(okReport.targets[0].profile_status, 'ok');
+
+  // Joint 75% warning: Rules alone < 49,152 bytes, Rules + User profile >= 49,152 bytes.
+  const padFile = path.join(t.root, 'pad75.md');
+  fs.writeFileSync(padFile, 'p'.repeat(47800), 'utf8');
+  assert.equal(t.run(['import', padFile]).exitCode, 0);
+  assert.equal(t.run(['sync', '--target', 'dsh', '--profile-home', t.profileHome]).exitCode, 0);
+  const warn75Res = t.run(['doctor', '--target', 'dsh', '--profile-home', t.profileHome, '--json']);
+  assert.equal(warn75Res.exitCode, 0);
+  const warn75Report = JSON.parse(warn75Res.stdout);
+  assert.ok(warn75Report.targets[0].rules_block_bytes < 49152);
+  assert.ok(warn75Report.targets[0].block_bytes >= 49152);
+  assert.ok(warn75Report.findings.some((f) => f.code === 'block_size_warning'));
+
+  // Joint 100% error: Rules alone < 65,536 bytes, Rules + User profile > 65,536 bytes.
+  const padFile2 = path.join(t.root, 'pad100.md');
+  fs.writeFileSync(padFile2, 'q'.repeat(16200), 'utf8');
+  assert.equal(t.run(['import', padFile2]).exitCode, 0);
+  assert.equal(t.run(['sync', '--target', 'dsh', '--profile-home', t.profileHome]).exitCode, 0);
+  const err100Res = t.run(['doctor', '--target', 'dsh', '--profile-home', t.profileHome, '--json']);
+  assert.equal(err100Res.exitCode, 1);
+  const err100Report = JSON.parse(err100Res.stdout);
+  assert.ok(err100Report.targets[0].rules_block_bytes < 65536);
+  assert.ok(err100Report.targets[0].block_bytes > 65536);
+  assert.ok(err100Report.findings.some((f) => f.code === 'block_size_exceeded'));
 });

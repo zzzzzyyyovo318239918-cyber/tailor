@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import {
   listCandidates,
   listLegacy,
@@ -10,6 +11,11 @@ import {
   scopeKey,
 } from './store.js';
 import { BLOCK_BUDGET_BYTES, renderManagedBlock, resolveTargetPath } from './sync.js';
+import {
+  inspectManagedBlocks,
+  loadUserProfileForSync,
+  renderUserProfileBlock,
+} from './profile-sync.js';
 import type { Category, Scope } from './types.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -108,6 +114,7 @@ export interface BuildPruneOptions {
   now?: Date;
   env?: NodeJS.ProcessEnv;
   cwd?: string;
+  profileHome?: string | null;
 }
 
 function normalizeForDuplicate(text: string): string {
@@ -142,7 +149,7 @@ function scopeLabel(scope: Scope, projectPath: string | null): string {
 }
 
 export function buildPruneReport(options: BuildPruneOptions): PruneReport {
-  loadConfig(options.home);
+  const config = loadConfig(options.home);
   const days = options.days ?? PRUNE_THRESHOLDS.default_candidate_days;
   if (!Number.isInteger(days) || days <= 0) {
     throw new Error('--days must be a positive integer.');
@@ -261,13 +268,45 @@ export function buildPruneReport(options: BuildPruneOptions): PruneReport {
       message: `Active rules: ${activeRules.length} (> ${PRUNE_THRESHOLDS.max_active_rules}). Consider folding or pruning redundant rules.`,
     });
   }
-  const dshTarget = resolveTargetPath(options.home, 'dsh', env, cwd);
+  const dshTarget = resolveTargetPath(options.home, 'dsh', env, cwd, config);
   const globalRules = activeRules.filter((doc) => doc.meta.scope === 'global');
   const globalLegacy = listLegacy(options.home).filter(
     (pack) => pack.meta.scope === 'global' && !samePath(pack.meta.source_path, dshTarget),
   );
   const dshBlock = renderManagedBlock({ rules: globalRules, legacy: globalLegacy, env });
-  const dshBlockBytes = Buffer.byteLength(dshBlock, 'utf8');
+  const rulesBytes = Buffer.byteLength(dshBlock, 'utf8');
+  let existingUserBytes = 0;
+  let existingAiBytes = 0;
+  let newline = '\n';
+  if (fs.existsSync(dshTarget)) {
+    try {
+      const raw = fs.readFileSync(dshTarget, 'utf8');
+      newline = raw.includes('\r\n') ? '\r\n' : '\n';
+      const blocks = inspectManagedBlocks(raw, dshTarget);
+      if (blocks.userProfile) existingUserBytes = Buffer.byteLength(blocks.userProfile.block, 'utf8');
+      if (blocks.aiProfile) existingAiBytes = Buffer.byteLength(blocks.aiProfile.block, 'utf8');
+    } catch {
+      // Keep prune strictly read-only and non-throwing on corrupt target markers.
+    }
+  }
+  let userProfileBytes = existingUserBytes;
+  if (config.profile_sync?.user === true) {
+    const loaded = loadUserProfileForSync({
+      profileHome: options.profileHome ?? null,
+      env,
+      cwd,
+      formalHome: options.home,
+    });
+    if (loaded.status === 'ready') {
+      try {
+        const rendered = renderUserProfileBlock(loaded.cards, newline);
+        userProfileBytes = rendered !== null ? Buffer.byteLength(rendered, 'utf8') : existingUserBytes;
+      } catch {
+        userProfileBytes = existingUserBytes;
+      }
+    }
+  }
+  const dshBlockBytes = rulesBytes + userProfileBytes + existingAiBytes;
   if (dshBlockBytes >= PRUNE_THRESHOLDS.dsh_block_warn_bytes) {
     const percent = ((dshBlockBytes / PRUNE_THRESHOLDS.dsh_block_budget_bytes) * 100).toFixed(1);
     budget.push({
