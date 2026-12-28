@@ -317,12 +317,14 @@ test('state route reports a friendly error for uninitialized home and missing bu
 test('DSH Manual keeps bilingual dual-zone drafts, UTF-8 budget bars, full history and no approval UI', async () => {
   async function mountPanel(data, fetchImpl) {
     let panel, effect, cursor, nodes;
-    const slots = [];
+    let slots = [];
+    const components = new Map();
     const React = {
       useState(initial) {
         const i = cursor++;
         if (!(i in slots)) slots[i] = initial;
-        return [slots[i], (v) => { slots[i] = typeof v === 'function' ? v(slots[i]) : v; }];
+        const state = slots;
+        return [state[i], (v) => { state[i] = typeof v === 'function' ? v(state[i]) : v; }];
       },
       useEffect(fn) { effect = fn; },
       useRef(value) {
@@ -333,7 +335,16 @@ test('DSH Manual keeps bilingual dual-zone drafts, UTF-8 budget bars, full histo
       useCallback: (fn) => fn,
       useMemo: (fn) => fn(),
       createElement(type, props = {}, ...children) {
-        if (typeof type === 'function') return type(props);
+        if (typeof type === 'function') {
+          // Hook state belongs to the keyed component, never to a sibling or another tab.
+          const parent = slots, position = cursor;
+          const key = type.name + ':' + (props?.key || '');
+          if (!components.has(key)) components.set(key, []);
+          slots = components.get(key);
+          cursor = 0;
+          try { return type(props); }
+          finally { slots = parent; cursor = position; }
+        }
         const node = { ...props, tag: type, children, focus() {} };
         if (typeof node.ref === 'function') node.ref(node);
         else if (node.ref) {
@@ -391,6 +402,17 @@ test('DSH Manual keeps bilingual dual-zone drafts, UTF-8 budget bars, full histo
     };
   });
   const byId = id => render().find(n => n.id === id);
+  for (const tab of ['overview', 'rules', 'growth', 'health', 'profile']) {
+    byId('tailor-tab-' + tab).onClick();
+    const charts = render().filter(n => n.tag === 'svg' && n.role === 'img');
+    assert.ok(charts.length >= 2, tab);
+    for (const chart of charts) {
+      assert.ok(chart.viewBox && chart['aria-label']);
+      assert.equal(chart.children[0].tag, 'title');
+      assert.equal(chart.children[0].children[0], chart['aria-label']);
+      assert.doesNotMatch(JSON.stringify(chart), /NaN|Infinity/);
+    }
+  }
   const inputUser = (card, value) => byId('dp-text-user-' + card).onChange({ target: { value } });
   const inputAi = (card, value) => byId('dp-text-ai-' + card).onChange({ target: { value } });
   const refresh = async () => {
@@ -399,6 +421,7 @@ test('DSH Manual keeps bilingual dual-zone drafts, UTF-8 budget bars, full histo
   };
   byId('tailor-tab-profile').onClick();
   const initial = render();
+  assert.equal(initial.filter(n => n.tag === 'svg' && n['aria-label']?.endsWith('/ 1800')).length, 2);
   assert.ok(hasText(initial, '动态用户画像'));
   assert.equal(initial.filter(n => n.className === 'dp-topic').length, 4);
   assert.equal(initial.filter(n => n.className === 'dp-zone').length, 8);
@@ -453,7 +476,7 @@ test('DSH Manual keeps bilingual dual-zone drafts, UTF-8 budget bars, full histo
   assert.deepEqual(JSON.parse(posts[0].body), {
     card: 'background', action: 'user-save', explicitConfirmation: true, text: literal, baseRevision: 0,
   });
-  assert.ok(render().some(n => n.textContent === literal));
+  assert.ok(hasText(render(), literal));
   assert.equal(render().some(n => n.tag === 'img'), false);
   assert.equal(byId('dp-text-user-cognition').value, 'Unrelated draft');
   assert.equal(snapshot().dynamic_profile.revisions.cognition.user, 0);
@@ -463,6 +486,14 @@ test('DSH Manual keeps bilingual dual-zone drafts, UTF-8 budget bars, full histo
   byId('dp-edit-user-background').onClick();
   inputUser('background', 'Revised user note');
   await byId('dp-save-user-background').onClick();
+  const beforeCompare = posts.length;
+  render().find(n => n.children[0] === 'Show changes from previous version').onClick();
+  const parts = render().filter(n => n.className?.startsWith('dp-diff-'));
+  assert.equal(parts.filter(n => n.tag !== 'ins').map(n => n.children[0]).join(''), literal);
+  assert.equal(parts.filter(n => n.tag !== 'del').map(n => n.children[0]).join(''), 'Revised user note');
+  render().find(n => n.children[0] === 'Original text').onClick();
+  assert.equal(posts.length, beforeCompare);
+  assert.ok(!render().some(n => n.tag === 'img' || n.tag === 'del'));
   await byId('dp-clear-user-background').onClick();
   assert.equal(snapshot().dynamic_profile.totals.activeUser, 0);
   byId('dp-restore-' + originalUserId).onClick();
@@ -476,7 +507,7 @@ test('DSH Manual keeps bilingual dual-zone drafts, UTF-8 budget bars, full histo
     text: 'Familiar with TypeScript.', basis: 'Worked on TS modules.', originId: randomUUID(),
   });
   await refresh();
-  assert.ok(render().some(n => n.textContent === 'Familiar with TypeScript.'));
+  assert.ok(hasText(render(), 'Familiar with TypeScript.'));
   assert.ok(render().some(n => n.textContent === 'Basis · Worked on TS modules.'));
   byId('dp-edit-ai-background').onClick();
   inputAi('background', 'Familiar with TypeScript and Node.');
@@ -505,7 +536,7 @@ test('DSH Manual keeps bilingual dual-zone drafts, UTF-8 budget bars, full histo
   await refresh();
   assert.equal(byId('dp-text-user-background').value, 'Keep this draft');
   assert.ok(byId('dp-save-user-background').disabled);
-  assert.ok(render().some(n => n.textContent === 'Another host'));
+  assert.ok(hasText(render(), 'Another host'));
 
   const noSession = await mountPanel(snapshot(), async () => ({
     ok: true, text: async () => JSON.stringify(snapshot()),
@@ -513,6 +544,16 @@ test('DSH Manual keeps bilingual dual-zone drafts, UTF-8 budget bars, full histo
   noSession.render().find(n => n.id === 'tailor-tab-profile').onClick();
   assert.equal(noSession.render().some(n => n.id?.startsWith('dp-edit-')), false);
   assert.ok(hasText(noSession.render(), '只读'));
+  const long = snapshot();
+  long.dynamic_profile.entries = Array.from({ length: 40 }, (_, i) => ({
+    id: String(i), card: 'background', zone: 'user', actor: 'user', state: i === 39 ? 'active' : 'history',
+    text: 'revision-' + i, archiveReason: 'user-updated',
+  }));
+  const archive = await mountPanel(long);
+  archive.render().find(n => n.id === 'tailor-tab-profile').onClick();
+  assert.equal(archive.render().filter(n => n.tag === 'ins').length, 8);
+  archive.render().find(n => n.children[0] === '对比视图').onClick();
+  assert.equal(archive.render().filter(n => n.tag === 'ins').length, 9);
 
   for (const patch of [
     { status: 'legacy' },

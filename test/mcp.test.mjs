@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { runCli } from '../dist/cli.js';
 import { dynamicProfileStore } from '../dist/dynamic-profile.js';
 import { buildUiState } from '../dist/ui.js';
+import { UI_PAGE } from '../dist/ui-page.js';
+import { VERSION } from '../dist/index.js';
 import {
   MCP_UI_MIME_TYPE,
   MCP_UI_RESOURCE_URI,
@@ -133,6 +135,15 @@ test('mcp tools/list exposes settings tailor.open and app-only tailor.refresh', 
   assert.equal(refresh._meta['openai/ui'], undefined);
 });
 
+test('the settings resource fingerprint covers the version, inline dashboard and default bridge', () => {
+  const html = buildMcpUiPage({});
+  const start = UI_PAGE.indexOf('<script>');
+  const bridge = html.slice(start, start + html.length - UI_PAGE.length);
+  assert.ok(bridge.startsWith('<script>'));
+  const hash = crypto.createHash('sha256').update([VERSION, UI_PAGE, bridge].join('\n')).digest('hex').slice(0, 12);
+  assert.equal(MCP_UI_RESOURCE_URI, 'ui://tailor/dashboard/' + hash);
+});
+
 const appCapabilities = {
   extensions: {
     'io.modelcontextprotocol/ui': { mimeTypes: [MCP_UI_MIME_TYPE] },
@@ -181,6 +192,7 @@ test('Antigravity plugin starts from a standalone copy and serves the local dash
   assert.equal(content.mimeType, MCP_UI_MIME_TYPE);
   assert.equal(content._meta['openai/ui'], undefined);
   assert.match(content.text, /Lead with the conclusion first/);
+  assert.ok(content.text.includes('createElementNS') && content.text.includes('dp-diff-add'));
   assert.match(content.text, /protocolVersion: '2026-01-26'/);
   assert.match(content.text, /name: 'tailor_refresh'/);
   const state = refresh.result.structuredContent;

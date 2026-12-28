@@ -8,6 +8,13 @@ window.__ModuleLoader__.load({
     const CATS = ['communication', 'workflow', 'tooling', 'output', 'boundary', 'project'];
     const CSS = `
       .tailor-dsh-root {
+        --accent: var(--tailor-accent);
+        --ok: var(--dsw-alias-state-success-primary);
+        --warn: var(--dsw-alias-state-warn-primary);
+        --danger: var(--dsw-alias-state-error-primary);
+        --ink: var(--dsw-alias-label-primary);
+        --muted: var(--dsw-alias-label-secondary);
+        --line: var(--dsw-alias-border-l1);
         color-scheme: light dark;
         --tailor-accent: light-dark(#0a7c62, #34d399);
         --tailor-accent-strong: light-dark(#0d6e58, #10b981);
@@ -115,10 +122,6 @@ window.__ModuleLoader__.load({
       .tailor-dsh-root .finding:last-child { border-bottom: none; }
       .tailor-dsh-root .finding .msg { flex: 1 1 240px; overflow-wrap: anywhere; }
       .tailor-dsh-root .finding .where { color: var(--dsw-alias-label-secondary); font-size: 11px; overflow-wrap: anywhere; }
-      .tailor-dsh-root .bar { height: 6px; border-radius: 4px; background: var(--dsw-alias-bg-layer-2); overflow: hidden; min-width: 70px; margin-top: 3px; }
-      .tailor-dsh-root .bar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--tailor-accent-strong), var(--tailor-accent)); border-radius: 4px; }
-      .tailor-dsh-root .bar > span.warn { background: var(--dsw-alias-state-warn-primary); }
-      .tailor-dsh-root .bar > span.danger { background: var(--dsw-alias-state-error-primary); }
       .tailor-dsh-root .subrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--dsw-alias-label-secondary); font-size: 11.5px; }
       .tailor-dsh-root .top-recurring { display: flex; flex-direction: column; gap: 8px; }
       .tailor-dsh-root .recurring-item, .tailor-dsh-root .suggestion-item { border: 1px solid var(--dsw-alias-border-l1); border-radius: 9px; padding: 8px 10px; background: var(--dsw-alias-bg-layer-2); }
@@ -128,10 +131,6 @@ window.__ModuleLoader__.load({
       .tailor-dsh-root .dup-side { border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; padding: 7px 9px; background: var(--dsw-alias-bg-layer-1); font-size: 12.5px; overflow-wrap: anywhere; }
       .tailor-dsh-root .dup-side .who { color: var(--dsw-alias-label-secondary); font-size: 11px; display: block; margin-bottom: 2px; }
       .tailor-dsh-root .dup-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-      .tailor-dsh-root .activity-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-      .tailor-dsh-root .activity-cell { background: var(--dsw-alias-bg-layer-2); border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; padding: 7px 9px; }
-      .tailor-dsh-root .activity-cell .num { font-size: 17px; font-weight: 700; }
-      .tailor-dsh-root .activity-cell .lab { color: var(--dsw-alias-label-secondary); font-size: 11px; }
       .tailor-dsh-root details.legacy { border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; padding: 7px 10px; background: var(--dsw-alias-bg-layer-2); margin-top: 7px; }
       .tailor-dsh-root details.legacy summary { cursor: pointer; font-size: 12.5px; overflow-wrap: anywhere; }
       .tailor-dsh-root .legacy-text { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
@@ -148,14 +147,12 @@ window.__ModuleLoader__.load({
       @keyframes tailor-dsh-spin { to { transform: rotate(360deg); } }
       @media (max-width: 1040px) {
         .tailor-dsh-root .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-        .tailor-dsh-root .activity-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       }
       @media (max-width: 760px) {
         .tailor-dsh-root .app { padding: 12px 12px 20px; }
         .tailor-dsh-root .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .tailor-dsh-root .cols-2 { grid-template-columns: 1fr; }
         .tailor-dsh-root .dup-grid { grid-template-columns: 1fr; }
-        .tailor-dsh-root .activity-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
       .tailor-dsh-root .app { container-type: inline-size; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
       .tailor-dsh-root .summary { display: grid; grid-template-columns: 1.12fr 1fr 1fr; gap: 12px; margin-bottom: 14px; }
@@ -173,23 +170,43 @@ window.__ModuleLoader__.load({
       .tailor-dsh-root .rate-ring { position: relative; display: grid; place-items: center; width: 76px; height: 76px; border-radius: 0; color: var(--tailor-accent); background: none; }
       .tailor-dsh-root .rate-ring svg, .tailor-dsh-root .rate-ring strong { grid-area: 1 / 1; }
       .tailor-dsh-root .rate-ring strong { display: grid; place-items: center; width: auto; height: auto; background: none; color: var(--dsw-alias-label-primary); border-radius: 0; font-size: 14px; font-weight: 700; }
+      .tailor-dsh-root .plot { display: block; width: 100%; min-width: 0; height: 8px; border-radius: 3px; overflow: hidden; }
+      .tailor-dsh-root .rate-ring .plot { grid-area: 1 / 1; height: 100%; }
+      .tailor-dsh-root .plot-caption, .tailor-dsh-root .plot-key { display: flex; gap: 4px 12px; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; font-size: 12.5px; }
+      .tailor-dsh-root .plot-caption strong { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+      .tailor-dsh-root .plot-key { color: var(--muted); }
+      .tailor-dsh-root .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-inline-end: 5px; background: var(--accent); }
+      .tailor-dsh-root .swatch.ink { background: var(--ink); }
+      .tailor-dsh-root .swatch.muted { background: var(--muted); }
+      .tailor-dsh-root .swatch.warn { background: var(--warn); }
+      .tailor-dsh-root .swatch.danger { background: var(--danger); }
+      .tailor-dsh-root .plot-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 16px; }
+      .tailor-dsh-root .breakdown { display: grid; align-content: start; gap: 7px; min-width: 0; font-size: 13px; }
+      .tailor-dsh-root .plot-cats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 8px; margin-top: 10px; }
+      .tailor-dsh-root .plot-cat { display: grid; min-width: 0; gap: 7px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: none; font: inherit; color: var(--ink); }
+      .tailor-dsh-root button.plot-cat { cursor: pointer; }
+      .tailor-dsh-root button.plot-cat:hover, .tailor-dsh-root button.plot-cat:focus-visible { border-color: var(--accent); color: var(--accent); }
+      .tailor-dsh-root .plot-series { display: grid; gap: 8px; margin: 10px 0; }
+      .tailor-dsh-root .plot-row { display: grid; grid-template-columns: minmax(0, 32%) minmax(20px, 1fr) auto; gap: 10px; align-items: center; font-size: 13px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+      .tailor-dsh-root .target-meter { display: grid; gap: 6px; margin: 12px 0 4px; grid-template-columns: minmax(0, 1fr); }
+      .tailor-dsh-root .dp-budget-row { flex-wrap: wrap; margin-bottom: 6px; }
+      .tailor-dsh-root .dp-compare { min-height: 30px; overflow-wrap: anywhere; }
+      .tailor-dsh-root .dp-diff-add { background: color-mix(in srgb, var(--ok) 16%, transparent); text-decoration: underline 2px var(--ok); text-underline-offset: 3px; }
+      .tailor-dsh-root .dp-diff-del { background: color-mix(in srgb, var(--danger) 15%, transparent); text-decoration: line-through 2px var(--danger); }
       .tailor-dsh-root .rate-ring.warn { color: var(--dsw-alias-state-warn-primary); }
       .tailor-dsh-root .rate-ring.danger { color: var(--dsw-alias-state-error-primary); }
       .tailor-dsh-root .comparison { display: grid; grid-template-columns: auto minmax(20px, 1fr) auto; align-items: center; gap: 10px; font-size: 13px; margin: 8px 0; }
-      .tailor-dsh-root .comparison .bar { min-width: 0; height: 8px; margin: 0; }
       .tailor-dsh-root .comparison + .comparison { color: var(--dsw-alias-label-secondary); }
-      .tailor-dsh-root .comparison + .comparison .bar > span { background: var(--dsw-alias-label-secondary); }
       .tailor-dsh-root .cols-2 > .card { margin-bottom: 0; }
       .tailor-dsh-root .cols-2 .btn-link { margin-top: 10px; min-height: 32px; font-weight: 600; }
       .tailor-dsh-root .cols-2 .kv { margin: 8px 0; grid-template-columns: minmax(80px, 26%) 1fr; row-gap: 9px; }
-      .tailor-dsh-root .activity-cell .bar { min-width: 0; height: 4px; margin-top: 8px; }
       .tailor-dsh-root .rule-card.is-disabled { background: var(--dsw-alias-bg-layer-2); opacity: 0.84; }
       .tailor-dsh-root .rule-top .pill { white-space: normal; max-width: 100%; }
       .tailor-dsh-root .btn, .tailor-dsh-root .tab, .tailor-dsh-root .toolbar select, .tailor-dsh-root .toolbar input { min-height: 36px; }
       @container (max-width: 940px) {
         .tailor-dsh-root .summary { grid-template-columns: 1fr 1fr; }
         .tailor-dsh-root .shortcuts { grid-column: 1 / -1; }
-        .tailor-dsh-root .stats-grid, .tailor-dsh-root .activity-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .tailor-dsh-root .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       }
       .tailor-dsh-root .dp-grid { align-items: start; gap: 12px; margin: 14px 0 0; }
       .tailor-dsh-root .dp-topic { border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; padding: 14px; min-width: 0; background: var(--dsw-alias-bg-base); }
@@ -216,7 +233,7 @@ window.__ModuleLoader__.load({
         .tailor-dsh-root .cols-2, .tailor-dsh-root .dup-grid { grid-template-columns: 1fr; }
         .tailor-dsh-root .tab { padding: 6px 8px; flex: 1; }
         .tailor-dsh-root .tabs { gap: 2px; }
-        .tailor-dsh-root .stats-grid, .tailor-dsh-root .activity-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .tailor-dsh-root .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
       @container (max-width: 550px) {
         .tailor-dsh-root .summary { grid-template-columns: 1fr; gap: 8px; }
@@ -231,13 +248,11 @@ window.__ModuleLoader__.load({
       @media (prefers-reduced-motion: no-preference) {
         .tailor-dsh-root .view > :first-child { animation: tailor-dsh-enter 180ms ease-out; }
         .tailor-dsh-root .tab, .tailor-dsh-root .btn, .tailor-dsh-root .jump { transition: background-color 140ms, box-shadow 140ms, color 140ms; }
-        .tailor-dsh-root .bar > span { transform-origin: left; animation: tailor-dsh-fill 250ms ease-out; }
       }
       @media (prefers-reduced-motion: reduce) {
         .tailor-dsh-root .spinner { animation: none; }
       }
       @keyframes tailor-dsh-enter { from { opacity: .65; transform: translateY(3px); } }
-      @keyframes tailor-dsh-fill { from { transform: scaleX(0); } }
     `;
 
     function createViews(english) {
@@ -301,9 +316,10 @@ window.__ModuleLoader__.load({
       }
       function statusPill(status) {
         if (status === 'ok') return pill(t('正常', 'OK'), 'ok');
-        if (status === 'missing') return pill(t('缺失', 'Missing'), 'warn');
+        if (status === 'missing') return pill(t('缺失', 'Missing'), 'muted');
         if (status === 'drift') return pill(t('漂移', 'Drift'), 'warn');
         if (status === 'unpaired') return pill(t('区块未配对', 'Unpaired block'), 'danger');
+        if (status === 'error') return pill(t('错误', 'Error'), 'danger');
         return pill(status, 'danger');
       }
       function sourceText(src) {
@@ -395,6 +411,135 @@ window.__ModuleLoader__.load({
             r.superseded_by ? h('span', null, t('被 ', 'Replaced by ') + r.superseded_by + t(' 取代', '')) : null));
       }
 
+      // Chart helpers are mirrored in both standalone clients. Values come from UiState.
+      function graphic(label, viewBox, ...children) {
+        return h('svg', { role: 'img', 'aria-label': label, viewBox, className: 'plot',
+          preserveAspectRatio: viewBox === '0 0 76 76' ? 'xMidYMid meet' : 'none' },
+          h('title', null, label), ...children);
+      }
+
+      function recurrenceRing(rate) {
+        const shape = { cx: 38, cy: 38, r: 31, fill: 'none', strokeWidth: 7 };
+        return graphic(t('复发率 ', 'Recurrence rate ') + fmtPct(rate), '0 0 76 76',
+          h('circle', { ...shape, stroke: 'var(--line)' }),
+          h('circle', { ...shape, pathLength: 100, stroke: 'currentColor', transform: 'rotate(-90 38 38)',
+            strokeDasharray: Math.min(1, Math.max(0, rate || 0)) * 100 + ' 100' }));
+      }
+
+      // Keep labels in HTML so they wrap instead of scaling down with narrow charts.
+      function meter(label, segments, limit, ticks = false) {
+        let x = 0;
+        const bars = segments.map(([value, tone], key) => {
+          const width = limit > 0 ? Math.min(1000 - x, Math.max(0, value || 0) / limit * 1000) : 0;
+          const bar = h('rect', { key, x, width, height: 10, fill: 'var(--' + tone + ')' });
+          x += width;
+          return bar;
+        });
+        return graphic(label, '0 0 1000 10',
+          h('rect', { width: 1000, height: 10, fill: 'var(--line)' }), ...bars,
+          ticks && h('rect', { x: 798, width: 4, height: 10, fill: 'var(--ink)' }),
+          ticks && h('rect', { x: 995, width: 5, height: 10, fill: 'var(--ink)' }));
+      }
+
+      function series(rows, limit = Math.max(1, ...rows.map(row => row[1] || 0))) {
+        return h('div', { className: 'plot-series' }, rows.map(([label, value, tone, detail], key) =>
+          h('div', { key, className: 'plot-row' }, h('span', null, label),
+            meter(label + ' · ' + (detail ?? value), [[value, tone || 'accent']], limit),
+            h('strong', null, detail ?? value))));
+      }
+
+      const tones = ['accent', 'ink', 'warn', 'muted'];
+      function breakdown(title, rows, total, name = title) {
+        const label = rows.map(([name, value]) => name + ' ' + value).join(' · ');
+        return h('div', { className: 'breakdown' },
+          title && h('strong', null, title),
+          meter((name ? name + ' · ' : '') + label + ' / ' + total,
+            rows.map((row, i) => [row[1], row[2] || tones[i]]), total),
+          h('div', { className: 'plot-key' }, rows.map(([name, value, tone], key) =>
+            h('span', { key }, h('i', { className: 'swatch ' + (tone || tones[key]) }), name + ' ' + value))));
+      }
+
+      function ruleSummary(rules, openCategory) {
+        const active = rules.filter(rule => rule.state === 'active').length;
+        const disabled = rules.filter(rule => rule.state === 'disabled').length;
+        return h('div', { className: 'card plot-rules' },
+          openCategory ? h('h2', { className: 'card-title' }, t('生效规则分类', 'Active rules by category'))
+            : breakdown(t('筛选结果', 'Filtered rules'), [
+                [t('生效', 'Active'), active], [t('已停用', 'Disabled'), disabled, 'muted'],
+              ], rules.length),
+          h('div', { className: 'plot-cats' }, CATS.map(cat => {
+            const count = rules.filter(rule => rule.category === cat).length;
+            const props = { key: cat, className: 'plot-cat' };
+            if (openCategory) {
+              props.type = 'button';
+              props['data-category'] = cat;
+              props.onClick = () => openCategory(cat);
+            }
+            return h(openCategory ? 'button' : 'div', props,
+              h('span', { className: 'plot-caption' }, catName(cat), h('strong', null, count + (openCategory ? ' ↗' : ''))),
+              meter(catName(cat) + ' · ' + count + ' / ' + rules.length, [[count, 'accent']], rules.length));
+          })));
+      }
+
+      function targetBudgets(targets) {
+        return h('section', { className: 'card' },
+          h('div', { className: 'card-head' },
+            h('h2', { className: 'card-title' }, t('同步目标注入预算', 'Sync target budgets')),
+            h('span', { className: 'card-note' }, t('参考线 80% / 100%', 'Guides at 80% / 100%'))),
+          !targets.length && empty(t('暂无同步目标。', 'No sync targets.')),
+          targets.map((target, key) => {
+            const { block_bytes: used, budget_bytes: max, status } = target;
+            const ratio = max > 0 ? used / max : null;
+            const detail = used + ' / ' + max + ' B · ' + fmtPct(ratio);
+            const name = target.target + ' · ' + scopeText(target.scope, target.project_path);
+            return h('div', { key, className: 'target-meter' },
+              h('div', { className: 'plot-caption' }, h('span', null, name), statusPill(status),
+                h('strong', null, detail)),
+              meter(name + ' · ' + detail, [[used, ratio >= 1 ? 'danger' : ratio >= 0.8 ? 'warn' : 'accent']], max, true));
+          }));
+      }
+
+      function rateComparison(growth) {
+        const past = growth.previous_window.recurrence_rate;
+        return series([
+          [t('本期', 'Current'), growth.recurrence_rate, 'accent', fmtPct(growth.recurrence_rate)],
+          [t('上期', 'Previous'), past, 'muted', fmtPct(past)],
+        ], 1);
+      }
+
+      function healthSummary(d, p) {
+        return h('div', { className: 'card plot-pair' },
+          breakdown(d.ok ? t('检查通过', 'Checks passed') : t('需要检查', 'Needs review'), [
+            [t('错误', 'Errors'), d.counts.errors, 'danger'],
+            [t('警告', 'Warnings'), d.counts.warnings, 'warn'],
+          ], d.counts.errors + d.counts.warnings),
+          breakdown(t('维护建议', 'Maintenance suggestions'), [
+            [t('高复发', 'Recurring'), p.high_recurrence.items.length],
+            [t('候选积压', 'Backlog'), p.pending_candidates.items.length],
+            [t('近似重复', 'Near duplicates'), p.near_duplicates.items.length],
+            [t('预算提醒', 'Budget alerts'), p.budget.items.length],
+          ], p.high_recurrence.items.length + p.pending_candidates.items.length + p.near_duplicates.items.length + p.budget.items.length));
+      }
+
+      function sources(totals) {
+        const total = totals.active_global_rules;
+        return h('div', { className: 'card plot-pair' },
+          breakdown(t('全局生效规则来源', 'Active global rule sources'), [
+            [t('纠正', 'Corrections'), totals.corrections], [t('手工', 'Manual'), totals.manual, 'muted'],
+          ], total),
+          breakdown(t('带原话 ', 'With quotes ') + fmtPct(total ? totals.with_quote / total : null),
+            [[t('带原话', 'Quoted'), totals.with_quote]], total));
+      }
+
+      function poolChart(dp, zone, label, max) {
+        const rows = dp.catalog.cards.map(card => {
+          const entry = dp.entries.find(e => e.card === card.card && e.zone === zone && e.state === 'active');
+          return [t(card.zh, card.en), entry ? utf8Bytes(entry.text) : 0];
+        });
+        return breakdown('', rows, max, label);
+      }
+      // End chart helpers
+
       function OverviewView(props) {
         const data = props.data;
         const goTab = props.goTab;
@@ -412,24 +557,13 @@ window.__ModuleLoader__.load({
             h('strong', { className: 'stat-value' }, value),
             h('span', { className: 'stat-sub' }, sub));
         }
-        const rate = g.recurrence_rate || 0;
-        const ringArc = rate > 0
-          ? h('circle', {
-              cx: 38, cy: 38, r: 31, fill: 'none', stroke: 'currentColor', strokeWidth: 7,
-              strokeLinecap: 'round',
-              strokeDasharray: Math.max(4, Math.min(1, rate) * 194.78).toFixed(2) + ' 194.78',
-              transform: 'rotate(-90 38 38)',
-            })
-          : null;
         const summary = h('div', { className: 'summary' },
           h('div', { className: 'metrics shortcuts' },
             shortcut('active', t('生效规则', 'Active rules'), data.counts.active_rules, t('全局 ', 'Global ') + r.scopes.global_active + t(' · 项目 ', ' · Project ') + r.scopes.project_active),
             shortcut('disabled', t('已停用', 'Disabled'), data.counts.disabled_rules, t('不参与同步', 'Excluded from sync'))),
           h('div', { className: 'metrics pulse' },
             h('div', { className: 'rate-ring ' + rateTone },
-              h('svg', { viewBox: '0 0 76 76', width: 76, height: 76, 'aria-hidden': true },
-                h('circle', { cx: 38, cy: 38, r: 31, fill: 'none', stroke: 'var(--dsw-alias-border-l1)', strokeWidth: 7 }),
-                ringArc),
+              recurrenceRing(g.recurrence_rate),
               h('strong', null, fmtPct(g.recurrence_rate))),
             h('div', null,
               h('strong', null, t('近 ', 'Last ') + r.days + t(' 天复发率', ' days · Recurrence')),
@@ -444,7 +578,7 @@ window.__ModuleLoader__.load({
             ? period.recurrences + ' / ' + period.corrections_total + ' · ' + fmtPct(period.recurrence_rate)
             : t('无记录', 'No records');
           return h('div', { key: label, className: 'comparison' }, h('span', null, label),
-            h('div', { className: 'bar' }, h('span', { style: { width: (period.recurrence_rate || 0) * 100 + '%' } })),
+            meter(label + ' · ' + fmtPct(period.recurrence_rate), [[period.recurrence_rate, period === g ? 'accent' : 'muted']], 1),
             h('strong', null, detail));
         }
         const growthCard = card(t('成长快照', 'Growth snapshot'), t('最近 ', 'Last ') + r.days + t(' 天', ' days'), [
@@ -499,7 +633,9 @@ window.__ModuleLoader__.load({
 
         return h(React.Fragment, null,
           summary,
+          ruleSummary(data.rules.filter(rule => rule.state === 'active'), cat => props.showRules('active', cat)),
           h('div', { className: 'grid cols-2' }, growthCard, healthCard),
+          targetBudgets(d.targets),
           syncCard,
           pendingCard);
       }
@@ -548,6 +684,7 @@ window.__ModuleLoader__.load({
               onFilters({ q: '', scope: 'all', category: 'all', state: 'all' });
               search.current.focus();
             } }, t('清除筛选', 'Clear filters'))),
+          ruleSummary(filtered),
           h('div', { className: 'list-count', role: 'status' }, t('显示 ', 'Showing ') + filtered.length + ' / ' + data.rules.length + t(' 条规则', ' rules')),
           filtered.length === 0
             ? empty(data.rules.length ? t('没有匹配的规则。可清除筛选后重试。', 'No matching rules. Try clearing the filters.') : t('规则库为空，确认规则后会显示在这里。', 'Confirmed rules will appear here.'))
@@ -563,22 +700,18 @@ window.__ModuleLoader__.load({
         const topCard = card(t('复发最多的规则（Top Recurring Rules）', 'Top recurring rules'), t('规则之后被停用仍会显示并标注状态', 'Includes rules disabled after the event'),
           g.top_recurring.length === 0
             ? empty(t('当前窗口还没有复发记录。', 'No recurrences during this period.'))
-            : g.top_recurring.map((item, i) => h('div', { className: 'recurring-item', key: item.rule_id + ':' + i },
+            : h(React.Fragment, null, series(g.top_recurring.map(item => [item.rule_id, item.count])),
+              g.top_recurring.map((item, i) => h('div', { className: 'recurring-item', key: item.rule_id + ':' + i },
                 h('div', { className: 'row' },
                   h('span', { className: 'mono' }, item.rule_id),
                   statePill(item.state),
                   pill('× ' + item.count, 'accent'),
                   item.category ? catPill(item.category, catName(item.category)) : null,
                   item.scope ? pill(scopeText(item.scope, item.project_path), 'scope') : null),
-                h('div', { className: 'text' }, item.text))));
+                h('div', { className: 'text' }, item.text)))));
 
-        const peak = Math.max(1, ...ACTIVITY.map(([key]) => r.activity[key] || 0));
         const actCard = card(t('窗口内活动', 'Activity'), t('最近 ', 'Last ') + r.days + t(' 天', ' days'),
-          h('div', { className: 'activity-grid' },
-            ACTIVITY.map((def, i) => h('div', { className: 'activity-cell', key: i },
-              h('div', { className: 'num' }, String(r.activity[def[0]] || 0)),
-              h('div', { className: 'lab' }, def[1]),
-              h('div', { className: 'bar' }, h('span', { style: { width: (r.activity[def[0]] || 0) / peak * 100 + '%' } }))))));
+          series(ACTIVITY.map(([key, label]) => [label, r.activity[key] || 0])));
 
         const highCard = card(t('高复发规则（只读建议）', 'Frequent recurrences (suggestions)'), t('窗口内复发 ≥ ', 'Recurrences ≥ ') + p.thresholds.recurrence_min + t(' 次', ' times'),
           p.high_recurrence.items.length === 0
@@ -620,6 +753,7 @@ window.__ModuleLoader__.load({
             [t('四桶建议', 'Suggestions'), g.prune.high_recurrence + g.prune.pending_candidates + g.prune.near_duplicates + g.prune.budget,
               t('高复发 ', 'Recurring ') + g.prune.high_recurrence + t(' · 候选 ', ' · Pending ') + g.prune.pending_candidates + t(' · 重复 ', ' · Duplicates ') + g.prune.near_duplicates + t(' · 预算 ', ' · Budget ') + g.prune.budget],
           ]),
+          card(t('复发率对比', 'Recurrence rates'), null, rateComparison(g)),
           card(t('口径说明', 'How metrics work'), null, [
             h('p', { key: 'note', className: 'scope-note' }, g.scope_note),
             h('p', { key: 'range', className: 'scope-note' }, t('统计窗口：', 'Period: ') + fmtTime(r.window_start) + ' → ' + fmtTime(r.window_end) + t(' · 事件类型：correction.observed', ' · Event: correction.observed')),
@@ -650,16 +784,13 @@ window.__ModuleLoader__.load({
               }));
 
         const targetRows = d.targets.map((tg) => {
-          const pct = tg.budget_bytes > 0 ? Math.min(100, Math.round((tg.block_bytes / tg.budget_bytes) * 100)) : 0;
-          const fillClass = pct >= 100 ? 'danger' : pct >= 80 ? 'warn' : '';
+          const pct = fmtPct(tg.budget_bytes > 0 ? tg.block_bytes / tg.budget_bytes : null);
           return [
             h('span', { className: 'mono' }, tg.target),
             scopeText(tg.scope, tg.project_path),
             h('span', { className: 'mono' }, tg.path),
             statusPill(tg.status),
-            h('div', null,
-              h('span', null, tg.block_bytes + ' / ' + tg.budget_bytes + t(' bytes（', ' bytes (') + pct + t('%）', '%)')),
-              h('div', { className: 'bar' }, h('span', { className: fillClass, style: { width: pct + '%' } }))),
+            tg.block_bytes + ' / ' + tg.budget_bytes + ' bytes (' + pct + ')',
           ];
         });
         const targetCard = card(t('同步目标检查', 'Sync target checks'), d.targets.length + t(' 个目标', ' targets'),
@@ -722,7 +853,9 @@ window.__ModuleLoader__.load({
             [t('事件', 'Events'), d.counts.events, t('events.jsonl 可解析行数', 'Valid events.jsonl lines')],
             [t('四桶建议', 'Suggestions'), p.high_recurrence.items.length + p.pending_candidates.items.length + p.near_duplicates.items.length + p.budget.items.length, t('只读，不自动修改', 'Suggestions only')],
           ]),
+          healthSummary(d, p),
           docCard,
+          targetBudgets(d.targets),
           targetCard,
           dupCard,
           budgetCard,
@@ -759,12 +892,97 @@ window.__ModuleLoader__.load({
 
       // Per-zone drafts live above the language-dependent view so language changes,
       // tab switches and refreshes do not discard edits or rebase them silently.
+      // Keep the standalone DSH and inline Web/MCP algorithms in sync (test/ui-diff.test.mjs).
+      function diffTokens(text) {
+        return text.match(/[A-Za-z0-9_.-]+|\s+|./gu) || [];
+      }
+
+      function profileDiff(before, after) {
+        const a = diffTokens(before);
+        const b = diffTokens(after);
+        let start = 0, endA = a.length, endB = b.length;
+        while (start < endA && start < endB && a[start] === b[start]) start++;
+        while (start < endA && start < endB && a[endA - 1] === b[endB - 1]) {
+          endA--;
+          endB--;
+        }
+        const m = endA - start, n = endB - start;
+        if (m * n > 120000) return null;
+        const stride = n + 1;
+        const lengths = new Uint16Array((m + 1) * stride);
+        for (let i = m - 1; i >= 0; i--) {
+          for (let j = n - 1; j >= 0; j--) {
+            const k = i * stride + j;
+            lengths[k] = a[start + i] === b[start + j]
+              ? 1 + lengths[k + stride + 1]
+              : Math.max(lengths[k + stride], lengths[k + 1]);
+          }
+        }
+        const parts = [];
+        function emit(kind, text) {
+          if (!text) return;
+          const last = parts[parts.length - 1];
+          if (last && last[0] === kind) last[1] += text;
+          else parts.push([kind, text]);
+        }
+        emit('equal', a.slice(0, start).join(''));
+        let i = 0, j = 0;
+        while (i < m || j < n) {
+          const k = i * stride + j;
+          if (i < m && j < n && a[start + i] === b[start + j]) {
+            emit('equal', a[start + i++]);
+            j++;
+          } else if (j === n || (i < m && lengths[k + stride] >= lengths[k + 1])) {
+            emit('del', a[start + i++]);
+          } else {
+            emit('add', b[start + j++]);
+          }
+        }
+        emit('equal', a.slice(endA).join(''));
+        return parts;
+      }
+      // End profile diff
+
+      // The v3 store validates revision order per card and zone, including clears and restores.
+      function predecessors(entries) {
+        const last = new Map(), previous = new Map();
+        for (const entry of entries) {
+          const slot = entry.card + ':' + entry.zone;
+          previous.set(entry, last.get(slot));
+          if (entry.state === 'history') last.set(slot, entry);
+        }
+        return previous;
+      }
+
+      // Bound the initial LCS work and node count even when the store is near 1 MiB.
+      const historyPreviewCount = 8;
+      function VersionText({ entry, previous, preview }) {
+        const active = entry.state === 'active';
+        const [compare, setCompare] = React.useState(preview);
+        const parts = React.useMemo(() => compare && previous && profileDiff(previous.text, entry.text), [compare, previous, entry]);
+        const label = compare ? t('纯原文', 'Original text')
+          : active ? t('查看相对上一版改动', 'Show changes from previous version') : t('对比视图', 'Compare');
+        return h('div', null,
+          !previous && !active && pill(t('首次记录', 'Initial version'), 'muted'),
+          previous && (parts === null
+            ? h('span', { className: 'card-note' }, t('差异过长，仅显示原文', 'Large change · Original text only'))
+            : h('button', { type: 'button', className: 'btn-link dp-compare', onClick: () => setCompare(!compare) }, label)),
+          parts && compare
+            ? h('p', { className: 'dp-text' }, parts.map(([kind, value], key) => {
+                if (kind === 'add') return h('ins', { key, className: 'dp-diff-add' }, value);
+                if (kind === 'del') return h('del', { key, className: 'dp-diff-del' }, value);
+                return h('span', { key, className: 'dp-diff-eq' }, value);
+              }))
+            : h('p', { className: 'dp-text' }, entry.text));
+      }
+
       function profileTopic(topic, props) {
         const dp = props.data.dynamic_profile;
         const key = topic.card;
         const title = t(topic.zh, topic.en);
         const revs = dp.revisions[key] || { user: 0, ai: 0 };
         const entries = dp.entries.filter(item => item.card === key);
+        const previous = predecessors(entries);
         const userActive = entries.find(item => item.zone === 'user' && item.state === 'active');
         const aiActive = entries.find(item => item.zone === 'ai' && item.state === 'active');
         const history = entries.filter(item => item.state === 'history').reverse();
@@ -787,9 +1005,7 @@ window.__ModuleLoader__.load({
         const button = (id, label, onClick, disabled = false, primary = false) =>
           h('button', { id: 'dp-' + id, type: 'button', className: primary ? 'btn dp-save' : 'btn',
             disabled: props.profileBusy || disabled, onClick }, label);
-        const text = value => h('p', { className: 'dp-text', ref: node => {
-          if (node && node.textContent !== value) node.textContent = value;
-        } });
+        const text = (entry, preview = false) => h(VersionText, { key: entry.id, entry, preview, previous: previous.get(entry) });
         const submit = (action, zone, fields) => props.updateProfile({
           action, card: key, baseRevision: revs[zone], explicitConfirmation: true, ...fields,
         });
@@ -854,7 +1070,7 @@ window.__ModuleLoader__.load({
                       : pill(t('用户已改写', 'Edited by user'), 'ok'))
                     : pill(t('免审核更新', 'Auto-updated'), 'muted'),
                 activeEntry ? pill(utf8Bytes(activeEntry.text) + ' / ' + zoneMax + ' B', 'muted') : null)),
-            activeEntry ? text(activeEntry.text) : empty(t('尚未填写', 'No entry yet')),
+            activeEntry ? text(activeEntry) : empty(t('尚未填写', 'No entry yet')),
             zone === 'ai' && activeEntry && activeEntry.actor === 'ai' && activeEntry.basis &&
               h('div', { className: 'subrow', ref: node => {
                 const value = t('依据 · ', 'Basis · ') + activeEntry.basis;
@@ -885,13 +1101,13 @@ window.__ModuleLoader__.load({
             props.profileError.status ? ' (HTTP ' + props.profileError.status + ')' : null),
           history.length > 0 && h('details', { className: 'dp-history' },
             h('summary', null, t('历史记录', 'History') + ' (' + history.length + ')'),
-            history.map(item => h('div', { key: item.id, className: 'dp-history' },
+            history.map((item, index) => h('div', { key: item.id, className: 'dp-history' },
               h('div', { className: 'subrow' },
                 pill(zoneLabels[item.zone] || item.zone, item.zone === 'user' ? 'accent' : 'muted'),
                 item.actor === 'ai' ? 'AI' : t('用户', 'User'),
                 pill(reasons[item.archiveReason] || item.archiveReason || ''),
                 fmtTime(item.archivedAt || item.createdAt) + ' UTC'),
-              text(item.text),
+              text(item, index < historyPreviewCount),
               item.basis && h('div', { className: 'subrow', ref: node => {
                 const value = t('依据 · ', 'Basis · ') + item.basis;
                 if (node && node.textContent !== value) node.textContent = value;
@@ -918,14 +1134,12 @@ window.__ModuleLoader__.load({
           aiPoolMaxBytes: 1800,
           totalActiveMaxBytes: 3600,
         };
-        function budgetItem(label, used, max) {
-          const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+        function budgetItem(zone, label, used, max) {
           return h('div', { className: 'dp-budget-item' },
             h('div', { className: 'dp-budget-row' },
               h('span', null, label),
               h('strong', { className: 'mono' }, used + ' / ' + max + ' B')),
-            h('div', { className: 'bar' },
-              h('span', { className: pct >= 100 ? 'danger' : pct >= 80 ? 'warn' : '', style: { width: pct + '%' } })));
+            poolChart(dp, zone, label, max));
         }
         const dpCard = card(t('动态用户画像', 'Dynamic user profile'),
           writable ? t('仅本地保存 · 不同步', 'Local only · No sync') : t('只读', 'Read-only'),
@@ -940,8 +1154,8 @@ window.__ModuleLoader__.load({
               : !ready && h('div', { className: 'error-box', role: 'alert' },
                 t('画像不可用，已停止写入。', 'Profile unavailable. Editing is disabled.')),
             ready && h('div', { className: 'dp-budget' },
-              budgetItem(t('我的说明', 'My notes'), budget.userPoolBytes, budget.userPoolMaxBytes),
-              budgetItem(t('AI 自动画像', 'AI auto-profile'), budget.aiPoolBytes, budget.aiPoolMaxBytes)),
+              budgetItem('user', t('我的说明', 'My notes'), budget.userPoolBytes, budget.userPoolMaxBytes),
+              budgetItem('ai', t('AI 自动画像', 'AI auto-profile'), budget.aiPoolBytes, budget.aiPoolMaxBytes)),
             ready && h('div', { className: 'grid cols-2 dp-grid' },
               dp.catalog.cards.map(topic => profileTopic(topic, props)))),
           'dynamic-profile');
@@ -972,6 +1186,7 @@ window.__ModuleLoader__.load({
             [t('候选', 'Candidate'), data.counts.candidates, t('未确认，不进入说明书', 'Pending confirmation')],
           ]),
           card(t('Personal AI Manual（Tailor Profile）', 'Personal AI Manual'), t('只读', 'Read-only'), h('p', { className: 'scope-note' }, pr.scope_note)),
+          sources(pr.totals),
           dpCard,
           pr.totals.active_global_rules === 0 ? empty(t('还没有 active 的全局规则。', 'No active global rules yet.')) : cards);
       }
@@ -1149,8 +1364,8 @@ window.__ModuleLoader__.load({
         body = h(ProfileView, { data, drafts, setDraft, updateProfile: session.current ? updateProfile : null,
           profileBusy: saving || profileSaving || loading, profileError });
       } else {
-        body = h(OverviewView, { data, goTab, showRules: (state) => {
-          setFilters({ q: '', scope: 'all', category: 'all', state });
+        body = h(OverviewView, { data, goTab, showRules: (state, category = 'all') => {
+          setFilters({ q: '', scope: 'all', category, state });
           goTab('rules');
         } });
       }

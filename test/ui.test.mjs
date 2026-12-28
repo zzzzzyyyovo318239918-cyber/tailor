@@ -36,6 +36,7 @@ test('panel switches language across views and saves only explicit rule changes'
     documentElement: {},
     getElementById: id => nodes.get(id),
     createElement: () => new Element(),
+    createElementNS: () => new Element(),
     createTextNode: textContent => ({ textContent }),
     querySelector: () => new Element(),
     querySelectorAll: () => [...nodes.values()].filter(node => node.role === 'switch'),
@@ -312,7 +313,8 @@ test('ui server serves the read-only dashboard with security headers and host ch
     assert.match(html, /\/api\/state/);
     assert.doesNotMatch(html, /<script[^>]+src=/i);
     assert.doesNotMatch(html, /<link[^>]+href=["']https?:/i);
-    assert.doesNotMatch(html, /https?:\/\//);
+    // The SVG namespace is an identifier, never a resource request.
+    assert.doesNotMatch(html.replace("createElementNS('http://www.w3.org/2000/svg', tag)", ''), /https?:\/\/|innerHTML|setInterval/i);
     assert.match(html, /只读面板/);
     // The status badge is a DOM node. Passing it as el's text renders [object HTMLSpanElement].
     assert.match(html, /add\(el\('td'\), statusPill\(tg\.status\)\)/);
@@ -324,6 +326,11 @@ test('ui server serves the read-only dashboard with security headers and host ch
     assert.equal(stateRes.headers.get('x-content-type-options'), 'nosniff');
     assert.match(stateRes.headers.get('content-security-policy') ?? '', /default-src 'none'/);
     const data = await stateRes.json();
+    const cli = JSON.parse(run(['ui', '--json']).stdout);
+    for (const sample of [cli, data]) {
+      const expected = buildUiState({ home: t.home, env: t.env, cwd: t.root, now: new Date(sample.generated_at) });
+      assert.deepEqual(sample, JSON.parse(JSON.stringify(expected)));
+    }
     assert.equal(data.home, t.home);
     assert.equal(data.rules.length, 2);
     assert.equal(data.candidates.length, 1);
@@ -441,6 +448,10 @@ async function mountProfile(snapshot, setProfile, cached = false) {
     documentElement: {},
     getElementById: id => nodes.get(id),
     createElement: tag => new Element(tag),
+    createElementNS: (ns, tag) => {
+      assert.equal(ns, 'http://www.w3.org/2000/svg');
+      return new Element(tag);
+    },
     createTextNode: textContent => ({ textContent }),
     querySelector: () => new Element('q'),
     querySelectorAll: () => [],
@@ -468,6 +479,94 @@ async function mountProfile(snapshot, setProfile, cached = false) {
   };
   return { nodes, view, get, type, refresh };
 }
+
+test('SVG summaries cover five tabs, zero values, actual rate, target limits and live rule filters', async () => {
+  const t = makeEnv();
+  assert.equal(t.run(['init']).exitCode, 0);
+  const state = buildUiState({ home: t.home, env: t.env, cwd: t.root });
+  const ui = await mountProfile(() => state);
+  const charts = () => ui.view().filter(n => n.tag === 'svg');
+  const tab = name => ui.nodes.get('tab-' + name).click();
+  for (const name of ['overview', 'rules', 'growth', 'health', 'profile']) {
+    tab(name);
+    assert.ok(charts().length >= 2, name);
+    for (const svg of charts()) {
+      assert.equal(svg.role, 'img');
+      assert.ok(svg.viewBox && svg['aria-label']);
+      assert.equal(svg.children[0].tag, 'title');
+      assert.equal(svg.children[0].textContent, svg['aria-label']);
+      assert.doesNotMatch(JSON.stringify(svg), /NaN|Infinity/);
+    }
+  }
+  Object.assign(state, profileFixture().snapshot());
+  state.report.growth.recurrence_rate = 0.0125;
+  state.doctor.targets = [{ target: 'codex', scope: 'global', status: 'drift', block_bytes: 72000, budget_bytes: 65536 }];
+  tab('overview');
+  assert.ok(ui.view().some(n => n['stroke-dasharray'] === '1.25 100'));
+  assert.ok(charts().some(n => n['aria-label'].includes('72000 / 65536')));
+  state.doctor.targets[0].status = 'error';
+  tab('health');
+  assert.ok(ui.view().some(n => n.className?.includes('pill-danger') && n.textContent === '错误'));
+  tab('overview');
+  const cat = state.rules.find(r => r.state === 'active').category;
+  ui.view().find(n => n['data-category'] === cat).click();
+  assert.equal(ui.nodes.get('rules-count').textContent, '显示 1 / 2 条规则');
+  const input = ui.view().find(n => n.type === 'search');
+  input.value = 'no-matches';
+  input.input();
+  assert.equal(ui.nodes.get('rules-count').textContent, '显示 0 / 2 条规则');
+  assert.ok(charts().every(n => n.children.filter(c => c.tag === 'rect').slice(1).every(c => !Number(c.width))));
+});
+
+test('large histories keep every original reachable but defer older comparisons until requested', async () => {
+  const state = profileFixture().snapshot();
+  const dp = state.dynamic_profile;
+  dp.status = 'ready';
+  dp.entries = Array.from({ length: 101 }, (_, i) => ({
+    id: String(i), card: 'background', zone: 'user', actor: 'user', baseRevision: i,
+    state: i === 100 ? 'active' : 'history', text: 'revision-' + i, archiveReason: 'user-updated',
+  }));
+  const ui = await mountProfile(() => state);
+  assert.equal(ui.view().filter(n => n.className === 'dp-history-item').length, 100);
+  assert.equal(ui.view().filter(n => n.tag === 'ins').length, 8);
+  ui.view().find(n => n.textContent === '对比视图').click();
+  assert.ok(ui.view().some(n => n.tag === 'del' && n.textContent === 'revision-90'));
+  assert.ok(ui.view().some(n => n.tag === 'ins' && n.textContent === 'revision-91'));
+});
+
+test('read-only history compares older to newer within each card and zone, preserving clear and literal text', async () => {
+  const t = profileFixture();
+  const save = (text, baseRevision) => t.save({ action: 'user-save', card: 'background', text, baseRevision, explicitConfirmation: true });
+  save('旧 v1', 0);
+  t.aiUpdate('background', 'Other zone.');
+  t.aiUpdate('cognition', 'Other card.');
+  save('新 v2', 1);
+  save('新 <script>', 2);
+  const ui = await mountProfile(t.snapshot);
+  const tagged = tag => ui.view().filter(n => n.tag === tag).map(n => n.textContent);
+  const click = label => ui.view().find(n => n.textContent === label).click();
+  const pools = ui.view().filter(n => n.tag === 'svg' && n['aria-label'].endsWith('/ 1800'));
+  assert.equal(pools.length, 2);
+  const widths = svg => svg.children.filter(n => n.tag === 'rect').slice(1).map(n => n.width);
+  assert.deepEqual(widths(pools[0]), [Buffer.byteLength('新 <script>') / 1800 * 1000, 0, 0, 0]);
+  assert.deepEqual(widths(pools[1]), [11 / 1800 * 1000, 0, 11 / 1800 * 1000, 0]);
+  assert.deepEqual(tagged('del'), ['旧', 'v1']);
+  assert.deepEqual(tagged('ins'), ['新', 'v2']);
+  assert.equal(ui.view().filter(n => n.textContent === '首次记录').length, 1);
+  click('纯原文');
+  assert.deepEqual(tagged('del'), []);
+  assert.ok(ui.view().some(n => n.textContent === '新 v2'));
+  click('查看相对上一版改动');
+  assert.deepEqual(tagged('del'), ['v2']);
+  assert.deepEqual(tagged('ins'), ['<script>']);
+  assert.deepEqual(tagged('script'), []);
+  const id = t.snapshot().dynamic_profile.entries.at(-1).id;
+  t.save({ action: 'user-clear', card: 'background', baseRevision: 3, id, explicitConfirmation: true });
+  await ui.refresh();
+  assert.ok(ui.view().some(n => n.textContent === '用户已清空'));
+  assert.ok(tagged('ins').includes('<script>'));
+  assert.ok(!ui.view().some(n => n.textContent === '查看相对上一版改动'));
+});
 
 test('read-only profile snapshot shows dual zones and budgets, and Web/cached views never expose editing', async () => {
   const t = profileFixture();
