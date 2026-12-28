@@ -26,15 +26,18 @@ import {
   ManagedBlockError,
   RULES_BEGIN_PATTERN,
   RULES_END_PATTERN,
-  applyUserProfileBlock,
+  applyProfileBlock,
   findBlockByMarkers,
   inspectManagedBlocks,
-  loadUserProfileForSync,
-  renderUserProfileBlock,
+  loadProfileZonesForSync,
+  renderProfileBlock,
   sha256Utf8,
+  type LoadedProfileZones,
   type MarkerInfo,
+  type ProfileCardContent,
   type ProfileSyncAction,
   type ProfileSyncMetadata,
+  type ProfileZone,
 } from './profile-sync.js';
 
 export { ManagedBlockError, type MarkerInfo, type ProfileSyncMetadata };
@@ -55,6 +58,9 @@ export interface SyncOptions {
   withProfile?: boolean;
   noProfile?: boolean;
   removeProfile?: boolean;
+  withAiProfile?: boolean;
+  noAiProfile?: boolean;
+  removeAiProfile?: boolean;
   profileHome?: string | null;
 }
 
@@ -75,6 +81,7 @@ export interface SyncResult {
   legacyIds: string[];
   skippedLegacyIds: string[];
   profileSync: ProfileSyncMetadata;
+  aiProfileSync: ProfileSyncMetadata;
   diff: string;
   message: string;
 }
@@ -273,32 +280,38 @@ export function syncTarget(options: SyncOptions): SyncResult {
   const withProfile = options.withProfile === true;
   const noProfile = options.noProfile === true;
   const removeProfile = options.removeProfile === true;
-  const profileFlagCount = Number(withProfile) + Number(noProfile) + Number(removeProfile);
-  if (profileFlagCount > 1) {
+  if (Number(withProfile) + Number(noProfile) + Number(removeProfile) > 1) {
     throw new Error('--with-profile, --no-profile, and --remove-profile are mutually exclusive.');
+  }
+
+  const withAiProfile = options.withAiProfile === true;
+  const noAiProfile = options.noAiProfile === true;
+  const removeAiProfile = options.removeAiProfile === true;
+  if (Number(withAiProfile) + Number(noAiProfile) + Number(removeAiProfile) > 1) {
+    throw new Error('--with-ai-profile, --no-ai-profile, and --remove-ai-profile are mutually exclusive.');
   }
 
   const projectArg = options.project ?? null;
   const projectMode = projectArg !== null && projectArg.trim() !== '';
   const hasExplicitProfileHome = options.profileHome !== undefined && options.profileHome !== null;
-  if (projectMode && (withProfile || removeProfile || hasExplicitProfileHome)) {
+  if (projectMode && (withProfile || removeProfile || withAiProfile || removeAiProfile || hasExplicitProfileHome)) {
     throw new Error(
-      'User profile sync is global-only and cannot be combined with --project. Remove --with-profile, --remove-profile, and --profile-home.',
+      'Profile sync is global-only and cannot be combined with --project. Remove --with-profile, --remove-profile, --with-ai-profile, --remove-ai-profile, and --profile-home.',
     );
   }
 
   const configProfileUser = config.profile_sync?.user === true;
-  const profileMode: 'off' | 'sync' | 'remove' = projectMode
-    ? 'off'
-    : removeProfile
-      ? 'remove'
-      : withProfile
-        ? 'sync'
-        : noProfile
-          ? 'off'
-          : configProfileUser
-            ? 'sync'
-            : 'off';
+  const configProfileAi = config.profile_sync?.ai === true;
+  const resolveZoneMode = (
+    withFlag: boolean,
+    noFlag: boolean,
+    removeFlag: boolean,
+    configEnabled: boolean,
+  ): 'off' | 'sync' | 'remove' =>
+    projectMode ? 'off' : removeFlag ? 'remove' : withFlag ? 'sync' : noFlag ? 'off' : configEnabled ? 'sync' : 'off';
+
+  const profileMode = resolveZoneMode(withProfile, noProfile, removeProfile, configProfileUser);
+  const aiProfileMode = resolveZoneMode(withAiProfile, noAiProfile, removeAiProfile, configProfileAi);
 
   let projectPath: string | null = null;
   let file: string;
@@ -355,95 +368,142 @@ export function syncTarget(options: SyncOptions): SyncResult {
   }
   const rulesChanged = marker === null || marker.block !== block;
 
-  let next = afterRules;
-  let profileBlockDiff = '';
-  let profileSync: ProfileSyncMetadata = {
-    mode: profileMode,
-    action: projectMode && configProfileUser ? 'skipped_project' : 'off',
-    store_status: 'not_read',
-    card_ids: [],
-    bytes: 0,
-    sha256: null,
-  };
-
-  if (profileMode === 'remove') {
-    const oldProfile = initialBlocks.userProfile;
-    next = applyUserProfileBlock(afterRules, file, null, newline);
-    const removed = oldProfile !== null;
-    profileSync = {
-      mode: 'remove',
-      action: removed ? 'removed' : 'omitted',
-      store_status: 'not_read',
-      card_ids: [],
-      bytes: 0,
-      sha256: null,
-    };
-    if (removed) {
-      profileBlockDiff = blockDiff(file, oldProfile.block, '');
-    }
-  } else if (profileMode === 'sync') {
-    const loaded = loadUserProfileForSync({
+  let loadedZones: LoadedProfileZones | null = null;
+  if (profileMode === 'sync' || aiProfileMode === 'sync') {
+    loadedZones = loadProfileZonesForSync({
       profileHome: options.profileHome ?? null,
       env: options.env,
       cwd: options.cwd,
       formalHome: options.home,
     });
-    if (loaded.status === 'legacy') {
+    if (loadedZones.status === 'legacy') {
       throw new Error(
-        `Cannot sync user profile: ${loaded.error} (legacy v${loaded.legacyVersion} store).`,
+        `Cannot sync profile: ${loadedZones.error} (legacy v${loadedZones.legacyVersion} store).`,
       );
     }
-    if (loaded.status === 'unavailable') {
-      throw new Error(`Cannot sync user profile: ${loaded.error}`);
+    if (loadedZones.status === 'unavailable') {
+      throw new Error(`Cannot sync profile: ${loadedZones.error}`);
     }
-    if (loaded.status === 'uninitialized') {
-      if (initialBlocks.userProfile !== null) {
+    if (loadedZones.status === 'uninitialized') {
+      const staleFlags: string[] = [];
+      if (profileMode === 'sync' && initialBlocks.userProfile !== null) staleFlags.push('--remove-profile');
+      if (aiProfileMode === 'sync' && initialBlocks.aiProfile !== null) staleFlags.push('--remove-ai-profile');
+      if (staleFlags.length > 0) {
+        const blockLabel = staleFlags.length === 2 ? 'user and AI profile blocks' : staleFlags[0] === '--remove-profile' ? 'a user profile block' : 'an AI profile block';
         throw new Error(
-          `Cannot sync user profile: profile store is uninitialized, but ${file} already contains a user profile block. Run with --remove-profile to remove it explicitly.`,
+          `Cannot sync profile: profile store is uninitialized, but ${file} already contains ${blockLabel}. Run with ${staleFlags.join(' and ')} to remove explicitly.`,
         );
       }
-      profileSync = {
-        mode: 'sync',
-        action: 'omitted',
-        store_status: 'uninitialized',
-        card_ids: [],
-        bytes: 0,
-        sha256: null,
+    }
+  }
+
+  const applyZone = (
+    zone: ProfileZone,
+    mode: 'off' | 'sync' | 'remove',
+    configEnabled: boolean,
+    oldMarker: MarkerInfo | null,
+    cards: readonly ProfileCardContent[] | null,
+    currentContent: string,
+  ): { content: string; meta: ProfileSyncMetadata; diff: string } => {
+    if (mode === 'off') {
+      return {
+        content: currentContent,
+        meta: {
+          mode: 'off',
+          action: projectMode && configEnabled ? 'skipped_project' : 'off',
+          store_status: 'not_read',
+          card_ids: [],
+          bytes: 0,
+          sha256: null,
+        },
+        diff: '',
       };
-    } else {
-      const renderedProfile = renderUserProfileBlock(loaded.cards, newline);
-      const oldProfile = initialBlocks.userProfile;
-      next = applyUserProfileBlock(afterRules, file, renderedProfile, newline);
-      const cardIds = loaded.cards.map((item) => item.card);
-      if (renderedProfile === null) {
-        profileSync = {
+    }
+    if (mode === 'remove') {
+      const updated = applyProfileBlock(zone, currentContent, file, null, newline);
+      const removed = oldMarker !== null;
+      return {
+        content: updated,
+        meta: {
+          mode: 'remove',
+          action: removed ? 'removed' : 'omitted',
+          store_status: 'not_read',
+          card_ids: [],
+          bytes: 0,
+          sha256: null,
+        },
+        diff: removed ? blockDiff(file, oldMarker.block, '') : '',
+      };
+    }
+    if (loadedZones === null || loadedZones.status === 'uninitialized') {
+      return {
+        content: currentContent,
+        meta: {
           mode: 'sync',
-          action: oldProfile !== null ? 'removed' : 'omitted',
+          action: 'omitted',
+          store_status: 'uninitialized',
+          card_ids: [],
+          bytes: 0,
+          sha256: null,
+        },
+        diff: '',
+      };
+    }
+    const zoneCards = cards ?? [];
+    const rendered = renderProfileBlock(zone, zoneCards, newline);
+    const updated = applyProfileBlock(zone, currentContent, file, rendered, newline);
+    if (rendered === null) {
+      return {
+        content: updated,
+        meta: {
+          mode: 'sync',
+          action: oldMarker !== null ? 'removed' : 'omitted',
           store_status: 'ready',
           card_ids: [],
           bytes: 0,
           sha256: null,
-        };
-        if (oldProfile !== null) {
-          profileBlockDiff = blockDiff(file, oldProfile.block, '');
-        }
-      } else {
-        const action: ProfileSyncAction =
-          oldProfile !== null && oldProfile.block === renderedProfile ? 'unchanged' : 'written';
-        profileSync = {
-          mode: 'sync',
-          action,
-          store_status: 'ready',
-          card_ids: cardIds,
-          bytes: Buffer.byteLength(renderedProfile, 'utf8'),
-          sha256: sha256Utf8(renderedProfile),
-        };
-        if (action === 'written') {
-          profileBlockDiff = blockDiff(file, oldProfile?.block ?? null, renderedProfile);
-        }
-      }
+        },
+        diff: oldMarker !== null ? blockDiff(file, oldMarker.block, '') : '',
+      };
     }
-  }
+    const action: ProfileSyncAction =
+      oldMarker !== null && oldMarker.block === rendered ? 'unchanged' : 'written';
+    return {
+      content: updated,
+      meta: {
+        mode: 'sync',
+        action,
+        store_status: 'ready',
+        card_ids: zoneCards.map((item) => item.card),
+        bytes: Buffer.byteLength(rendered, 'utf8'),
+        sha256: sha256Utf8(rendered),
+      },
+      diff: action === 'written' ? blockDiff(file, oldMarker?.block ?? null, rendered) : '',
+    };
+  };
+
+  const userStep = applyZone(
+    'user',
+    profileMode,
+    configProfileUser,
+    initialBlocks.userProfile,
+    loadedZones?.status === 'ready' ? loadedZones.userCards : null,
+    afterRules,
+  );
+  const aiStep = applyZone(
+    'ai',
+    aiProfileMode,
+    configProfileAi,
+    initialBlocks.aiProfile,
+    loadedZones?.status === 'ready' ? loadedZones.aiCards : null,
+    userStep.content,
+  );
+
+  const next = aiStep.content;
+  const profileSync = userStep.meta;
+  const aiProfileSync = aiStep.meta;
+  const profileBlockDiff = userStep.diff;
+  const aiProfileBlockDiff = aiStep.diff;
 
   const changed = !existing || next !== raw;
 
@@ -452,6 +512,7 @@ export function syncTarget(options: SyncOptions): SyncResult {
   const diffParts: string[] = [];
   if (rulesChanged) diffParts.push(blockDiff(file, marker?.block ?? null, block));
   if (profileBlockDiff !== '') diffParts.push(profileBlockDiff);
+  if (aiProfileBlockDiff !== '') diffParts.push(aiProfileBlockDiff);
   const diff = changed ? diffParts.join('\n\n') : '';
   const globalRuleIds = globalRules.map((doc) => doc.meta.id);
   const projectRuleIds = projectRules.map((doc) => doc.meta.id);
@@ -479,6 +540,7 @@ export function syncTarget(options: SyncOptions): SyncResult {
       legacyIds,
       skippedLegacyIds,
       profileSync,
+      aiProfileSync,
       diff,
       message:
         check
@@ -509,6 +571,7 @@ export function syncTarget(options: SyncOptions): SyncResult {
       legacyIds,
       skippedLegacyIds,
       profileSync,
+      aiProfileSync,
       diff: '',
       message: `Up to date: ${file}`,
     };
@@ -528,15 +591,25 @@ export function syncTarget(options: SyncOptions): SyncResult {
     legacy: legacyIds,
     skipped_legacy: skippedLegacyIds,
   };
+  const profileSyncEvent: Record<string, unknown> = {};
   if (profileMode !== 'off') {
-    eventPayload.profile_sync = {
-      user: {
-        status: profileSync.action,
-        cards: profileSync.card_ids,
-        bytes: profileSync.bytes,
-        sha256: profileSync.sha256,
-      },
+    profileSyncEvent.user = {
+      status: profileSync.action,
+      cards: profileSync.card_ids,
+      bytes: profileSync.bytes,
+      sha256: profileSync.sha256,
     };
+  }
+  if (aiProfileMode !== 'off') {
+    profileSyncEvent.ai = {
+      status: aiProfileSync.action,
+      cards: aiProfileSync.card_ids,
+      bytes: aiProfileSync.bytes,
+      sha256: aiProfileSync.sha256,
+    };
+  }
+  if (Object.keys(profileSyncEvent).length > 0) {
+    eventPayload.profile_sync = profileSyncEvent;
   }
   appendEvent(options.home, eventPayload);
   return {
@@ -556,6 +629,7 @@ export function syncTarget(options: SyncOptions): SyncResult {
     legacyIds,
     skippedLegacyIds,
     profileSync,
+    aiProfileSync,
     diff,
     message: projectMode
       ? `Synced ${file} (${globalRuleIds.length} global rule(s), ${projectRuleIds.length} project rule(s)).`
@@ -572,6 +646,12 @@ export function formatSyncOutput(result: SyncResult): string {
     const cards = result.profileSync.card_ids.length > 0 ? result.profileSync.card_ids.join(', ') : 'none';
     lines.push(
       `Profile sync (user): ${result.profileSync.action} (cards: ${cards}, ${result.profileSync.bytes} bytes)`,
+    );
+  }
+  if (result.aiProfileSync.mode !== 'off') {
+    const cards = result.aiProfileSync.card_ids.length > 0 ? result.aiProfileSync.card_ids.join(', ') : 'none';
+    lines.push(
+      `Profile sync (ai): ${result.aiProfileSync.action} (cards: ${cards}, ${result.aiProfileSync.bytes} bytes)`,
     );
   }
   if (result.skippedLegacyIds.length > 0) {

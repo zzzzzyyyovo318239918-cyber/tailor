@@ -104,7 +104,8 @@ Usage:
   tailor disable <rule-id>
   tailor enable <rule-id>
   tailor sync [--target dsh|codex|claude-code] [--project <dir>] [--dry-run] [--check]
-              [--with-profile | --no-profile | --remove-profile] [--profile-home <dir>]
+              [--with-profile | --no-profile | --remove-profile]
+              [--with-ai-profile | --no-ai-profile | --remove-ai-profile] [--profile-home <dir>]
   tailor doctor [--target dsh|codex|claude-code] [--project <dir>] [--profile-home <dir>] [--json]
   tailor report [--days <n>] [--out <file>] [--json]
   tailor profile [--out <file>] [--json]
@@ -142,7 +143,11 @@ Sync writes only the <!-- tailor:begin ... --> managed block and never edits con
 outside it. Optional global-only user profile sync (off by default, enabled via
 --with-profile or config.json profile_sync.user) writes a separate
 <!-- tailor-profile:begin ... --> block for active zone "user" notes only; --no-profile
-skips it and --remove-profile removes it idempotently. Candidates are never synced; only
+skips it and --remove-profile removes it idempotently. Optional global-only AI auto-profile
+sync (off by default, enabled via --with-ai-profile or config.json profile_sync.ai) writes
+a separate low-priority <!-- tailor-profile-ai:begin ... --> soft-context block for active
+zone "ai" text only; --no-ai-profile skips it and --remove-ai-profile removes it idempotently.
+Both profile blocks are decoupled and may be combined freely. Candidates are never synced; only
 confirmed rules are written. Global sync
 also includes imported legacy packs; project sync writes global rules plus that
 project's rules, with project rules taking priority. install-skill copies the bundled
@@ -886,6 +891,9 @@ function cmdSync(args: ParsedArgs, ctx: CliEnvironment): CliResult {
     withProfile: args.booleans['with-profile'] === true,
     noProfile: args.booleans['no-profile'] === true,
     removeProfile: args.booleans['remove-profile'] === true,
+    withAiProfile: args.booleans['with-ai-profile'] === true,
+    noAiProfile: args.booleans['no-ai-profile'] === true,
+    removeAiProfile: args.booleans['remove-ai-profile'] === true,
     profileHome: args.values['profile-home'] ?? null,
   });
   return { exitCode: result.exitCode, stdout: formatSyncOutput(result), stderr: '' };
@@ -1314,7 +1322,19 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
       case 'sync':
         parsed = parseArgs(
           rest,
-          specFor(['target', 'project', 'profile-home'], ['dry-run', 'check', 'with-profile', 'no-profile', 'remove-profile']),
+          specFor(
+            ['target', 'project', 'profile-home'],
+            [
+              'dry-run',
+              'check',
+              'with-profile',
+              'no-profile',
+              'remove-profile',
+              'with-ai-profile',
+              'no-ai-profile',
+              'remove-ai-profile',
+            ],
+          ),
         );
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdSync(parsed, ctx);

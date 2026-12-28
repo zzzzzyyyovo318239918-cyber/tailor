@@ -13,8 +13,8 @@ import {
 import { BLOCK_BUDGET_BYTES, renderManagedBlock, resolveTargetPath } from './sync.js';
 import {
   inspectManagedBlocks,
-  loadUserProfileForSync,
-  renderUserProfileBlock,
+  loadProfileZonesForSync,
+  renderProfileBlock,
 } from './profile-sync.js';
 import type { Category, Scope } from './types.js';
 
@@ -273,8 +273,6 @@ export function buildPruneReport(options: BuildPruneOptions): PruneReport {
   const globalLegacy = listLegacy(options.home).filter(
     (pack) => pack.meta.scope === 'global' && !samePath(pack.meta.source_path, dshTarget),
   );
-  const dshBlock = renderManagedBlock({ rules: globalRules, legacy: globalLegacy, env });
-  const rulesBytes = Buffer.byteLength(dshBlock, 'utf8');
   let existingUserBytes = 0;
   let existingAiBytes = 0;
   let newline = '\n';
@@ -289,24 +287,39 @@ export function buildPruneReport(options: BuildPruneOptions): PruneReport {
       // Keep prune strictly read-only and non-throwing on corrupt target markers.
     }
   }
+  const dshBlock = renderManagedBlock({ rules: globalRules, legacy: globalLegacy, env, newline });
+  const rulesBytes = Buffer.byteLength(dshBlock, 'utf8');
   let userProfileBytes = existingUserBytes;
-  if (config.profile_sync?.user === true) {
-    const loaded = loadUserProfileForSync({
+  let aiProfileBytes = existingAiBytes;
+  const checkUserProfile = config.profile_sync?.user === true;
+  const checkAiProfile = config.profile_sync?.ai === true;
+  if (checkUserProfile || checkAiProfile) {
+    const loaded = loadProfileZonesForSync({
       profileHome: options.profileHome ?? null,
       env,
       cwd,
       formalHome: options.home,
     });
     if (loaded.status === 'ready') {
-      try {
-        const rendered = renderUserProfileBlock(loaded.cards, newline);
-        userProfileBytes = rendered !== null ? Buffer.byteLength(rendered, 'utf8') : existingUserBytes;
-      } catch {
-        userProfileBytes = existingUserBytes;
+      if (checkUserProfile) {
+        try {
+          const rendered = renderProfileBlock('user', loaded.userCards, newline);
+          userProfileBytes = rendered !== null ? Buffer.byteLength(rendered, 'utf8') : existingUserBytes;
+        } catch {
+          userProfileBytes = existingUserBytes;
+        }
+      }
+      if (checkAiProfile) {
+        try {
+          const rendered = renderProfileBlock('ai', loaded.aiCards, newline);
+          aiProfileBytes = rendered !== null ? Buffer.byteLength(rendered, 'utf8') : existingAiBytes;
+        } catch {
+          aiProfileBytes = existingAiBytes;
+        }
       }
     }
   }
-  const dshBlockBytes = rulesBytes + userProfileBytes + existingAiBytes;
+  const dshBlockBytes = rulesBytes + userProfileBytes + aiProfileBytes;
   if (dshBlockBytes >= PRUNE_THRESHOLDS.dsh_block_warn_bytes) {
     const percent = ((dshBlockBytes / PRUNE_THRESHOLDS.dsh_block_budget_bytes) * 100).toFixed(1);
     budget.push({

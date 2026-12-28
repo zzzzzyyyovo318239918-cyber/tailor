@@ -307,3 +307,143 @@ test('doctor checks joint 64KB budget, profile drift, unpaired profile markers, 
   assert.ok(err100Report.targets[0].block_bytes > 65536);
   assert.ok(err100Report.findings.some((f) => f.code === 'block_size_exceeded'));
 });
+
+test('doctor checks AI profile drift, unpaired markers, project warnings, zero coupling when off, and 3-block joint 64KB budget', () => {
+  const t = makeEnv();
+  assert.equal(t.run(['init']).exitCode, 0);
+  assert.equal(t.run(['add', 'Three-block budget rule.']).exitCode, 0);
+
+  const saveZone = (zone, card, text) => {
+    const status = JSON.parse(t.run(['user-profile', 'status', '--profile-home', t.profileHome, '--json']).stdout);
+    const action = zone === 'user' ? 'user-save' : 'ai-save';
+    const res = t.run(['user-profile', action, '--profile-home', t.profileHome, '--json'], {
+      readStdin: () =>
+        JSON.stringify({
+          action,
+          card,
+          baseRevision: status.revisions[card][zone],
+          explicitConfirmation: true,
+          text,
+        }),
+    });
+    assert.equal(res.exitCode, 0, res.stderr);
+  };
+
+  // Zero coupling when both profile_sync flags are off and target has no profile blocks.
+  fs.mkdirSync(t.profileHome, { recursive: true });
+  fs.writeFileSync(path.join(t.profileHome, 'dynamic-profile.json'), '{broken', 'utf8');
+  assert.equal(t.run(['sync', '--target', 'dsh']).exitCode, 0);
+  const offReport = JSON.parse(t.run(['doctor', '--profile-home', t.profileHome, '--json']).stdout);
+  assert.equal(offReport.ok, true);
+  assert.equal(offReport.targets[0].ai_profile_status, 'off');
+  assert.ok(!offReport.findings.some((f) => f.code.includes('profile')));
+
+  // Unpaired AI marker is error (exit 1) and sets ai_profile_status='unpaired'.
+  const dshFile = path.join(t.userHome, '.dsh', 'AGENTS.md');
+  const cleanDsh = fs.readFileSync(dshFile, 'utf8');
+  fs.writeFileSync(dshFile, `${cleanDsh}\n<!-- tailor-profile-ai:begin -->\norphan\n`, 'utf8');
+  const unpairedRes = t.run(['doctor', '--profile-home', t.profileHome, '--json']);
+  assert.equal(unpairedRes.exitCode, 1);
+  const unpairedReport = JSON.parse(unpairedRes.stdout);
+  assert.ok(unpairedReport.findings.some((f) => f.code === 'unpaired_markers'));
+  assert.equal(unpairedReport.targets[0].profile_status, 'off');
+  assert.equal(unpairedReport.targets[0].ai_profile_status, 'unpaired');
+
+  // Project target containing an AI block warns ai_profile_in_project without reading profile store.
+  const projDir = path.join(t.root, 'proj-doc');
+  fs.mkdirSync(projDir, { recursive: true });
+  const projFile = path.join(projDir, 'AGENTS.md');
+  fs.writeFileSync(
+    projFile,
+    '<!-- tailor-profile-ai:begin -->\n## Tailor — AI auto-profile (soft context)\n<!-- tailor-profile-ai:end -->\n',
+    'utf8',
+  );
+  const projReport = JSON.parse(
+    t.run(['doctor', '--target', 'dsh', '--project', projDir, '--profile-home', t.profileHome, '--json']).stdout,
+  );
+  assert.ok(projReport.findings.some((f) => f.code === 'ai_profile_in_project'));
+  assert.equal(projReport.targets[0].ai_profile_status, 'drift');
+  assert.ok(projReport.targets[0].ai_profile_block_bytes > 0);
+
+  // config.profile_sync.ai: true alone with corrupt store -> ai_profile_sync_error (exit 1), user stays 'off'.
+  fs.writeFileSync(dshFile, cleanDsh, 'utf8');
+  const cfgPath = path.join(t.home, 'config.json');
+  const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+  cfg.profile_sync = { ai: true };
+  fs.writeFileSync(cfgPath, `${JSON.stringify(cfg, null, 2)}\n`, 'utf8');
+  const errRes = t.run(['doctor', '--profile-home', t.profileHome, '--json']);
+  assert.equal(errRes.exitCode, 1);
+  const errReport = JSON.parse(errRes.stdout);
+  assert.ok(errReport.findings.some((f) => f.code === 'ai_profile_sync_error'));
+  assert.equal(errReport.targets[0].profile_status, 'off');
+  assert.equal(errReport.targets[0].ai_profile_status, 'error');
+
+  // Legacy v2 store with config.profile_sync.ai: true also reports ai_profile_sync_error without mutating.
+  const legacyRaw = JSON.stringify({ version: 2, entries: [] });
+  fs.writeFileSync(path.join(t.profileHome, 'dynamic-profile.json'), legacyRaw, 'utf8');
+  const legacyRes = t.run(['doctor', '--profile-home', t.profileHome, '--json']);
+  assert.equal(legacyRes.exitCode, 1);
+  const legacyReport = JSON.parse(legacyRes.stdout);
+  assert.ok(legacyReport.findings.some((f) => f.code === 'ai_profile_sync_error'));
+  assert.equal(legacyReport.targets[0].ai_profile_status, 'error');
+  assert.equal(fs.readFileSync(path.join(t.profileHome, 'dynamic-profile.json'), 'utf8'), legacyRaw);
+
+  // Valid AI profile without synced block -> ai_profile_drift warning, user stays 'off'.
+  fs.rmSync(path.join(t.profileHome, 'dynamic-profile.json'));
+  saveZone('ai', 'background', 'X'.repeat(580));
+  saveZone('ai', 'collaboration', 'Y'.repeat(580));
+  saveZone('ai', 'cognition', 'Z'.repeat(580));
+  const driftRes = t.run(['doctor', '--profile-home', t.profileHome, '--json']);
+  assert.equal(driftRes.exitCode, 0);
+  const driftReport = JSON.parse(driftRes.stdout);
+  assert.ok(driftReport.findings.some((f) => f.code === 'ai_profile_drift'));
+  assert.equal(driftReport.targets[0].profile_status, 'off');
+  assert.equal(driftReport.targets[0].ai_profile_status, 'drift');
+
+  // Sync AI block -> ai_profile_status: 'ok' and text output mentions ai_profile=ok.
+  assert.equal(t.run(['sync', '--target', 'dsh', '--profile-home', t.profileHome]).exitCode, 0);
+  const okText = t.run(['doctor', '--profile-home', t.profileHome]).stdout;
+  assert.match(okText, /ai_profile=ok/);
+
+  // Turn config.profile_sync.ai off while block stays on disk, then change AI card -> doctor still flags drift.
+  cfg.profile_sync = { ai: false };
+  fs.writeFileSync(cfgPath, `${JSON.stringify(cfg, null, 2)}\n`, 'utf8');
+  saveZone('ai', 'cognition', 'Updated AI card text.');
+  const staleRes = t.run(['doctor', '--profile-home', t.profileHome, '--json']);
+  assert.equal(staleRes.exitCode, 0);
+  const staleReport = JSON.parse(staleRes.stdout);
+  assert.ok(staleReport.findings.some((f) => f.code === 'ai_profile_drift'));
+  assert.equal(staleReport.targets[0].ai_profile_status, 'drift');
+
+  // Joint 3-block 75% warning and >100% error (Rules + User alone below threshold, + AI crosses it).
+  saveZone('ai', 'cognition', 'Z'.repeat(580));
+  saveZone('user', 'background', 'A'.repeat(580));
+  saveZone('user', 'collaboration', 'B'.repeat(580));
+  saveZone('user', 'cognition', 'C'.repeat(580));
+  cfg.profile_sync = { user: true, ai: true };
+  fs.writeFileSync(cfgPath, `${JSON.stringify(cfg, null, 2)}\n`, 'utf8');
+
+  const pad75 = path.join(t.root, 'pad3-75.md');
+  fs.writeFileSync(pad75, 'p'.repeat(46000), 'utf8');
+  assert.equal(t.run(['import', pad75]).exitCode, 0);
+  assert.equal(t.run(['sync', '--target', 'dsh', '--profile-home', t.profileHome]).exitCode, 0);
+  const warnReport = JSON.parse(t.run(['doctor', '--target', 'dsh', '--profile-home', t.profileHome, '--json']).stdout);
+  const wt = warnReport.targets[0];
+  assert.equal(wt.block_bytes, wt.rules_block_bytes + wt.profile_block_bytes);
+  assert.equal(wt.profile_block_bytes, wt.user_profile_block_bytes + wt.ai_profile_block_bytes);
+  assert.ok(wt.rules_block_bytes + wt.user_profile_block_bytes < 49152);
+  assert.ok(wt.block_bytes >= 49152);
+  assert.ok(warnReport.findings.some((f) => f.code === 'block_size_warning'));
+
+  const pad100 = path.join(t.root, 'pad3-100.md');
+  fs.writeFileSync(pad100, 'q'.repeat(16200), 'utf8');
+  assert.equal(t.run(['import', pad100]).exitCode, 0);
+  assert.equal(t.run(['sync', '--target', 'dsh', '--profile-home', t.profileHome]).exitCode, 0);
+  const err100Res = t.run(['doctor', '--target', 'dsh', '--profile-home', t.profileHome, '--json']);
+  assert.equal(err100Res.exitCode, 1);
+  const err100Report = JSON.parse(err100Res.stdout);
+  const et = err100Report.targets[0];
+  assert.ok(et.rules_block_bytes + et.user_profile_block_bytes < 65536);
+  assert.ok(et.block_bytes > 65536);
+  assert.ok(err100Report.findings.some((f) => f.code === 'block_size_exceeded'));
+});
