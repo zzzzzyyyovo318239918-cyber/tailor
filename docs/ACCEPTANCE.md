@@ -1,8 +1,22 @@
 # Tailor — 验收记录
 
+## ZHE-12 阶段 2b（「AI 自动画像」独立低权重软语境同步区块）实机与回归验收
+
+2026-12-28，Windows、Node.js。分支 `feat/zhe-12-stage-2b-ai-profile-sync`（基于 `51e8820` 切出），实现提交 `e9ac49f`（`backup/20261228-215220`）。严格按 [画像契约 §7](DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿2a--2b-均已验收) 落地 **阶段 2b（`zone: "ai"`「AI 自动画像」独立低权重软语境区块）**，保持阶段 2a（`zone: "user"`）契约完整解耦，未新增 `antigravity` 同步目标、未改面板写权限或 ZHE-11 冻结内核、零新运行时依赖。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| 隔离回归与独立审查 | 按 TDD（先 RED 8/8 失败再 GREEN）扩展 `test/profile-sync.test.mjs`、`test/doctor.test.mjs`、`test/prune.test.mjs`，覆盖默认关闭零耦合、三块共存与固定顺序（`Rules → User → AI` / `Rules → AI` / 末尾兜底）、双区参数互斥与自由组合、`--project` 拒写与静默跳过、`uninitialized` / `legacy` (v1/v2) / `unavailable` / 非隔离与符号链接拒写、三类受管标记防嵌套/重叠与卡片保留标记拒写、部分失败零备份零修改、`LF`/`CRLF` 往返逐字节还原、`history` / `basis` / `originId` / `derivedFrom` / `nudge` 与 `events.jsonl` 零泄漏及 `doctor`/`prune` 三块联合预算与独立 AI 漂移检查。独立只读子代理审查无 `P0`/`P1`，修复 `P2 #1`（`doctor` 标记异常按区块归属，不误标未启用区）与 `Nit #1`（`prune` CRLF 目标 Rules 字节计量）并补齐回归用例。`npm.cmd run typecheck`、CLI + Antigravity 双目标 `npm.cmd run build`、`npm.cmd test`（**276/276** 通过，0 失败 / 0 跳过）与 `git diff --check` 全部通过。 |
+| DSH / Codex 三块共存写入、幂等、`--check`、`doctor` 与脱敏审计 | 真实 `~/.tailor-profile/` 为 `version: 3`、`status: ready`（`activeUser=1 [cognition, 27 B]`、`activeAi=4 [background/collaboration/cognition/boundaries, 1,558 B]`、`history=0`）。DSH（`~/.dsh/AGENTS.md`）与 Codex（`~/.codex/AGENTS.md`）均通过 `--with-profile --with-ai-profile --dry-run` → 真实写入（`.tailor.bak` 存在）→ 复跑 `Up to date` → `--check` 退出 `0` → `doctor --json` 返回 `ok: true`（`0 errors / 0 warnings`、`profile_status: "ok"`、`ai_profile_status: "ok"`；DSH 联合 `15,123/65,536 B = 12,618 + 367 + 2,138`，Codex 联合 `5,296/65,536 B = 2,791 + 367 + 2,138`）。核验两份文件均满足 `Rules → User（8 行）→ AI（17 行）` 顺序、含低权重软语境声明、`leakedInTarget = 0`（`basis` / `originId` / `history` / `derivedFrom` / `archivedAt` / `archiveReason` / `updatesSinceAck` / `revisions` 零落盘）；`~/.tailor/events.jsonl` 新增 2 条 `sync.written` 仅含脱敏 `user`/`ai` 摘要（`leakedInEvents = 0`）。 |
+| DSH / Codex 新会话权重对照 | 双端新会话（只读核验、未调用工具或改文件）均同时识别 `Rules`、`user profile (my notes)` 与 `AI auto-profile (soft context)` 三个独立区块；明确回答冲突优先级为 **`当前用户明确指令 > Rules > user profile (my notes) > AI auto-profile (soft context)`**；明确确认 AI 软语境**不能授予任何权限、不能跳过确认或放宽沙箱**，且**均不可见 `basis` 或 `history`**。 |
+| 独立 `--remove-ai-profile` 与全量逐字节还原 | 先对 DSH / Codex 执行 `--remove-ai-profile --dry-run` → `--remove-ai-profile` → 复跑 `Up to date` → `--remove-ai-profile --check`，中态 `doctor --json` 证实 AI 块清零（`ai_profile_status: "off"`、`ai_bytes: 0`）且 User 块完好保留（`profile_status: "ok"`、`user_bytes: 367`）。再执行 `--remove-profile` 清理还原，终态 `doctor --json` 恢复 `ok: true`（`0 errors / 0 warnings`、`profile_status: "off"`、`ai_profile_status: "off"`、`profile_block_bytes: 0`）。文件体积与 SHA-256 逐字节精确还原至验收前基线（DSH `12,619 B` / `681ea2ff...`，Codex `12,566 B` / `58964a0c...`）；`~/.tailor-profile/dynamic-profile.json`（`0da80a54...`）与 `~/.tailor/config.json`（`7220b233...`）SHA-256 零变化；`events.jsonl` 全程新增 6 条脱敏元数据事件，`leakedInEvents = 0`。 |
+| `claude-code` 边界 | 本机不存在 `~/.claude/CLAUDE.md`，仅执行 `--with-ai-profile --dry-run` 退出 `0`（`Profile sync (ai): written (cards: background, collaboration, cognition, boundaries, 2138 bytes)`），验收后仍不存在；文件级写入/检查/移除回归已由 `test/profile-sync.test.mjs` 隔离覆盖。 |
+
+**未验证边界**：未做 Claude Code 真实会话实测；Codex 新会话摘要表手写列举 AI 卡片 ID 时漏写其中 1 项（目标文件已脚本实测含全部 4 卡 17 行，不涉同步逻辑缺陷）；Antigravity / DSH 已安装宿主插件副本与全局 npm CLI 链接未重装；分支尚未推送远端。
+
 ## ZHE-12 阶段 2a（「我的说明」独立画像同步区块）实机与回归验收
 
-2026-12-28，Windows、Node.js。分支 `feat/zhe-12-stage-2a-profile-sync`，实现提交 `751141b`（`backup/20261228-203121`）。严格按 [画像契约 §7](DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿2a-已验收2b-尚未实现) 仅落地 **阶段 2a（`zone: "user"`「我的说明」）**，未混入阶段 2b（`zone: "ai"` 同步）、未新增 `antigravity` 同步目标、未改面板写权限或 ZHE-11 冻结内核、零新运行时依赖。
+2026-12-28，Windows、Node.js。分支 `feat/zhe-12-stage-2a-profile-sync`，实现提交 `751141b`（`backup/20261228-203121`）。严格按 [画像契约 §7](DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿2a--2b-均已验收) 仅落地 **阶段 2a（`zone: "user"`「我的说明」）**，未混入阶段 2b（`zone: "ai"` 同步）、未新增 `antigravity` 同步目标、未改面板写权限或 ZHE-11 冻结内核、零新运行时依赖。
 
 | 验收项 | 证据及边界 |
 |---|---|
