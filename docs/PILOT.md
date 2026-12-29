@@ -1,6 +1,6 @@
 # ZHE-11 最小真实只读观察（Real Read-Only Pilot）
 
-状态：**首轮 8/8（2026-12-25）与二轮校准靶向复测 5/5（2026-12-26，2026-12-29 正式归档）均已在 Antigravity 达 `green` 门禁，正式规则库零改动；痛点四向分流与 DSH 跨宿主复测包已就绪（DSH 5/5 真实会话待用户本人在 DSH 窗口执行）**。
+状态：**首轮 8/8（2026-12-25）与二轮校准靶向复测 5/5（2026-12-26，2026-12-29 正式归档）均已在 Antigravity 达 `green` 门禁，正式规则库零改动；痛点四向分流与机械护栏校准已完成（本机技能目录已同步 4/4 SHA-256 一致；按用户决定跳过 DSH 5/5 集中人工复测，以 Antigravity 两轮 13/13 `green` 归档收口，DSH 实机样本标为未验证，操作卡保留按需使用）**。
 
 本试点在不改动已冻结的 L1 / L2 / L3 内核的前提下，以最小风险验证 AI 主动复盘在真实日常任务中的识别准确率、误报率、漏识别率，以及真实痛点在「行为规则（ZHE-11）」与「动态用户画像（ZHE-12 七维）」之间的分布。
 
@@ -100,7 +100,7 @@ tailor pilot clear   [--pilot-home <dir>] [--json]
 1. **强制两步规则预检与协作反例**（[skills/tailor/REFLECT.md](../skills/tailor/REFLECT.md)）：构造 `facts` 前先在内存列举当前上下文已加载规则 ID（如 `r-NNNN`）与遵守状态（`followed` / `missed` / `conflict`），再映射 `fact.rule`；明确禁止将正常协作误标为 `rule: "missed"`，并补充 `execution-gap`（`repair-execution`）合成反例。
 2. **痛点四向分流判定表**：按 Procedural（`Rules`）/ Semantic（`Profile`）/ Episodic（`Execution-Gap`）/ **机械护栏（Hook / Lint / Test / Script）** 严格分流，一次性特例直接丢弃；`skills/tailor/PILOT.md` 在简洁预览中为每条 actionable finding 附一行只读参考去向，不诱导自动写入。
 3. **高复发规则机械护栏建议**（`src/prune.ts`）：`high_recurrence` 只读建议补齐“或下沉为机械检查（hook / lint / test），而非仅靠文本提示词”，不改变 `PruneReport` JSON schema 与只读语义。
-4. **DSH 跨宿主靶向复测指引**：详见 [skills/tailor/PILOT.md](../skills/tailor/PILOT.md) 的 Cross-Host DSH Runbook（`host: "dsh"`、`ask_user_question`、独立目录 Windows PowerShell `--pilot-home "$HOME\.tailor-pilot-dsh-r2"` [勿传字面 `~`]、5 个自然日常任务与外部只读 SHA-256 零改动核对）。**DSH 5/5 真实会话待用户本人在 DSH 窗口执行**。
+4. **DSH 跨宿主靶向复测指引**：详见 [skills/tailor/PILOT.md](../skills/tailor/PILOT.md) 的 Cross-Host DSH Runbook（`host: "dsh"`、`ask_user_question`、独立目录 Windows PowerShell `--pilot-home "$HOME\.tailor-pilot-dsh-r2"` [勿传字面 `~`]、5 个自然日常任务与外部只读 SHA-256 零改动核对）。**2026-12-29 按用户决定跳过 DSH 5/5 集中真实会话复测**，不纳入当前验收门禁；本机技能目录已完成同步，操作卡保留供日后按需抽查，DSH 端实机样本保持未验证边界。
 
 ## 合成输入示例
 

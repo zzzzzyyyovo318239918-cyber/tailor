@@ -25,7 +25,7 @@
 
 **后续协议加固（2026-12-29，分支 `feat/zhe-11-four-way-routing`）**：针对 C2 残余与误标，在 [REFLECT.md](../skills/tailor/REFLECT.md) 落地强制两步规则预检（先内存列已加载规则 ID 与遵守状态，再映射 `fact.rule` 并禁止将正常协作误标为 `rule: "missed"`）、`execution-gap` 合成反例及「痛点四向分流判定表」；在 [PILOT.md](../skills/tailor/PILOT.md) 补充单行只读建议分流提示与 DSH 跨宿主复测操作卡；在 `src/prune.ts` 为 `high_recurrence` 建议补齐机械护栏（hook / lint / test）表述（JSON schema 不变）。
 
-**未验证边界**：二轮仍为单宿主（`antigravity=5`、`dsh=0`），跨度约 `3.5 h`；纯封闭枚举不存聊天正文，预览透出文案仅由 `over-filtered=0` 间接佐证；**DSH 5/5 真实会话待用户本人在 DSH 窗口执行**（隔离目录 Windows PowerShell `--pilot-home "$HOME\.tailor-pilot-dsh-r2"`，避免字面 `~`），且 `~/.agents/skills/tailor/` 待用户授权执行 `tailor.cmd install-skill --force` 刷新；L1 / L2 / L3 保持冻结。
+**未验证边界**：二轮仍为单宿主（`antigravity=5`、`dsh=0`），跨度约 `3.5 h`；纯封闭枚举不存聊天正文，预览透出文案仅由 `over-filtered=0` 间接佐证；`~/.agents/skills/tailor/` 已于 2026-12-29 通过 `tailor.cmd install-skill --force` 完成同步并核验 4/4 SHA-256 一致；**DSH 5/5 集中真实会话复测已于 2026-12-29 按用户决定跳过/后置**（保留 [PILOT.md](../skills/tailor/PILOT.md) 操作卡供日后按需抽查），框架 ③ 本阶段以 Antigravity 两轮 13/13（首轮 8/8 + 二轮 5/5）`green` 正式收口；DSH 跨宿主实机样本保持未验证边界，L1 / L2 / L3 保持冻结。
 
 ## ZHE-12 阶段 2b（「AI 自动画像」独立低权重软语境同步区块）实机与回归验收
 
