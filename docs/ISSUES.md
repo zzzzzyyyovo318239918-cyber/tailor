@@ -2,12 +2,12 @@
 
 ## 当前规划
 
-2026-12-26 更新。Linear「成长性 AI」里程碑下 ZHE-11 与 ZHE-12 均已标记为 `Done`；仓库内如实保留尚未完成的二轮复测与阶段 2 编码；`v0.4.0` 已发布（含 ZHE-12 v3 隔离画像、ZHE-11 冻结内核与首轮只读试点及 `18f03ce` 审查修复）。
+2026-12-28 更新。Linear「成长性 AI」里程碑下 ZHE-11 与 ZHE-12 均已标记为 `Done`；仓库内如实追踪后续实测与迭代：`v0.4.0` 已发布（含 ZHE-12 v3 隔离画像、ZHE-11 冻结内核与首轮只读试点及 `18f03ce` 审查修复）；ZHE-12 阶段 2a（`751141b`/`51e8820`）与阶段 2b（`e9ac49f`/`2ad05e6`）均已完成实现、DSH/Codex 实机验收并清理还原（尚未合入 `main` / 推送远端）；另 [T-35 UI v1.8](context/history/2026-12.md#t-35--ui-v18-四端图形与历史对比) 已完成本地实现与隔离验证、待四端用户实机视觉验收。
 
 | 顺序 | Linear | 工作范围 | 优先级 |
 |---|---|---|---|
 | 1 | ZHE-11 | AI 主动复盘与自主补充规则。[L1 已结项](ACCEPTANCE.md#l1-结项)，[L2 已冻结](LEARNING.md#任务三验收与冻结)，[L3-01 至 L3-05](TRIAL.md#l3-05-评估与审计验收)已通过合成验收并冻结。Antigravity [首轮只读试点](ACCEPTANCE.md#zhe-11-最小真实只读观察88-实机验收)完成 8/8；3 项提取偏差校准已同步至宿主技能目录（`~/.agents/skills/tailor/`）并在独立目录 `~/.tailor-pilot-r2` 完成 5/5 Antigravity 靶向复测（`readiness=green`、有效认可率 92.3%、误报率 7.7%、漏识别率 0.0%、`R0/R1` 占 10/17；`execution-gap` 4/5 命中 `missed`、DSH 宿主未测） | Urgent |
-| 2 | ZHE-12 | [v3 双区动态画像](DYNAMIC_PROFILE.md)按 [UI v1.7](UI_REQUIREMENTS.md)完成实现、245/245 隔离回归与 DSH/Codex/Antigravity 三端实机验收（Claude Desktop 专项停更）；**阶段 2 独立画像同步区块契约已于 2026-12-26 评审定稿（`671023b`，见[画像契约 §7](DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿尚未实现)），尚未进入代码实现**，见[当前任务](context/NOW.md) | High |
+| 2 | ZHE-12 | [v3 双区动态画像](DYNAMIC_PROFILE.md)按 [UI v1.7](UI_REQUIREMENTS.md)完成实现、245/245 隔离回归与 DSH/Codex/Antigravity 三端实机验收（Claude Desktop 专项停更）；**阶段 2 独立画像同步区块（契约见[画像契约 §7](DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿2a--2b-均已验收)）已完成实现与 DSH/Codex 实机验收并清理还原**：阶段 2a（`zone: "user"`，`751141b`/`51e8820`，267/267，[验收](ACCEPTANCE.md#zhe-12-阶段-2a我的说明独立画像同步区块实机与回归验收)）与阶段 2b（`zone: "ai"`，`e9ac49f`/`2ad05e6`，276/276，[验收](ACCEPTANCE.md#zhe-12-阶段-2bai-自动画像独立低权重软语境同步区块实机与回归验收)），尚未合入 `main` 或推送远端，见[当前任务](context/NOW.md) | High |
 
 - **已取消**：ZHE-6 / T-28 真实投递与执行回执评估。已交付的 T-27 本地预览不受影响。
 - **已完成审查修复（2026-12-26）**：[历史审查记录](context/history/2026-12.md#2026-12-25--提交-9c92132-独立只读复查)中 4 项指定遗留项（DSH GET 路由 Host/回环校验、`install-ui` 补齐 `panel-rule.js`/`panel-profile.js`、`report.growth.prune` 与 `prune` 窗口口径对齐并转发 `env`/`cwd`、清理 `src/types.ts` 过期 `VERSION`）已修复并通过 **249/249** 回归，详见[当前任务](context/NOW.md#代码审查遗留项修复2026-12-26)。
