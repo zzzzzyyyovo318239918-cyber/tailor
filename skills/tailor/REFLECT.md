@@ -17,13 +17,25 @@ The user had to organize a delivery after the assistant omitted that step. The h
 
 Expect one `work-fact` finding with C evidence, R2 risk and a preview about grouping deliverables. Changing `authorized` to `no` blocks the method. Setting `counter` to `["collaboration"]` instead suppresses the inference.
 
+### Execution-gap counterexample (`rule: "missed"`)
+
+An already-loaded prerequisite rule was skipped during a task, causing avoidable rework. No explicit user correction occurred.
+
+```json
+{"facts":[{"event":1,"signal":"rework","subject":"prerequisite","state":"omitted","scope":"task","effect":"internal","context":"yes","capable":"yes","authorized":"yes","rule":"missed","counter":[]}]}
+```
+
+Expect `decision: "repair-execution"`, `possibleCause: "applicable-rule-not-executed"`, and `risk: "R0"`: prioritize fixing execution of the existing rule instead of proposing a duplicate rule. By contrast, if the friction was ordinary scoping or trade-off alignment (`counter: ["collaboration"]`, `rule: "none"`), expect `decision: "abstain"` — never mislabel ordinary collaboration as `rule: "missed"`.
+
 ## Input vocabulary
 
 Each fact requires the first three fields. Other fields default to unknown. Supply `counter: []` only after checking for alternative explanations. Use the highest applicable effect. No extra fields.
 
 ### Calibration checks (before submitting facts)
 
-1. **`rule` check (avoid defaulting to `none`)**: Check only instructions already loaded in the current session context (never read `~/.tailor/` or scan logs). Use `missed` if an applicable loaded rule was not executed, `not-loaded` if a known required instruction was unavailable at task start, `followed` if obeyed, `conflict` if instructions disagreed, `out-of-scope` if irrelevant, `none` **only** when you confirmed no loaded rule applies, and `unknown` if applicability cannot be determined from current context (so L1 emits `check-rule`).
+1. **`rule` check (mandatory two-step pre-check)**:
+   - **Step 1 (in-memory loaded-rule inventory)**: Before constructing `facts`, list in memory every rule ID already loaded in the current session context (for example `r-NNNN` from `<user_rules>`, loaded `AGENTS.md` / `CLAUDE.md` managed blocks, or system instructions — never read `~/.tailor/` or scan logs) and note its actual status in this task (`followed` / `missed` / `conflict`).
+   - **Step 2 (map to `fact.rule` + collaboration anti-misclassification rule)**: Map the Step 1 inventory onto each `fact.rule`: use `missed` only if an applicable loaded rule was genuinely not executed, `not-loaded` if a known required instruction was unavailable at task start, `followed` if obeyed, `conflict` if instructions disagreed, `out-of-scope` if irrelevant, `none` **only** when you confirmed no loaded rule applies, and `unknown` if applicability cannot be determined from current context (so L1 emits `check-rule`). **Do not mislabel ordinary requirement scoping, option confirmation, or design alignment (`collaboration`) as `rule: "missed"`.**
 2. **`counter` check (avoid hiding avoidable friction under `collaboration`)**: Use `collaboration` **only** for ordinary expected back-and-forth (for example scoping a novel request or agreeing on a trade-off). Do **not** tag `collaboration` when the user had to supply missing context, format preference, or workflow steering that the assistant could reasonably have asked or checked up front. If context was genuinely absent, set `context: "no"` with `counter: []` so L1 returns an explicit `blocked` finding rather than silently suppressing it as `abstain`.
 3. **`effect` rubric (avoid inflating engineering work to `experience`)**:
    - `internal` (R0): internal pre-check, prerequisite lookup, or selective context read with no user-visible change in output shape or behavior.
@@ -32,6 +44,19 @@ Each fact requires the first three fields. Other fields default to unknown. Supp
    - `preference` (R3): adding, replacing, or persisting a lasting personal rule or preference.
    - `external` (R4): publishing, sending, deleting, or writing outside the authorized task scope.
    - Avoid defaulting clear `internal` / `reversible` work to `unknown`, because `effect: "unknown"` triggers a `blocked` gate (`effect-unknown`).
+
+## Four-Way Pain-Point Routing（痛点四向分流判定表）
+
+Advisory classification only: L1 never writes rules, profile cards, hooks, scripts, or target files automatically. Keep Procedural (`Rules`), Semantic (`Profile`), Episodic (`Execution-Gap`), and mechanical enforcement cleanly separated so rules and profiles never pollute each other.
+
+| Pain-point type | Route | Handling boundary |
+|---|---|---|
+| **行为要求 / 禁令（Procedural）** | `Rules` | Route to [SKILL.md](SKILL.md) (`tailor candidate` + explicit user confirmation). Never auto-add from this protocol. |
+| **长期客观背景 / 协作特征（Semantic）** | `Profile` | Route to [PROFILE.md](PROFILE.md) (isolated `zone: "ai"` objective statement guardrails). Never write directives or touch `~/.tailor/`. |
+| **已有规则未执行（Episodic / Execution-Gap）** | `Execution-Gap` | Matches L1 `repair-execution`. Prioritize fixing execution timing and pre-checks rather than adding duplicate rules. |
+| **高复发流程 / 校验痛点（Enforced vs Documented）** | **机械护栏（Hook / Lint / Test / Script）** | When prose reminders keep recurring, recommend a deterministic check (hook, lint rule, test, or script) instead of stacking more prose rules. |
+
+One-off exceptions (`one-off`) are discarded and not persisted.
 
 | Field | Values and meaning |
 |---|---|

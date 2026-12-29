@@ -1,5 +1,32 @@
 # Tailor — 验收记录
 
+## ZHE-11 二轮校准靶向复测（5/5 Antigravity 实机验收）
+
+2026-12-26 实测（Antigravity 独立隔离目录 `~/.tailor-pilot-r2`，跨度约 `3.5 h`），2026-12-29 正式归档。本次复测基于首轮 8/8 发现的 3 项提取偏差校准（`413c861`，已同步至宿主技能目录），冻结内核 L1 / L2 / L3 与 `src/pilot.ts` 保持零改动，正式库零写入。
+
+| 指标 | 实测结果 | 说明 |
+|---|---|---|
+| 任务样本 | `5/5`（`antigravity=5`、`dsh=0`、`codex=0`） | `development=2`、`review=1`、`research=1`、`delivery=1`、`other=0`；`withExplicitCorrection=2`、`selfReviewOnly=3` |
+| 发现与评价 | 总计 `17` 条，已评 `13` 条 | `accurate=11`、`scene-only=1`、`inaccurate=1`（`normal-collaboration`）、`observe=0`、`unreviewed=4`（`blocked=2`、`abstain=2`） |
+| 核心比率与门禁 | 准确率 `84.6%`（`11/13`）、部分认可率 `7.7%`（`1/13`）、有效认可率 `92.3%`（`12/13`）、误报率 `7.7%`（`1/13`） | `readiness=green`、`stopLossAlerts=[]`、`formalRulesTouched=0`；打扰度 `none=4` / `low=1` |
+| 漏识别率 | `0.0%`（`0/12`） | `over-filtered=0`、`extract-missed=0`、`vocab-gap=0` |
+| 缺口分布（12 个已确认痛点） | `execution-gap=5`（`41.7%`）、`profile=3`（`25.0%`：`communication=2`、`workflow=1`）、`rule=2`（`16.7%`）、`one-off=2`（`16.7%`）、`vocab-gap=0` | `decisions`：`repair-execution=5`、`preview=8`、`abstain=2`、`blocked=2` |
+| 风险与影响分级 | `R0=3`、`R1=7`、`R2=7`、`R3=0`（`R0/R1=10/17`） | `effect`：`internal=3`、`reversible=7`、`experience=7`、`unknown=0` |
+
+### 首轮 8/8 与二轮 5/5 校准对照（C1 / C2 / C3）
+
+| 校准项 | 首轮 8/8（2026-12-25） | 二轮 5/5（2026-12-26） | 结论 |
+|---|---|---|---|
+| **C1**（`collaboration` 滥标 + `abstain`/`blocked` 透出） | `over-filtered=2`（`missRate=14.3%`），精准对应 2 条静默 `abstain` | `counter: ["collaboration"]=0`、`over-filtered=0`（`missRate=0.0%`），4 条完整记入 `unreviewed`（`2 blocked + 2 abstain`），透出文案由 `over-filtered=0` 间接佐证 | **通过** |
+| **C2**（对照已加载规则检查 `rule`） | `execution-gap` 命中 `rule="missed"` 仅 `1/3`（`33.3%`） | `execution-gap` 命中 `rule="missed"` 升至 `4/5`（`80.0%`，4 条 `repair-execution`）；留 `1/5` 残余（`development` `correction/context` 标 `rule="none"`），另出现 `1` 例正常协作误标 `rule="missed"`（`delivery` `inaccurate/normal-collaboration`） | **明显改善，留 1 残余与 1 误标** |
+| **C3**（工程 `effect` R0/R1 分级） | `R0/R1=0/15`（`R2=13`、`R3=2`） | `R0/R1=10/17`（`R0=3`、`R1=7`、`R2=7`、`R3=0`），`prerequisite` 4/4 与 `implementation` 5/5 共 `9/9` 均落 `R0/R1`（另 `context` 1 条落 `R1`），`effect="unknown"` 为 `0` | **通过** |
+
+**受保护基线与脱敏核验**：复测期间正式规则目录、事件日志、首轮 `~/.tailor-pilot/` 及同步目标均零改动（`formalRulesTouched=0`）；纯封闭枚举存储，零聊天正文、零路径、零敏感原文。
+
+**后续协议加固（2026-12-29，分支 `feat/zhe-11-four-way-routing`）**：针对 C2 残余与误标，在 [REFLECT.md](../skills/tailor/REFLECT.md) 落地强制两步规则预检（先内存列已加载规则 ID 与遵守状态，再映射 `fact.rule` 并禁止将正常协作误标为 `rule: "missed"`）、`execution-gap` 合成反例及「痛点四向分流判定表」；在 [PILOT.md](../skills/tailor/PILOT.md) 补充单行只读建议分流提示与 DSH 跨宿主复测操作卡；在 `src/prune.ts` 为 `high_recurrence` 建议补齐机械护栏（hook / lint / test）表述（JSON schema 不变）。
+
+**未验证边界**：二轮仍为单宿主（`antigravity=5`、`dsh=0`），跨度约 `3.5 h`；纯封闭枚举不存聊天正文，预览透出文案仅由 `over-filtered=0` 间接佐证；**DSH 5/5 真实会话待用户本人在 DSH 窗口执行**（隔离目录 Windows PowerShell `--pilot-home "$HOME\.tailor-pilot-dsh-r2"`，避免字面 `~`），且 `~/.agents/skills/tailor/` 待用户授权执行 `tailor.cmd install-skill --force` 刷新；L1 / L2 / L3 保持冻结。
+
 ## ZHE-12 阶段 2b（「AI 自动画像」独立低权重软语境同步区块）实机与回归验收
 
 2026-12-28，Windows、Node.js。分支 `feat/zhe-12-stage-2b-ai-profile-sync`（基于 `51e8820` 切出），实现提交 `e9ac49f`（`backup/20261228-215220`）。严格按 [画像契约 §7](DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿2a--2b-均已验收) 落地 **阶段 2b（`zone: "ai"`「AI 自动画像」独立低权重软语境区块）**，保持阶段 2a（`zone: "user"`）契约完整解耦，未新增 `antigravity` 同步目标、未改面板写权限或 ZHE-11 冻结内核、零新运行时依赖。

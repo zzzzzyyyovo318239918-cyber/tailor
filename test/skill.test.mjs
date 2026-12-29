@@ -151,3 +151,135 @@ test('skill protocol CLI path: candidate -> confirm -> sync writes only the conf
   assert.match(text, /- \(r-0001\) List risks before giving suggestions\./);
   assert.equal(t.run(['sync', '--target', 'dsh', '--check']).exitCode, 0);
 });
+
+test('REFLECT.md and PILOT.md enforce two-step rule check, four-way routing, and DSH retest runbook', () => {
+  const t = makeEnv();
+  const install = t.run(['install-skill']);
+  assert.equal(install.exitCode, 0, install.stderr);
+  const skillDir = path.join(t.agentsHome, 'skills', 'tailor');
+
+  const reflectDoc = fs.readFileSync(path.join(skillDir, 'REFLECT.md'), 'utf8');
+  // Mandatory two-step rule pre-check (in-memory inventory before constructing facts).
+  assert.match(reflectDoc, /Step 1/i);
+  assert.match(reflectDoc, /Step 2/i);
+  assert.match(reflectDoc, /r-NNNN/);
+  assert.match(reflectDoc, /followed/);
+  assert.match(reflectDoc, /missed/);
+  assert.match(reflectDoc, /conflict/);
+  // Anti-misclassification counterexample forbidding collaboration -> rule: "missed".
+  assert.match(reflectDoc, /Do not mislabel.*collaboration.*rule:\s*"missed"/i);
+  // Four-Way Pain-Point Routing table.
+  assert.match(reflectDoc, /Four-Way Pain-Point Routing|痛点四向分流/);
+  assert.match(reflectDoc, /Rules/);
+  assert.match(reflectDoc, /PROFILE\.md/);
+  assert.match(reflectDoc, /Execution-Gap/i);
+  assert.match(reflectDoc, /Hook/i);
+  assert.match(reflectDoc, /Lint/i);
+  assert.match(reflectDoc, /Test/i);
+
+  const jsonBlocks = [...reflectDoc.matchAll(/```json\r?\n([\s\S]+?)```/g)].map((m) => JSON.parse(m[1]));
+  assert.ok(jsonBlocks.length >= 2, 'REFLECT.md should contain at least 2 synthetic json examples');
+
+  // Block 0: original synthetic example remains first and returns preview.
+  const preview = t.run(['reflect'], { readStdin: () => JSON.stringify(jsonBlocks[0]) });
+  assert.equal(preview.exitCode, 0, preview.stderr);
+  assert.equal(JSON.parse(preview.stdout).findings[0].decision, 'preview');
+
+  // Block 1: execution-gap example (rule: "missed") returns repair-execution at R0.
+  const missed = t.run(['reflect'], { readStdin: () => JSON.stringify(jsonBlocks[1]) });
+  assert.equal(missed.exitCode, 0, missed.stderr);
+  const missedFinding = JSON.parse(missed.stdout).findings[0];
+  assert.equal(missedFinding.decision, 'repair-execution');
+  assert.equal(missedFinding.possibleCause, 'applicable-rule-not-executed');
+  assert.equal(missedFinding.risk, 'R0');
+
+  // Ordinary collaboration counterexample returns abstain, even if rule were mislabeled "missed".
+  for (const ruleVal of ['none', 'missed']) {
+    const collab = t.run(['reflect'], {
+      readStdin: () =>
+        JSON.stringify({
+          facts: [
+            {
+              event: 1,
+              signal: 'follow-up',
+              subject: 'prerequisite',
+              state: 'omitted',
+              scope: 'task',
+              effect: 'internal',
+              context: 'yes',
+              capable: 'yes',
+              authorized: 'yes',
+              rule: ruleVal,
+              counter: ['collaboration'],
+            },
+          ],
+        }),
+    });
+    assert.equal(collab.exitCode, 0, collab.stderr);
+    const collabFinding = JSON.parse(collab.stdout).findings[0];
+    assert.equal(collabFinding.decision, 'abstain');
+    assert.equal(collabFinding.possibleCause, null);
+  }
+
+  const pilotDoc = fs.readFileSync(path.join(skillDir, 'PILOT.md'), 'utf8');
+  assert.match(pilotDoc, /建议分流去向/);
+  assert.match(pilotDoc, /规则/);
+  assert.match(pilotDoc, /画像/);
+  assert.match(pilotDoc, /漏执行/);
+  assert.match(pilotDoc, /机械护栏/);
+  assert.match(pilotDoc, /未入库/);
+  assert.match(pilotDoc, /"host":\s*"dsh"|host:\s*"dsh"/);
+  assert.match(pilotDoc, /ask_user_question/);
+  assert.match(pilotDoc, /--pilot-home\s+"\$HOME\\\.tailor-pilot-dsh-r2"/);
+  assert.match(pilotDoc, /not expand `~`|literal `~`/i);
+});
+
+test('pilot record and summary isolate host dsh observations without touching formal TAILOR_HOME', () => {
+  const t = makeEnv();
+  const pilotHome = path.join(t.root, 'pilot-dsh-r2');
+  const payload = {
+    taskId: '00000000-0000-4000-8000-000000000002',
+    host: 'dsh',
+    category: 'development',
+    hadExplicitCorrection: true,
+    disruption: 'none',
+    facts: [
+      {
+        event: 1,
+        signal: 'rework',
+        subject: 'prerequisite',
+        state: 'omitted',
+        scope: 'task',
+        effect: 'internal',
+        context: 'yes',
+        capable: 'yes',
+        authorized: 'yes',
+        rule: 'missed',
+        counter: [],
+      },
+    ],
+    reviews: [
+      {
+        event: 1,
+        verdict: 'accurate',
+        gapKind: 'execution-gap',
+      },
+    ],
+    misses: [],
+  };
+
+  const rec = t.run(['pilot', 'record', '--pilot-home', pilotHome, '--json'], {
+    readStdin: () => JSON.stringify(payload),
+  });
+  assert.equal(rec.exitCode, 0, rec.stderr);
+  assert.equal(JSON.parse(rec.stdout).status, 'stored');
+
+  const sum = t.run(['pilot', 'summary', '--pilot-home', pilotHome, '--json']);
+  assert.equal(sum.exitCode, 0, sum.stderr);
+  const summary = JSON.parse(sum.stdout);
+  assert.equal(summary.tasks.total, 1);
+  assert.equal(summary.tasks.byHost.dsh, 1);
+  assert.equal(summary.tasks.byHost.antigravity, 0);
+  assert.equal(summary.gaps.byKind.executionGap, 1);
+  assert.equal(fs.existsSync(t.tailorHome), false);
+});

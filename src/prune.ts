@@ -34,7 +34,7 @@ export const PRUNE_SCOPE_NOTE =
 
 const SUGGESTIONS = {
   high_recurrence:
-    'Review each rule with repeated corrections: rewrite or split it, or disable it with `tailor disable <rule-id>` after the user confirms.',
+    'Review each rule with repeated corrections: rewrite or split it, enforce it via a mechanical check (hook, lint, or test) instead of prose alone, or disable it with `tailor disable <rule-id>` after the user confirms.',
   pending_candidates:
     'Resolve stale candidates with `tailor confirm <candidate-id>` or `tailor reject <candidate-id>`.',
   near_duplicates:

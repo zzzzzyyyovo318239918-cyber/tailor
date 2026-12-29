@@ -531,3 +531,50 @@ test('prune includes AI profile block bytes in the joint 80% DSH budget warning 
   assert.ok(crlfItem, 'CRLF target should cross 52,429 bytes');
   assert.equal(crlfItem.current, crlfLen);
 });
+
+test('prune high_recurrence suggests mechanical checks without changing schema or mutating store', () => {
+  const t = makeEnv();
+  assert.equal(t.run(['init']).exitCode, 0);
+  assert.equal(t.run(['add', 'Run verification before handoff.', '--category', 'workflow']).exitCode, 0);
+  const nowIso = new Date().toISOString();
+  appendEvents(t.home, [
+    correction(nowIso, 'repeat one', 'r-0001'),
+    correction(nowIso, 'repeat two', 'r-0001'),
+  ]);
+  const before = homeSnapshot(t.home);
+
+  const report = buildPruneReport({ home: t.home, days: 30, env: t.env, cwd: t.root });
+  const jsonRes = t.run(['prune', '--json']);
+  assert.equal(jsonRes.exitCode, 0, jsonRes.stderr);
+  const parsed = JSON.parse(jsonRes.stdout);
+
+  assert.deepEqual(Object.keys(parsed).sort(), [
+    'budget',
+    'days',
+    'generated_at',
+    'high_recurrence',
+    'near_duplicates',
+    'pending_candidates',
+    'scope_note',
+    'thresholds',
+    'window_end',
+    'window_start',
+  ]);
+  assert.deepEqual(Object.keys(parsed.high_recurrence).sort(), ['items', 'suggestion']);
+  assert.equal(parsed.high_recurrence.items.length, 1);
+
+  const suggestion = parsed.high_recurrence.suggestion;
+  assert.equal(suggestion, report.high_recurrence.suggestion);
+  assert.match(suggestion, /rewrite or split/i);
+  assert.match(suggestion, /mechanical check/i);
+  assert.match(suggestion, /hook/i);
+  assert.match(suggestion, /lint/i);
+  assert.match(suggestion, /test/i);
+  assert.match(suggestion, /tailor disable <rule-id>/);
+  assert.match(suggestion, /after the user confirms/i);
+
+  const mdRes = t.run(['prune']);
+  assert.equal(mdRes.exitCode, 0, mdRes.stderr);
+  assert.ok(mdRes.stdout.includes(`Suggestion: ${suggestion}`));
+  assert.deepEqual(homeSnapshot(t.home), before);
+});

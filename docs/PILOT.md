@@ -1,6 +1,6 @@
 # ZHE-11 最小真实只读观察（Real Read-Only Pilot）
 
-状态：**首轮 8/8 真实只读观察（Antigravity）已于 2026-12-25 完成并达 `green` 门禁，正式规则库零改动；`~/.tailor-pilot/` 保留本地数据备查**。
+状态：**首轮 8/8（2026-12-25）与二轮校准靶向复测 5/5（2026-12-26，2026-12-29 正式归档）均已在 Antigravity 达 `green` 门禁，正式规则库零改动；痛点四向分流与 DSH 跨宿主复测包已就绪（DSH 5/5 真实会话待用户本人在 DSH 窗口执行）**。
 
 本试点在不改动已冻结的 L1 / L2 / L3 内核的前提下，以最小风险验证 AI 主动复盘在真实日常任务中的识别准确率、误报率、漏识别率，以及真实痛点在「行为规则（ZHE-11）」与「动态用户画像（ZHE-12 七维）」之间的分布。
 
@@ -79,7 +79,28 @@ tailor pilot clear   [--pilot-home <dir>] [--json]
   2. 3 条 `execution-gap` 中有 2 条被宿主标为 `rule: "none"`，说明收尾提取未先对照当前生效规则。
   3. 15/15 条发现均落在 `R2`（`13`）或 `R3`（`2`），`R0/R1` 为 `0`（部分工程主题 `diagnosis`、`investigation`、`implementation` 的 `effect` 被偏高标成 `experience`）。
 - **样本边界**：单宿主（`antigravity`）、约 75 分钟窗口、`research` 占 5/8、`delivery=0`、`explicit-correction=0`。
-- **下一步**：新开线程设计 **ZHE-12 最小三维动态画像（`communication` / `workflow` / `expertise`）** 与 **ZHE-11 3 项提取校准**（不擅自改动已冻结的 L1/L2/L3 内核，须另行范围确认）。
+- **下一步**：已完成二轮 5/5 靶向校准复测（见下节）与 2026-12-29 四向痛点分流加固；不擅自改动已冻结的 L1/L2/L3 内核。
+
+## 二轮校准靶向复测结果（2026-12-26，5/5 Antigravity）
+
+独立隔离目录 `~/.tailor-pilot-r2`（跨度约 `3.5 h`），正式归档见 [ACCEPTANCE.md](ACCEPTANCE.md#zhe-11-二轮校准靶向复测55-antigravity-实机验收)。
+
+- **门禁与样本**：`readiness=green`、`stopLossAlerts=[]`、`formalRulesTouched=0`、打扰度 `none=4 / low=1`；任务 `5/5`（`antigravity=5`、`dsh=0`；`development=2`、`review=1`、`research=1`、`delivery=1`；`withExplicitCorrection=2`、`selfReviewOnly=3`）。
+- **发现与比率**：总计 `17` 条，已评 `13` 条（`accurate=11`、`scene-only=1`、`inaccurate=1` [`normal-collaboration`]、`observe=0`、`unreviewed=4` [`2 blocked + 2 abstain`]）；准确率 `84.6%`、部分认可率 `7.7%`、有效认可率 `92.3%`、误报率 `7.7%`、**漏识别率 `0.0%`（`0/12`）**。
+- **缺口分布（12 个已确认痛点）**：`execution-gap=5`（`41.7%`）、`profile=3`（`25.0%`：`communication=2`、`workflow=1`）、`rule=2`（`16.7%`）、`one-off=2`（`16.7%`）、`vocab-gap=0`。
+- **C1 / C2 / C3 对照首轮 8/8**：
+  - **C1（`collaboration` 滥标 + `abstain`/`blocked` 透出）**：**通过** — `counter: ["collaboration"]=0`、`over-filtered=0`（首轮 `2`，漏识别率 `14.3% → 0.0%`）。
+  - **C2（对照已加载规则检查 `rule`）**：**明显改善，留 1 残余与 1 误标** — `execution-gap` 命中 `rule="missed"` 由 `1/3 (33.3%)` 升至 `4/5 (80.0%)`，仍留 `1/5` 标为 `rule="none"`，另出现 `1` 例正常协作误标 `rule="missed"`。
+  - **C3（工程 `effect` R0/R1 分级）**：**通过** — `R0/R1` 由 `0/15` 升至 `10/17`（`R0=3 / R1=7 / R2=7 / R3=0`），`effect="unknown"` 为 `0`。
+
+## 四向痛点分流与机械护栏校准（2026-12-29）
+
+针对二轮 1/5 `execution-gap` 残余与 1 例正常协作误标，在**零改动冻结内核 L1/L2/L3 与 `src/pilot.ts`** 的前提下完成协议与只读建议升级：
+
+1. **强制两步规则预检与协作反例**（[skills/tailor/REFLECT.md](../skills/tailor/REFLECT.md)）：构造 `facts` 前先在内存列举当前上下文已加载规则 ID（如 `r-NNNN`）与遵守状态（`followed` / `missed` / `conflict`），再映射 `fact.rule`；明确禁止将正常协作误标为 `rule: "missed"`，并补充 `execution-gap`（`repair-execution`）合成反例。
+2. **痛点四向分流判定表**：按 Procedural（`Rules`）/ Semantic（`Profile`）/ Episodic（`Execution-Gap`）/ **机械护栏（Hook / Lint / Test / Script）** 严格分流，一次性特例直接丢弃；`skills/tailor/PILOT.md` 在简洁预览中为每条 actionable finding 附一行只读参考去向，不诱导自动写入。
+3. **高复发规则机械护栏建议**（`src/prune.ts`）：`high_recurrence` 只读建议补齐“或下沉为机械检查（hook / lint / test），而非仅靠文本提示词”，不改变 `PruneReport` JSON schema 与只读语义。
+4. **DSH 跨宿主靶向复测指引**：详见 [skills/tailor/PILOT.md](../skills/tailor/PILOT.md) 的 Cross-Host DSH Runbook（`host: "dsh"`、`ask_user_question`、独立目录 Windows PowerShell `--pilot-home "$HOME\.tailor-pilot-dsh-r2"` [勿传字面 `~`]、5 个自然日常任务与外部只读 SHA-256 零改动核对）。**DSH 5/5 真实会话待用户本人在 DSH 窗口执行**。
 
 ## 合成输入示例
 
