@@ -176,9 +176,16 @@ test('Antigravity plugin starts from a standalone copy and serves the local dash
   assert.equal(child.status, 0, child.stderr);
   const [, list, launch, page, refresh, write] = child.stdout.trim().split('\n').map(line => JSON.parse(line));
   const [open, helper] = list.result.tools;
-  assert.deepEqual(list.result.tools.map(tool => tool.name), ['tailor_open', 'tailor_refresh', 'tailor_set_rule', 'tailor_set_profile']);
+  assert.deepEqual(list.result.tools.map(tool => tool.name), [
+    'tailor_open',
+    'tailor_refresh',
+    'tailor_set_rule',
+    'tailor_set_profile',
+    'tailor_resolve_candidate',
+    'tailor_sync_hosts',
+  ]);
   for (const tool of list.result.tools) {
-    assert.equal(tool.annotations.readOnlyHint, tool.name !== 'tailor_set_rule' && tool.name !== 'tailor_set_profile');
+    assert.equal(tool.annotations.readOnlyHint, tool.name === 'tailor_open' || tool.name === 'tailor_refresh');
     assert.equal(tool._meta['openai/ui'], undefined);
   }
   assert.deepEqual(open._meta.ui.visibility, ['app']);

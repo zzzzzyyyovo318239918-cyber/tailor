@@ -249,22 +249,43 @@ test('agy validates and installs a self-contained plugin once, then checks the r
   assert.deepEqual(calls, [list, ['plugin', 'validate', '--strict', source], ['plugin', 'install', source], list, list, list]);
 });
 
-test('DSH and Antigravity asset checklists verify panel-rule.js, panel-profile.js, dynamic-profile.js, and profile-sync.js', () => {
-  for (const file of ['../dist/panel-rule.js', '../dist/panel-profile.js', '../dist/dynamic-profile.js', '../dist/profile-sync.js']) {
+test('DSH and Antigravity asset checklists verify panel gateways, dynamic-profile.js, and profile-sync.js', () => {
+  for (const file of [
+    '../dist/panel-rule.js',
+    '../dist/panel-profile.js',
+    '../dist/panel-candidate.js',
+    '../dist/panel-sync.js',
+    '../dist/dynamic-profile.js',
+    '../dist/profile-sync.js',
+  ]) {
     assert.ok(UI_ASSETS.dsh.includes(file), `dsh assets must include ${file}`);
   }
   for (const file of UI_ASSETS.dsh) {
     assert.ok(fs.existsSync(path.join(dshSource, file)), `missing DSH asset ${file}`);
   }
   const agSource = path.join(pkg, 'antigravity-plugin');
-  for (const file of ['dist/panel-rule.js', 'dist/panel-profile.js', 'dist/dynamic-profile.js', 'dist/profile-sync.js']) {
+  for (const file of [
+    'dist/panel-rule.js',
+    'dist/panel-profile.js',
+    'dist/panel-candidate.js',
+    'dist/panel-sync.js',
+    'dist/dynamic-profile.js',
+    'dist/profile-sync.js',
+  ]) {
     assert.ok(UI_ASSETS.antigravity.includes(file), `antigravity assets must include ${file}`);
   }
   for (const file of UI_ASSETS.antigravity) {
     assert.ok(fs.existsSync(path.join(agSource, file)), `missing Antigravity asset ${file}`);
   }
 
-  for (const target of ['dist/panel-rule.js', 'dist/panel-profile.js', 'dist/dynamic-profile.js', 'dist/profile-sync.js']) {
+  for (const target of [
+    'dist/panel-rule.js',
+    'dist/panel-profile.js',
+    'dist/panel-candidate.js',
+    'dist/panel-sync.js',
+    'dist/dynamic-profile.js',
+    'dist/profile-sync.js',
+  ]) {
     const f = fixture(['agy']);
     const dir = path.join(f.cwd, 'installed');
     fs.cpSync(agSource, dir, { recursive: true });

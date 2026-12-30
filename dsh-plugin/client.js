@@ -253,6 +253,9 @@ window.__ModuleLoader__.load({
         .tailor-dsh-root .spinner { animation: none; }
       }
       @keyframes tailor-dsh-enter { from { opacity: .65; transform: translateY(3px); } }
+      .tailor-dsh-root .sync-banner { margin: 0 0 12px; padding: 10px 14px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+      .tailor-dsh-root .guardrail-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); }
+      .tailor-dsh-root .cand-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
     `;
 
     function createViews(english) {
@@ -331,13 +334,22 @@ window.__ModuleLoader__.load({
         if (src.project) parts.push(t('项目 ', 'Project ') + src.project);
         return parts.join(' · ');
       }
+      function sourceKindLabel(kind) {
+        if (kind === 'correction') return t('纠正', 'Correction');
+        if (kind === 'self-review') return t('AI 自查', 'Self-review');
+        return t('手工', 'Manual');
+      }
       function sourceMeta(src) {
         if (!src) return '';
         const parts = [];
-        parts.push((src.kind === 'correction' ? t('纠正', 'Correction') : t('手工', 'Manual')) + ' / ' + (src.agent || 'manual'));
+        parts.push(sourceKindLabel(src.kind) + ' / ' + (src.agent || 'manual'));
         if (src.at) parts.push(fmtTime(src.at));
         if (src.project) parts.push(t('项目 ', 'Project ') + src.project);
         return parts.join(' · ');
+      }
+      function guardrailBadge() {
+        return h('span', { className: 'guardrail-badge' },
+          t('文字提示词多次漏执行，建议精简或下沉为脚本/lint/hook', 'Prose prompt missed repeatedly — simplify or enforce via script/lint/hook'));
       }
       function empty(text, key) {
         return h('div', { className: 'empty', key }, text);
@@ -372,28 +384,54 @@ window.__ModuleLoader__.load({
             h('tbody', null, rows.map((cells, ri) => h('tr', { key: ri }, cells.map((cell, ci) => h('td', { key: ci }, cell)))))));
       }
 
-      function candidateCard(c, key) {
+      function candidateCard(c, key, props) {
+        const canResolve = !!(props && props.resolveCandidate);
+        const busy = !!(props && props.busy);
         return h('div', { className: 'recurring-item', key },
           h('div', { className: 'row' },
             h('span', { className: 'mono' }, c.id),
             statePill(c.state),
             catPill(c.category, catName(c.category)),
             pill(scopeText(c.scope, c.project_path), 'scope'),
+            c.source && c.source.kind ? pill(sourceKindLabel(c.source.kind), c.source.kind === 'self-review' ? 'warn' : 'muted') : null,
             c.conflicts.length > 0 ? pill(t('冲突 ', 'Conflict ') + c.conflicts.join(', '), 'danger') : null),
           h('div', { className: 'text' }, c.text),
           h('div', { className: 'subrow' },
             h('span', null, t('记录于 ', 'Recorded ') + fmtTime(c.created) + t(' · 更新于 ', ' · Updated ') + fmtTime(c.updated))),
           c.source && c.source.quote
-            ? h('div', { className: 'subrow' }, h('span', null, t('原话：「', 'Quote: “') + c.source.quote + t('」', '”')))
-            : null);
+            ? h('div', { className: 'subrow' }, h('span', null, (c.source.kind === 'self-review' ? t('返工依据：「', 'Evidence: “') : t('原话：「', 'Quote: “')) + c.source.quote + t('」', '”')))
+            : null,
+          canResolve && h('div', { className: 'cand-actions' },
+            c.conflicts.length === 0
+              ? h('button', {
+                  type: 'button', id: 'cand-confirm-' + c.id, className: 'btn dp-primary', disabled: busy,
+                  onClick: () => props.resolveCandidate({ action: 'confirm', id: c.id, updated: c.updated, explicitConfirmation: true }),
+                }, t('确认启用', 'Confirm & Enable'))
+              : [
+                  h('button', {
+                    key: 'sup', type: 'button', id: 'cand-supersede-' + c.id, className: 'btn dp-primary', disabled: busy,
+                    onClick: () => props.resolveCandidate({ action: 'confirm', id: c.id, updated: c.updated, explicitConfirmation: true, decision: 'supersede', targets: c.conflicts }),
+                  }, t('取代旧规则并启用', 'Confirm (Supersede)')),
+                  h('button', {
+                    key: 'keep', type: 'button', id: 'cand-keep-' + c.id, className: 'btn', disabled: busy,
+                    onClick: () => props.resolveCandidate({ action: 'confirm', id: c.id, updated: c.updated, explicitConfirmation: true, decision: 'keep-both', targets: c.conflicts }),
+                  }, t('两者均保留并启用', 'Confirm (Keep Both)')),
+                ],
+            h('button', {
+              type: 'button', id: 'cand-reject-' + c.id, className: 'btn', disabled: busy,
+              onClick: () => props.resolveCandidate({ action: 'reject', id: c.id, updated: c.updated, explicitConfirmation: true }),
+            }, t('驳回', 'Reject'))));
       }
       function ruleCard(r, key, props) {
+        const highItems = props.data?.prune?.high_recurrence?.items || [];
+        const isHigh = highItems.some((item) => item.rule_id === r.id && item.count >= 2);
         return h('article', { className: 'rule-card' + (r.state === 'disabled' ? ' is-disabled' : ''), key },
           h('div', { className: 'rule-top' },
             h('span', { className: 'mono rule-id' }, r.id),
             statePill(r.state),
             catPill(r.category, english ? catName(r.category) : catName(r.category) + ' · ' + r.category),
             pill(scopeText(r.scope, r.project_path), 'scope'),
+            isHigh ? guardrailBadge() : null,
             h('button', {
               type: 'button', role: 'switch', className: 'rule-switch',
               'aria-checked': r.state === 'active',
@@ -619,7 +657,7 @@ window.__ModuleLoader__.load({
         const pendingCard = card(t('待定候选', 'Pending candidates'), data.candidates.length + t(' 条待确认', ' pending'),
           data.candidates.length === 0
             ? empty(t('没有待定候选。', 'No pending candidates.'))
-            : data.candidates.map((c, i) => candidateCard(c, c.id + ':' + i)));
+            : data.candidates.map((c, i) => candidateCard(c, c.id + ':' + i, props)));
 
         return h(React.Fragment, null,
           summary,
@@ -678,7 +716,11 @@ window.__ModuleLoader__.load({
           h('div', { className: 'list-count', role: 'status' }, t('显示 ', 'Showing ') + filtered.length + ' / ' + data.rules.length + t(' 条规则', ' rules')),
           filtered.length === 0
             ? empty(data.rules.length ? t('没有匹配的规则。可清除筛选后重试。', 'No matching rules. Try clearing the filters.') : t('规则库为空，确认规则后会显示在这里。', 'Confirmed rules will appear here.'))
-            : h('div', { className: 'rule-list' }, filtered.map((r, i) => ruleCard(r, r.id + ':' + i, props))));
+            : h('div', { className: 'rule-list' }, filtered.map((r, i) => ruleCard(r, r.id + ':' + i, props))),
+          data.candidates.length > 0
+            ? card(t('待定候选', 'Pending candidates'), data.candidates.length + t(' 条待确认', ' pending'),
+                data.candidates.map((c, i) => candidateCard(c, 'rules-' + c.id + ':' + i, props)), 'rules-pending')
+            : null);
       }
 
       function GrowthView(props) {
@@ -713,7 +755,8 @@ window.__ModuleLoader__.load({
                     h('span', { className: 'mono' }, hi.rule_id),
                     pill('× ' + hi.count, 'warn'),
                     catPill(hi.category, catName(hi.category)),
-                    pill(scopeText(hi.scope, hi.project_path), 'scope')),
+                    pill(scopeText(hi.scope, hi.project_path), 'scope'),
+                    guardrailBadge()),
                   h('div', { className: 'text' }, hi.text),
                   h('div', { className: 'subrow' }, t('最近原话：「', 'Latest quote: “') + hi.latest_quote + t('」 · ', '” · ') + fmtTime(hi.latest_at)))),
               ]);
@@ -1164,6 +1207,8 @@ window.__ModuleLoader__.load({
         React.useMemo(() => createViews(language === 'en'), [language]);
       const [saving, setSaving] = React.useState(false);
       const [saveError, setSaveError] = React.useState(false);
+      const [syncing, setSyncing] = React.useState(false);
+      const [actionStatus, setActionStatus] = React.useState('');
       const [profileSaving, setProfileSaving] = React.useState(false);
       const [profileError, setProfileError] = React.useState(null);
       const [drafts, setDrafts] = React.useState({});
@@ -1289,6 +1334,84 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async function resolveCandidate(payload) {
+        if (writing.current || profileWriting.current || loading || !session.current) return;
+        writing.current = true;
+        setSaving(true);
+        setSaveError(false);
+        setActionStatus('');
+        const seq = ++loadSeq.current;
+        try {
+          const response = await fetch('/tailor-dsh/api/candidate', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Tailor-Panel': 'candidate',
+              'X-Tailor-Session': session.current,
+            },
+            body: JSON.stringify(payload),
+          });
+          if (!response.ok) {
+            if (loadSeq.current === seq) setSaveError('HTTP ' + response.status);
+            return;
+          }
+          const fresh = await response.json();
+          const nextSession = response.headers?.get('X-Tailor-Session');
+          if (loadSeq.current === seq) {
+            if (nextSession) session.current = nextSession;
+            setData(fresh);
+            setActionStatus(payload.action === 'confirm'
+              ? payload.id + t(' 已确认启用。', ' confirmed and enabled.')
+              : payload.id + t(' 已驳回。', ' rejected.'));
+          }
+        } catch {
+          if (loadSeq.current === seq) setSaveError(true);
+        } finally {
+          writing.current = false;
+          if (loadSeq.current === seq) setSaving(false);
+        }
+      }
+
+      async function syncHosts() {
+        if (writing.current || profileWriting.current || loading || !session.current) return;
+        writing.current = true;
+        setSyncing(true);
+        setSaveError(false);
+        setActionStatus('');
+        const seq = ++loadSeq.current;
+        try {
+          const response = await fetch('/tailor-dsh/api/sync', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Tailor-Panel': 'sync',
+              'X-Tailor-Session': session.current,
+            },
+            body: JSON.stringify({ explicitConfirmation: true }),
+          });
+          if (!response.ok) {
+            if (loadSeq.current === seq) setSaveError('HTTP ' + response.status);
+            return;
+          }
+          const body = await response.json();
+          const nextSession = response.headers?.get('X-Tailor-Session');
+          if (loadSeq.current === seq) {
+            if (nextSession) session.current = nextSession;
+            if (body?.state) setData(body.state);
+            const targets = body?.result?.targets || [];
+            const summary = targets.map((item) => item.target + ': ' + (
+              item.status === 'written' ? t('已写入', 'written') : item.status === 'unchanged' ? t('已是最新', 'up to date') : t('失败', 'failed')
+            )).join(' · ');
+            setActionStatus((body?.result?.ok ? t('宿主同步完成：', 'Host sync complete: ') : t('部分宿主同步失败：', 'Host sync completed with errors: ')) + summary);
+          }
+        } catch {
+          if (loadSeq.current === seq) setSaveError(true);
+        } finally {
+          writing.current = false;
+          if (loadSeq.current === seq) setSyncing(false);
+        }
+      }
+
       const goTab = React.useCallback((next) => {
         setTab(next);
         root.current.scrollTop = 0;
@@ -1312,7 +1435,9 @@ window.__ModuleLoader__.load({
         body = h(RulesView, {
           data,
           filters,
-          toggleRule, busy: saving || profileSaving || loading,
+          toggleRule,
+          resolveCandidate: session.current ? resolveCandidate : null,
+          busy: saving || profileSaving || syncing || loading,
           onFilters: (patch) => setFilters((prev) => Object.assign({}, prev, patch)),
         });
       } else if (tab === 'growth') {
@@ -1321,12 +1446,18 @@ window.__ModuleLoader__.load({
         body = h(HealthView, { data });
       } else if (tab === 'profile') {
         body = h(ProfileView, { data, drafts, setDraft, updateProfile: session.current ? updateProfile : null,
-          profileBusy: saving || profileSaving || loading, profileError });
+          profileBusy: saving || profileSaving || syncing || loading, profileError });
       } else {
-        body = h(OverviewView, { data, goTab, showRules: (state, category = 'all') => {
-          setFilters({ q: '', scope: 'all', category, state });
-          goTab('rules');
-        } });
+        body = h(OverviewView, {
+          data,
+          goTab,
+          resolveCandidate: session.current ? resolveCandidate : null,
+          busy: saving || profileSaving || syncing || loading,
+          showRules: (state, category = 'all') => {
+            setFilters({ q: '', scope: 'all', category, state });
+            goTab('rules');
+          },
+        });
       }
 
       return h('div', { className: 'tailor-dsh-root', lang: language, ref: root },
@@ -1345,7 +1476,18 @@ window.__ModuleLoader__.load({
                   h('option', { value: 'en' }, 'English'))),
               data ? h('span', { className: 'chip' }, 'v' + data.version) : null,
               data ? h('span', { className: 'chip' }, t('数据生成 ', 'Generated ') + fmtTime(data.generated_at)) : null,
-              h('button', { className: 'btn', type: 'button', onClick: load, disabled: loading || saving || profileSaving }, loading ? t('刷新中…', 'Refreshing…') : t('刷新数据', 'Refresh')))),
+              session.current ? h('button', {
+                id: 'tailor-sync-hosts',
+                className: 'btn dp-primary',
+                type: 'button',
+                onClick: syncHosts,
+                disabled: loading || saving || profileSaving || syncing,
+              }, syncing ? t('同步中…', 'Syncing…') : t('一键同步到宿主', 'Sync Hosts')) : null,
+              h('button', { className: 'btn', type: 'button', onClick: load, disabled: loading || saving || profileSaving || syncing }, loading ? t('刷新中…', 'Refreshing…') : t('刷新数据', 'Refresh')))),
+          data?.sync?.needsSync ? h('div', { className: 'sync-banner', role: 'status' },
+            t('检测到未同步变更（目标：' + (data.sync.driftedTargets || []).join(', ') + '）。点击「一键同步到宿主」写入受管区块。',
+              'Unsynced changes detected (targets: ' + (data.sync.driftedTargets || []).join(', ') + '). Click Sync Hosts to update managed blocks.')) : null,
+          actionStatus ? h('div', { className: 'card-note', role: 'status', style: { marginBottom: '10px' } }, actionStatus) : null,
           h('nav', { className: 'tabs', 'aria-label': t('视图', 'Views'), role: 'tablist' },
             TABS.map((def, index) => h('button', {
               key: def[0],

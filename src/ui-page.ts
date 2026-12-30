@@ -257,6 +257,9 @@ export const UI_PAGE = `<!doctype html>
   .target-meter { display: grid; gap: 6px; margin: 12px 0 4px; grid-template-columns: minmax(0, 1fr); }
   .dp-budget-row { flex-wrap: wrap; margin-bottom: 6px; }
   .dp-compare { min-height: 30px; overflow-wrap: anywhere; }
+  .sync-banner { margin: 0 0 12px; padding: 10px 14px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .guardrail-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); }
+  .cand-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
   .dp-diff-add { background: color-mix(in srgb, var(--ok) 16%, transparent); text-decoration: underline 2px var(--ok); text-underline-offset: 3px; }
   .dp-diff-del { background: color-mix(in srgb, var(--danger) 15%, transparent); text-decoration: line-through 2px var(--danger); }
   .rate-ring.warn { color: var(--warn); }
@@ -316,10 +319,12 @@ export const UI_PAGE = `<!doctype html>
       <label class="language">Language
         <select id="language"><option value="zh">简体中文</option><option value="en">English</option></select>
       </label>
+      <button id="sync-hosts" class="btn dp-primary" type="button" hidden>一键同步到宿主</button>
       <button id="refresh" class="btn" type="button">刷新数据</button>
     </div>
   </header>
   <div id="snapshot" role="status" hidden></div>
+  <div id="sync-banner" class="sync-banner" role="status" hidden></div>
   <div id="rule-feedback" role="status" hidden></div>
   <nav id="tabs" class="tabs" role="tablist" aria-label="视图"></nav>
   <main id="view" class="view" role="tabpanel"></main>
@@ -337,8 +342,11 @@ export const UI_PAGE = `<!doctype html>
   var language = document.getElementById('language');
   var writable = typeof window.__tailorSetRule === 'function';
   var profileWritable = typeof window.__tailorSetProfile === 'function';
+  var candidateWritable = typeof window.__tailorResolveCandidate === 'function';
+  var syncWritable = typeof window.__tailorSyncHosts === 'function';
   var saving = false;
   var profileSaving = false;
+  var syncing = false;
   var profileFeedback = '';
   var profileDrafts = Object.create(null);
   var tabsDef, CATS, CAT_LABELS, ACTIVITY;
@@ -357,11 +365,16 @@ export const UI_PAGE = `<!doctype html>
       ? t('个人 AI 规则', 'Personal AI rules')
       : t('个人 AI 规则 · 只读', 'Personal AI rules · Read-only');
     document.getElementById('scope').textContent = writable
-      ? t('开关会保存到本地规则库。运行 tailor sync 更新同步目标。', 'Switches save locally. Run tailor sync to update target files.')
+      ? t('原生控制台 · 仅在显式操作后修改本地数据或同步受管区块。', 'Native console. Writes local data or syncs managed blocks only on explicit action.')
       : t('只读面板 · 通过 CLI 或 DSH skill 修改规则。', 'Read-only dashboard. Use the CLI or DSH skill to change rules.');
     document.getElementById('tabs').setAttribute('aria-label', t('视图', 'Views'));
     var refresh = document.getElementById('refresh');
-    refresh.textContent = refresh.disabled && !saving && !profileSaving ? t('刷新中…', 'Refreshing…') : t('刷新数据', 'Refresh');
+    refresh.textContent = refresh.disabled && !saving && !profileSaving && !syncing ? t('刷新中…', 'Refreshing…') : t('刷新数据', 'Refresh');
+    var syncBtn = document.getElementById('sync-hosts');
+    if (syncBtn) {
+      syncBtn.hidden = !syncWritable;
+      syncBtn.textContent = syncing ? t('同步中…', 'Syncing…') : t('一键同步到宿主', 'Sync Hosts');
+    }
     var snapshot = document.getElementById('snapshot');
     if (!snapshot.hidden) snapshot.textContent = t('未能刷新，当前显示上次快照。请点击「刷新数据」重试。', 'Refresh failed. Showing the last snapshot. Select Refresh to try again.');
     tabsDef = [
@@ -858,6 +871,118 @@ export const UI_PAGE = `<!doctype html>
     view.appendChild(pendingCard);
   }
 
+  function sourceKindLabel(kind) {
+    if (kind === 'correction') return t('纠正', 'Correction');
+    if (kind === 'self-review') return t('AI 自查', 'Self-review');
+    return t('手工', 'Manual');
+  }
+
+  function highRecurrenceMap() {
+    var map = Object.create(null);
+    var items = state && state.prune && state.prune.high_recurrence && state.prune.high_recurrence.items;
+    if (Array.isArray(items)) {
+      for (var i = 0; i < items.length; i += 1) map[items[i].rule_id] = items[i].count;
+    }
+    return map;
+  }
+
+  function guardrailBadge() {
+    return el(
+      'span',
+      'guardrail-badge',
+      t('文字提示词多次漏执行，建议精简或下沉为脚本/lint/hook', 'Prose prompt missed repeatedly — simplify or enforce via script/lint/hook')
+    );
+  }
+
+  function renderSyncBanner() {
+    var banner = document.getElementById('sync-banner');
+    var syncBtn = document.getElementById('sync-hosts');
+    if (syncBtn) {
+      syncBtn.hidden = !syncWritable;
+      syncBtn.disabled = syncing || saving || profileSaving || document.getElementById('refresh').disabled || !document.getElementById('snapshot').hidden;
+      syncBtn.textContent = syncing ? t('同步中…', 'Syncing…') : t('一键同步到宿主', 'Sync Hosts');
+    }
+    if (!banner || !state || !state.sync) return;
+    if (!state.sync.needsSync) {
+      banner.hidden = true;
+      banner.textContent = '';
+      return;
+    }
+    var drifted = (state.sync.driftedTargets || []).join(', ');
+    banner.hidden = false;
+    banner.textContent = syncWritable
+      ? t('检测到未同步变更（目标：' + drifted + '）。点击右上角「一键同步到宿主」使规则与已开启的画像生效。',
+          'Unsynced changes detected (targets: ' + drifted + '). Click Sync Hosts to update managed blocks.')
+      : t('检测到未同步变更（目标：' + drifted + '）。运行 tailor sync --all 同步到宿主。',
+          'Unsynced changes detected (targets: ' + drifted + '). Run tailor sync --all to update host files.');
+  }
+
+  async function triggerSyncHosts() {
+    if (!syncWritable || syncing || saving || profileSaving) return;
+    var refresh = document.getElementById('refresh');
+    if (refresh.disabled || !document.getElementById('snapshot').hidden) return;
+    var feedback = document.getElementById('rule-feedback');
+    syncing = true;
+    refresh.disabled = true;
+    feedback.hidden = true;
+    renderSyncBanner();
+    if (writable) updateSwitches();
+    try {
+      var response = await window.__tailorSyncHosts();
+      if (!response || !response.state) throw new Error('Sync failed');
+      state = response.state;
+      var targets = (response.result && response.result.targets) || [];
+      var summary = targets.map(function (item) {
+        var st = item.status === 'written' ? t('已写入', 'written') : item.status === 'unchanged' ? t('已是最新', 'up to date') : t('失败', 'failed');
+        return item.target + ': ' + st;
+      }).join(' · ');
+      feedback.textContent = (response.result && response.result.ok
+        ? t('宿主同步完成：', 'Host sync complete: ')
+        : t('部分宿主同步失败：', 'Host sync completed with errors: ')) + (summary || t('完成', 'done'));
+      render();
+    } catch (_) {
+      feedback.textContent = t('宿主同步失败，请刷新后核对健康检查页。', 'Host sync failed. Refresh and check the Health tab.');
+    } finally {
+      feedback.hidden = false;
+      syncing = false;
+      refresh.disabled = false;
+      renderSyncBanner();
+      if (writable) updateSwitches();
+    }
+  }
+
+  async function handleCandidate(c, action, decision, targets) {
+    if (!candidateWritable || saving || profileSaving || syncing) return;
+    var refresh = document.getElementById('refresh');
+    if (refresh.disabled || !document.getElementById('snapshot').hidden) return;
+    var feedback = document.getElementById('rule-feedback');
+    saving = true;
+    refresh.disabled = true;
+    feedback.hidden = true;
+    renderSyncBanner();
+    if (writable) updateSwitches();
+    try {
+      var payload = { action: action, id: c.id, updated: c.updated, explicitConfirmation: true };
+      if (decision) payload.decision = decision;
+      if (targets && targets.length) payload.targets = targets;
+      var next = await window.__tailorResolveCandidate(payload);
+      if (!next) throw new Error('Unconfirmed candidate action');
+      state = next;
+      feedback.textContent = action === 'confirm'
+        ? c.id + t(' 已确认启用。点击「一键同步到宿主」写入宿主文件。', ' confirmed and enabled. Click Sync Hosts to write target files.')
+        : c.id + t(' 已驳回。', ' rejected.');
+      render();
+    } catch (_) {
+      feedback.textContent = t('无法完成候选操作，请刷新后核对。', 'Could not resolve candidate. Refresh and try again.');
+    } finally {
+      feedback.hidden = false;
+      saving = false;
+      refresh.disabled = false;
+      renderSyncBanner();
+      if (writable) updateSwitches();
+    }
+  }
+
   function candidateCard(c) {
     var box = el('div', 'recurring-item');
     var head = el('div', 'row');
@@ -866,6 +991,7 @@ export const UI_PAGE = `<!doctype html>
       statePill(c.state),
       catPill(c.category, catName(c.category)),
       pill(scopeText(c.scope, c.project_path), 'scope'),
+      c.source && c.source.kind ? pill(sourceKindLabel(c.source.kind), c.source.kind === 'self-review' ? 'warn' : 'muted') : null,
       c.conflicts.length > 0 ? pill(t('冲突 ', 'Conflicts ') + c.conflicts.join(', '), 'danger') : null
     );
     add(box, head, el('div', 'text', c.text));
@@ -874,8 +1000,40 @@ export const UI_PAGE = `<!doctype html>
     add(box, meta);
     if (c.source && c.source.quote) {
       var quote = el('div', 'subrow');
-      add(quote, el('span', '', t('原话：「', 'Quote “') + c.source.quote + t('」', '”')));
+      var quoteLabel = c.source.kind === 'self-review' ? t('返工依据：「', 'Evidence “') : t('原话：「', 'Quote “');
+      add(quote, el('span', '', quoteLabel + c.source.quote + t('」', '”')));
       add(box, quote);
+    }
+    if (candidateWritable && document.getElementById('snapshot').hidden) {
+      var actRow = el('div', 'cand-actions');
+      var busy = saving || profileSaving || syncing || document.getElementById('refresh').disabled;
+      if (c.conflicts.length === 0) {
+        var confirmBtn = button(t('确认启用', 'Confirm & Enable'), function () {
+          handleCandidate(c, 'confirm');
+        }, 'dp-btn dp-primary');
+        confirmBtn.id = 'cand-confirm-' + c.id;
+        confirmBtn.disabled = busy;
+        actRow.appendChild(confirmBtn);
+      } else {
+        var superBtn = button(t('取代旧规则并启用', 'Confirm (Supersede)'), function () {
+          handleCandidate(c, 'confirm', 'supersede', c.conflicts);
+        }, 'dp-btn dp-primary');
+        superBtn.id = 'cand-supersede-' + c.id;
+        superBtn.disabled = busy;
+        var keepBtn = button(t('两者均保留并启用', 'Confirm (Keep Both)'), function () {
+          handleCandidate(c, 'confirm', 'keep-both', c.conflicts);
+        }, 'dp-btn');
+        keepBtn.id = 'cand-keep-' + c.id;
+        keepBtn.disabled = busy;
+        add(actRow, superBtn, keepBtn);
+      }
+      var rejectBtn = button(t('驳回', 'Reject'), function () {
+        handleCandidate(c, 'reject');
+      }, 'dp-btn');
+      rejectBtn.id = 'cand-reject-' + c.id;
+      rejectBtn.disabled = busy;
+      actRow.appendChild(rejectBtn);
+      box.appendChild(actRow);
     }
     return box;
   }
@@ -930,6 +1088,13 @@ export const UI_PAGE = `<!doctype html>
     list.id = 'rules-list';
     view.appendChild(list);
     renderRuleList();
+    if (state.candidates.length > 0) {
+      var pending = sectionCard(t('待定候选', 'Pending candidates'), state.candidates.length + t(' 条待确认', ' awaiting confirmation'));
+      for (var ci = 0; ci < state.candidates.length; ci += 1) {
+        pending.appendChild(candidateCard(state.candidates[ci]));
+      }
+      view.appendChild(pending);
+    }
   }
 
   function option(text, value) {
@@ -1011,11 +1176,13 @@ export const UI_PAGE = `<!doctype html>
   function ruleCard(r) {
     var card = el('article', 'rule-card' + (r.state === 'disabled' ? ' is-disabled' : ''));
     var top = el('div', 'rule-top');
+    var highMap = highRecurrenceMap();
     add(top,
       el('span', 'mono rule-id', r.id),
       statePill(r.state),
       catPill(r.category, categoryLabel(r.category)),
-      pill(scopeText(r.scope, r.project_path), 'scope')
+      pill(scopeText(r.scope, r.project_path), 'scope'),
+      highMap[r.id] >= 2 ? guardrailBadge() : null
     );
     if (writable) {
       var control = button('', function () { changeRule(r, control); });
@@ -1100,7 +1267,8 @@ export const UI_PAGE = `<!doctype html>
           el('span', 'mono', hi.rule_id),
           pill('× ' + hi.count, 'warn'),
           catPill(hi.category, catName(hi.category)),
-          pill(scopeText(hi.scope, hi.project_path), 'scope')
+          pill(scopeText(hi.scope, hi.project_path), 'scope'),
+          guardrailBadge()
         );
         add(hbox, hrow, el('div', 'text', hi.text));
         add(hbox, el('div', 'subrow', t('最近原话：「', 'Latest quote “') + hi.latest_quote + t('」 · ', '” · ') + fmtTime(hi.latest_at)));
@@ -1703,6 +1871,7 @@ export const UI_PAGE = `<!doctype html>
   function render() {
     if (!state) return;
     renderMeta();
+    renderSyncBanner();
     renderTabs();
     var view = document.getElementById('view');
     clear(view);
@@ -1781,6 +1950,8 @@ export const UI_PAGE = `<!doctype html>
   }
 
   document.getElementById('refresh').addEventListener('click', function () { load(); });
+  var syncButtonNode = document.getElementById('sync-hosts');
+  if (syncButtonNode) syncButtonNode.addEventListener('click', function () { triggerSyncHosts(); });
   load();
 })();
 </script>
