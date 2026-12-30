@@ -15,14 +15,14 @@ import {
 import { buildReport, type ReportData } from './report.js';
 import { buildPruneReport, type PruneReport } from './prune.js';
 import { runDoctor, type DoctorReport } from './doctor.js';
-import { buildProfile, type ProfileData } from './profile.js';
 import {
   buildDynamicProfileUiSnapshot,
   type DynamicProfileUiSnapshot,
 } from './dynamic-profile.js';
+import { resolveSyncTargets, syncTarget } from './sync.js';
 import { VERSION } from './index.js';
 import { UI_PAGE } from './ui-page.js';
-import type { Category, RuleSource, Scope } from './types.js';
+import type { Category, RuleSource, Scope, TargetName } from './types.js';
 
 export const UI_HOST = '127.0.0.1';
 export const DEFAULT_UI_PORT = 7575;
@@ -72,6 +72,13 @@ export interface UiLegacyView {
   text: string;
 }
 
+export interface UiSyncStatus {
+  needsSync: boolean;
+  driftedTargets: TargetName[];
+  configuredTargets: TargetName[];
+  profileSync: { user: boolean; ai: boolean };
+}
+
 export interface UiState {
   version: string;
   generated_at: string;
@@ -83,8 +90,8 @@ export interface UiState {
   report: ReportData;
   prune: PruneReport;
   doctor: DoctorReport;
-  profile: ProfileData;
   dynamic_profile: DynamicProfileUiSnapshot;
+  sync: UiSyncStatus;
 }
 
 export interface UiStateOptions {
@@ -144,7 +151,7 @@ function legacyView(doc: StoredLegacy): UiLegacyView {
  */
 export function buildUiState(options: UiStateOptions): UiState {
   const home = options.home;
-  loadConfig(home);
+  const config = loadConfig(home);
   const now = options.now ?? new Date();
   const rules = listRules(home).map(ruleView);
   const candidates = listCandidates(home).map(candidateView);
@@ -152,8 +159,26 @@ export function buildUiState(options: UiStateOptions): UiState {
   const report = buildReport({ home, env: options.env, cwd: options.cwd, now });
   const prune = buildPruneReport({ home, env: options.env, cwd: options.cwd, now });
   const doctor = runDoctor({ home, env: options.env, cwd: options.cwd });
-  const profile = buildProfile(home, now);
   const dynamic_profile = buildDynamicProfileUiSnapshot(options.env, options.cwd, home);
+  const configuredTargets = resolveSyncTargets(config);
+  const driftedTargets: TargetName[] = [];
+  for (const target of configuredTargets) {
+    try {
+      const checkRes = syncTarget({ home, env: options.env, cwd: options.cwd, target, check: true });
+      if (checkRes.changed) driftedTargets.push(target);
+    } catch {
+      driftedTargets.push(target);
+    }
+  }
+  const sync: UiSyncStatus = {
+    needsSync: driftedTargets.length > 0,
+    driftedTargets,
+    configuredTargets,
+    profileSync: {
+      user: config.profile_sync?.user === true,
+      ai: config.profile_sync?.ai === true,
+    },
+  };
   return {
     version: VERSION,
     generated_at: nowIso(now),
@@ -165,8 +190,8 @@ export function buildUiState(options: UiStateOptions): UiState {
     report,
     prune,
     doctor,
-    profile,
     dynamic_profile,
+    sync,
   };
 }
 

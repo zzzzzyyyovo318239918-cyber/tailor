@@ -2,12 +2,19 @@
 
 ## 当前规划
 
-2026-12-26 更新。Linear「成长性 AI」里程碑下 ZHE-11 与 ZHE-12 均已标记为 `Done`；仓库内如实保留尚未完成的二轮复测与阶段 2 编码；`v0.4.0` 已发布（含 ZHE-12 v3 隔离画像、ZHE-11 冻结内核与首轮只读试点及 `18f03ce` 审查修复）。
+2026-12-30 更新（分支 `feat/slim-and-growth-loop`）：启动「**瘦身清理 + 打通跨端成长闭环**」端到端重构（UI 基线升至 **v1.9**）：
+1. **Phase 1 瘦身清理**：移除 5 类无助于日常成长的休眠/包袱模块——`schedule`/`dispatch`、L1 `closeout` + L3 `trial-*`、L2 `learning-*`/`pilot`/`reflect`（保留 `REFLECT.md` 的两步预检与四向分流规则进 `SKILL.md`）、已停更的 `claude-plugin/`（保留 `tailor sync --target claude-code` 同步 `CLAUDE.md` 能力）、以及撞名旧命令 `tailor profile` 与 `UiState.profile` 字段；冻结 UI 图表复杂度。
+2. **Phase 2 跨主力三端对等同步**：扩展 `SourceAgent`（`manual|dsh|codex|antigravity|claude-code`）；新增 `antigravity` 同步目标（`~/.gemini/config/GEMINI.md`、`AGY_CONFIG_DIR`、`24,000` UTF-8 字节预算）；新增 `tailor sync --all`（默认 `['dsh', 'codex', 'antigravity']`，可由 `config.json` `sync_targets` 自定义）及 `--set-profile-sync` 持久化画像同步开关。
+3. **Phase 3 三端原生面板升级（UI v1.9）**：新增受控写网关 `src/panel-candidate.ts`（确认含冲突必选裁决 / 驳回）与 `src/panel-sync.ts`（显式一键同步全局宿主），`UiState` 投影同步漂移 `needsSync`，规则高复发/漏执行 ≥ 2 次显示机械护栏提醒；Web `tailor ui` 保持严格只读（POST → 405）。
+4. **Phase 4 ZHE-11 轻量收尾四向分流**：`RuleSource.kind` 与 `CorrectionSource` 扩展 `self-review`（脱敏返工/漏执行摘要、拦截密钥与敏感原话标签、禁止 AI 自动 `add`），升级 `skills/tailor/SKILL.md` 联动 `PROFILE.md`。
+5. **Phase 5 全量验证与本地收口**：全套单测、真实子进程端到端验证、独立只读安全审查、文档对齐、刷新本机技能目录并本地合入 `main`（不 push）。
+
+历史记录（2026-12-29）：Linear「成长性 AI」里程碑下 ZHE-11 与 ZHE-12 均已标记为 `Done`；`v0.4.0` 已发布；ZHE-12 阶段 2a（`751141b`/`51e8820`）与阶段 2b（`e9ac49f`/`2ad05e6`）已完成实现与 DSH/Codex 实机验收并清理还原；ZHE-11 Antigravity 二轮 5/5 归档收口。
 
 | 顺序 | Linear | 工作范围 | 优先级 |
 |---|---|---|---|
-| 1 | ZHE-11 | AI 主动复盘与自主补充规则。[L1 已结项](ACCEPTANCE.md#l1-结项)，[L2 已冻结](LEARNING.md#任务三验收与冻结)，[L3-01 至 L3-05](TRIAL.md#l3-05-评估与审计验收)已通过合成验收并冻结。Antigravity [首轮只读试点](ACCEPTANCE.md#zhe-11-最小真实只读观察88-实机验收)完成 8/8；3 项提取偏差校准协议已同步至宿主技能目录（`~/.agents/skills/tailor/`），待新会话 3–5 轮靶向「试点复盘」实测验证（独立目录 `~/.tailor-pilot-r2`） | Urgent |
-| 2 | ZHE-12 | [v3 双区动态画像](DYNAMIC_PROFILE.md)按 [UI v1.7](UI_REQUIREMENTS.md)完成实现、245/245 隔离回归与 DSH/Codex/Antigravity 三端实机验收（Claude Desktop 专项停更）；**阶段 2 独立画像同步区块契约已于 2026-12-26 评审定稿（`671023b`，见[画像契约 §7](DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿尚未实现)），尚未进入代码实现**，见[当前任务](context/NOW.md) | High |
+| 1 | ZHE-11 | AI 主动复盘与自主补充规则。[L1 已结项](ACCEPTANCE.md#l1-结项)，[L2 已冻结](LEARNING.md#任务三验收与冻结)，[L3-01 至 L3-05](TRIAL.md#l3-05-评估与审计验收)已通过合成验收并冻结。Antigravity [首轮只读试点](ACCEPTANCE.md#zhe-11-最小真实只读观察88-实机验收)（8/8）与[二轮校准复测](ACCEPTANCE.md#zhe-11-二轮校准靶向复测55-antigravity-实机验收)（5/5，`~/.tailor-pilot-r2`，`readiness=green`、有效认可率 92.3%、误报率 7.7%、漏识别率 0.0%、`R0/R1` 占 10/17）均已归档；[四向分流与机械护栏校准](PILOT.md#四向痛点分流与机械护栏校准2026-12-29)（强制两步规则预检、协作误标反例、`prune` 机械护栏建议与 DSH 操作卡）已完成且本机技能目录已同步（4/4 SHA-256 一致），**按 2026-12-29 用户决定跳过 DSH 5/5 集中试点收口（以 Antigravity 两轮 13/13 `green` 收口，DSH 实机样本保持未验证边界，操作卡保留按需使用）** | Urgent |
+| 2 | ZHE-12 | [v3 双区动态画像](DYNAMIC_PROFILE.md)按 [UI v1.7](UI_REQUIREMENTS.md)完成实现、245/245 隔离回归与 DSH/Codex/Antigravity 三端实机验收（Claude Desktop 专项停更）；**阶段 2 独立画像同步区块（契约见[画像契约 §7](DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿2a--2b-均已验收)）已完成实现与 DSH/Codex 实机验收并清理还原**：阶段 2a（`zone: "user"`，`751141b`/`51e8820`，267/267，[验收](ACCEPTANCE.md#zhe-12-阶段-2a我的说明独立画像同步区块实机与回归验收)）与阶段 2b（`zone: "ai"`，`e9ac49f`/`2ad05e6`，276/276，[验收](ACCEPTANCE.md#zhe-12-阶段-2bai-自动画像独立低权重软语境同步区块实机与回归验收)），尚未合入 `main` 或推送远端，见[当前任务](context/NOW.md) | High |
 
 - **已取消**：ZHE-6 / T-28 真实投递与执行回执评估。已交付的 T-27 本地预览不受影响。
 - **已完成审查修复（2026-12-26）**：[历史审查记录](context/history/2026-12.md#2026-12-25--提交-9c92132-独立只读复查)中 4 项指定遗留项（DSH GET 路由 Host/回环校验、`install-ui` 补齐 `panel-rule.js`/`panel-profile.js`、`report.growth.prune` 与 `prune` 窗口口径对齐并转发 `env`/`cwd`、清理 `src/types.ts` 过期 `VERSION`）已修复并通过 **249/249** 回归，详见[当前任务](context/NOW.md#代码审查遗留项修复2026-12-26)。
@@ -346,6 +353,11 @@ L1 [新任务优先](ACCEPTANCE.md#l1-新任务优先)通过取消、去重与�
 
 - 既有和新增规则均可启停，校验旧快照、重复请求和失败处理，刷新后显示持久状态。候选和同步目标保持原样。
 - 五页支持简体中文和 English，保留个人内容。三端分别从原生入口核验开关、键盘操作、语言和滚动。
+
+### T-35 — 四端五页图形与画像历史对比（UI v1.8）
+
+- 按[用户确认的范围](PLAN.md#128-ui-需求基线2026-12-22-定稿)补齐 Web、Codex、Antigravity 和 DSH 的内联 SVG 与同区相邻版本对比。
+- 待四端实机核验分类跳转、筛选重绘、双池配额、对比与原文切换、三端回退草稿、双语与主题、窄屏滚动到底。Web 保持只读。
 
 ## 冻结后置项（不纳入当前主线）
 

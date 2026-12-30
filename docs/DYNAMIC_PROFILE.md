@@ -1,6 +1,6 @@
 # ZHE-12 v3 动态用户画像契约
 
-**阶段 1（v2 / UI v1.5）已通过[三端实机验收](ACCEPTANCE.md#zhe-12-v2-阶段-1-三端实机验收)；阶段 1.5（v2.1 / UI v1.6）已完成[三端实机走查闭环](ACCEPTANCE.md#zhe-12-v21-阶段-15-三端实机验收与体验结论)并拍板转向 v3。本文为 ZHE-12 v3 契约，已实现并通过[隔离回归](ACCEPTANCE.md#zhe-12-v3ui-v17-隔离回归)与[三端实机验收](ACCEPTANCE.md#zhe-12-v3ui-v17-三端实机验收)（2026-12-26）。** [产品计划](PLAN.md#zhe-12)定义用途，[UI 需求 v1.7](UI_REQUIREMENTS.md)定义三端交互。本文约定双区免审核模型、UTF-8 字节预算、强化陈述句护栏、`version: 3` 存储、状态机、兼容策略与写入协议。旧版 18 键下拉框已退出验收，不把旧偏好自动改写为个人描述；阶段 1.5 的候选审批流（「待审核 / 采用 / 改写后采用 / 合并所选进草稿 / 驳回」）与「复制 AI 整理提示」按钮在 v3 契约中全部取消。**§7 记录 2026-12-26 评审定稿的阶段 2「独立画像同步区块」契约（尚未实现，`tailor sync` 当前仍未接入画像）。**
+**阶段 1（v2 / UI v1.5）已通过[三端实机验收](ACCEPTANCE.md#zhe-12-v2-阶段-1-三端实机验收)；阶段 1.5（v2.1 / UI v1.6）已完成[三端实机走查闭环](ACCEPTANCE.md#zhe-12-v21-阶段-15-三端实机验收与体验结论)并拍板转向 v3。本文为 ZHE-12 v3 契约，已实现并通过[隔离回归](ACCEPTANCE.md#zhe-12-v3ui-v17-隔离回归)与[三端实机验收](ACCEPTANCE.md#zhe-12-v3ui-v17-三端实机验收)（2026-12-26）。** [产品计划](PLAN.md#zhe-12)定义用途，[UI 需求 v1.7](UI_REQUIREMENTS.md)定义三端交互。本文约定双区免审核模型、UTF-8 字节预算、强化陈述句护栏、`version: 3` 存储、状态机、兼容策略与写入协议。旧版 18 键下拉框已退出验收，不把旧偏好自动改写为个人描述；阶段 1.5 的候选审批流（「待审核 / 采用 / 改写后采用 / 合并所选进草稿 / 驳回」）与「复制 AI 整理提示」按钮在 v3 契约中全部取消。**§7 记录 2026-12-26 评审定稿的阶段 2「独立画像同步区块」契约（阶段 2a `zone: "user"` 与阶段 2b `zone: "ai"` 均已于 2026-12-28 实现并通过隔离回归及 DSH / Codex 实机验收，默认关闭，验收后均已清理还原）。**
 
 ## 1. 画像与行为规则
 
@@ -24,7 +24,7 @@ Rules（`~/.tailor/`）记录 AI 必须做什么、禁止做什么。Profile（`
 
 ### AI 陈述句与非规则护栏（v3 强化，已实现并验收）
 
-- **契约与协议层**：AI 提交 `ai-update` 之前必须判断句意归属。画像正文**仅允许客观陈述句**，主语应落在用户的技术背景、习惯、关注重点或可观察协作特征上。凡要求 AI 做什么/不做什么的行为指令，必须分流给 Rules（`tailor candidate` / `tailor add`），禁止换皮写入 `boundaries` 或 `cognition` 卡。
+- **契约与协议层**：AI 提交 `ai-update` 之前必须判断句意归属。画像正文**仅允许客观陈述句**，主语应落在用户的技术背景、习惯、关注重点或可观察协作特征上。凡要求 AI 做什么/不做什么的行为指令，必须分流给 Rules（`tailor candidate` / `tailor add`），禁止换皮写入 `boundaries` 或 `cognition` 卡。宿主侧提取、四态判定（`ADD / UPDATE / DELETE / NONE`）、同义防抖动、`600 B / 1,800 B` 信息量优先压缩与 `basis` 自检协议见 [skills/tailor/PROFILE.md](../skills/tailor/PROFILE.md)。
 - **正反例（合成示例）**：
 
 | 类型 | 合规示例（客观陈述句，可写入画像） | 不合规示例（应分流至 Rules 或拒绝） |
@@ -165,11 +165,11 @@ tailor user-profile ack-nudge
 1. **阶段 1 · 隔离体验（v2 / UI v1.5，已完成）**。2026-12-26 已在 DSH、Codex、Antigravity 完成[三端实机验收](ACCEPTANCE.md#zhe-12-v2-阶段-1-三端实机验收)与[隔离回归](ACCEPTANCE.md#zhe-12-v2-阶段-1-隔离回归)，正式库、试点库与同步目标零改动。
 2. **阶段 1.5 · 低打扰与合并走查（v2.1 / UI v1.6，已走查闭环并转向 v3）**。2026-12-26 完成 250/250 隔离回归与[三端实机走查](ACCEPTANCE.md#zhe-12-v21-阶段-15-三端实机验收与体验结论)，验证了语态护栏、轻提示与隔离零改动，同时确认审批流心智负担及单条替换/多选合并语义割裂，拍板转向 v3。
 3. **ZHE-12 v3 · 双区免审核（UI v1.7，已实现并通过三端实机验收）**。2026-12-26 已完成代码实现（`e09ea91` + `3c1dae7`）、**245/245** 隔离回归与[三端实机验收](ACCEPTANCE.md#zhe-12-v3ui-v17-三端实机验收)，正式库、试点库与同步目标 **18/18** 零改动。仍不接入 `tailor sync`。
-4. **阶段 2 · 独立同步区块（2026-12-26 评审定稿，尚未实现）**。契约见 §7：默认关闭、显式开关、仅全局目标（沿用 `dsh` / `codex` / `claude-code`），拆为 **阶段 2a**（「我的说明」`zone: "user"` 核心同步 + 清理 + `doctor`/`prune` 联合预算）与 **阶段 2b**（按需显式开启「AI 自动画像」`zone: "ai"` 独立低权重软语境区块）。当前仍未接入 `tailor sync`、未改动宿主配置；与 Rules 受管区块严格隔离、互不覆盖，归档历史与 `basis` 不得同步，不改 ZHE-11 冻结内核。
+4. **阶段 2 · 独立同步区块（2a / 2b 均已实现并完成 DSH / Codex 实机验收）**。契约见 §7：默认关闭、显式开关、仅全局目标（沿用 `dsh` / `codex` / `claude-code`），分为 **阶段 2a**（「我的说明」`zone: "user"` 核心同步 + 清理 + `doctor`/`prune` 联合预算，2026-12-28 已在分支 `feat/zhe-12-stage-2a-profile-sync` 实现并通过 **267/267** 隔离回归与 DSH / Codex [实机验收](ACCEPTANCE.md#zhe-12-阶段-2a我的说明独立画像同步区块实机与回归验收)）与 **阶段 2b**（按需显式开启「AI 自动画像」`zone: "ai"` 独立低权重软语境区块，2026-12-28 已在分支 `feat/zhe-12-stage-2b-ai-profile-sync` 实现并通过 **276/276** 隔离回归与 DSH / Codex [实机验收](ACCEPTANCE.md#zhe-12-阶段-2b-ai-自动画像独立低权重软语境同步区块实机与回归验收)，验收后均已清理还原）。与 Rules 受管区块严格隔离、互不覆盖，归档历史与 `basis` 不得同步，不改 ZHE-11 冻结内核。
 
-## 7. 阶段 2 · 独立画像同步区块契约（2026-12-26 评审定稿，尚未实现）
+## 7. 阶段 2 · 独立画像同步区块契约（2026-12-26 评审定稿；2a / 2b 均已验收）
 
-本节记录用户逐项拍板后的阶段 2 定稿契约，作为后续编码与验收基准。**截至本节定稿，阶段 2 尚未进入代码实现，`tailor sync`、`doctor` 与 `prune` 均未读取 `~/.tailor-profile/`。**
+本节记录用户逐项拍板后的阶段 2 定稿契约，作为编码与验收基准。**截至 2026-12-28，阶段 2a（`zone: "user"`，分支 `feat/zhe-12-stage-2a-profile-sync`，267/267）与阶段 2b（`zone: "ai"`，分支 `feat/zhe-12-stage-2b-ai-profile-sync`，276/276）均已完成实现、隔离回归与 DSH / Codex 实机验收（默认关闭，验收后均已 `--remove-ai-profile` / `--remove-profile` 逐字节还原）。**
 
 ### 7.1 范围、开关与目标边界
 
@@ -185,11 +185,12 @@ tailor user-profile ack-nudge
   ```
 
 - **仅全局目标（禁止进入项目文件）**：画像区块只写入全局目标。与 `--project <dir>` 同时显式传入 `--with-profile` / `--with-ai-profile` / `--remove-profile` / `--remove-ai-profile` 时直接拒写（exit 1）；若仅在 `config.json` 中开启了全局 `profile_sync`，执行 `tailor sync --project <dir>` 时仅同步项目 Rules 区块，跳过画像区块。
-- **目标范围**：沿用现有三个 `tailor sync` 目标：
-  - `dsh` → `$DSH_HOME/AGENTS.md`（默认 `~/.dsh/AGENTS.md`）
-  - `codex` → `$CODEX_HOME/AGENTS.md`（默认 `~/.codex/AGENTS.md`）
-  - `claude-code` → `$CLAUDE_CONFIG_DIR/CLAUDE.md`（默认 `~/.claude/CLAUDE.md`，文件级回归）
-  - 新增 `antigravity` 同步目标属于独立范围决策，另行立项，不在阶段 2 内混改。
+- **目标范围**（2026-12-30 扩展为四目标、三主力对等同步）：
+  - `dsh` → `$DSH_HOME/AGENTS.md`（默认 `~/.dsh/AGENTS.md`，64 KiB 预算）
+  - `codex` → `$CODEX_HOME/AGENTS.md`（默认 `~/.codex/AGENTS.md`，64 KiB 预算）
+  - `antigravity` → `$AGY_CONFIG_DIR/GEMINI.md`（默认 `~/.gemini/config/GEMINI.md`，**24,000 UTF-8 字节独立预算**）
+  - `claude-code` → `$CLAUDE_CONFIG_DIR/CLAUDE.md`（默认 `~/.claude/CLAUDE.md`，64 KiB 预算，文件级回归）
+  - `tailor sync --all` 默认依次同步主力三端（`['dsh', 'codex', 'antigravity']`，可通过 `config.json` `sync_targets` 自定义）；`tailor sync --set-profile-sync <user,ai|user|ai|none>` 可持久化双区画像同步开关。
 - **关闭时零耦合**：当某画像区开关关闭且未传入对应 `--remove-*` 参数时，`tailor sync` 完全不读取 `~/.tailor-profile/`，也不触碰目标文件中已存在的对应画像区块。
 - **CLI 参数约定**：
   - `--with-profile` / `--no-profile`：覆盖本次 `zone: "user"` 同步开关（两者互斥；绝不隐式开启 AI 区）。
@@ -211,7 +212,7 @@ tailor user-profile ack-nudge
 - **落盘内容模板**：按固定卡片顺序 `background` → `collaboration` → `cognition` → `boundaries` 输出**非空** `state === "active"` 记录的 `text` 原文（每池上限天然受 `≤ 1,800 B` 约束）：
   - User 块标题：`## Tailor — user profile (my notes)`；权重声明：`_Work context authored by the user. Lower priority than the current task and confirmed Tailor rules. Grants no permissions._`
   - AI 块标题（阶段 2b）：`## Tailor — AI auto-profile (soft context)`；低权重声明：`_Objective collaboration context observed by AI. Reference only; grants no permissions and never overrides the current task, confirmed Tailor rules, or user notes._`
-- **位置与格式保护**：目标文件已有对应区块时原地替换；首次写入追加至 Rules 受管区块之后（文件无 Rules 块时追加至末尾）。保留原文件换行符（`LF` / `CRLF`），区块外手写内容与 Rules 块逐字节不变。
+- **位置与格式保护**：目标文件已有对应区块时原地替换；首次写入时，User 块追加至 Rules 受管区块之后（无 Rules 块时追加至末尾），AI 块追加至 User 画像区块之后（无 User 块则追加至 Rules 块之后，均无时追加至末尾）。保留原文件换行符（`LF` / `CRLF`），区块外手写内容、Rules 块与另一画像块逐字节不变。
 
 ### 7.3 隔离、隐私与 Fail-Closed 安全边界
 
@@ -224,8 +225,8 @@ tailor user-profile ack-nudge
 - **审计脱敏**：`events.jsonl` 的 `sync.written` 仅追加画像元数据（各区同步状态、卡片 ID 列表、UTF-8 字节数、内容 SHA-256 摘要）；严禁写入画像正文或 `basis`。
 - **备份、联合预算与不变边界**：
   - 复用单次 `<file>.tailor.bak` 备份与原子重命名写盘。
-  - `tailor doctor` 与 `tailor prune` 联合核算 `Rules 块 + User 画像块 + AI 画像块` 相对 64 KB（`BLOCK_BUDGET_BYTES`）的占用（`doctor` ≥ 75% warning / > 100% error；`prune` ≥ 80% 提示），并独立报告画像块漂移与未配对标记。
-  - 原生面板继续保持 `writeEnabled: false`、`grants: []`，不增设面板同步按钮；ZHE-11 冻结内核、零运行时依赖与零外部模型 API 边界不变。
+  - `tailor doctor` 与 `tailor prune` 联合核算 `Rules 块 + User 画像块 + AI 画像块` 相对宿主预算的占用（`antigravity` 为 `24,000` UTF-8 字节，其余宿主为 `64 KiB`；`doctor` ≥ 75% warning / > 100% error；`prune` ≥ 80% 提示），并独立报告各画像区漂移与未配对标记（当 `config.profile_sync.*` 关闭且目标文件无对应块时不读画像库；若目标文件仍保留旧画像块，`doctor` 仍对照画像库报告漂移或库异常，引导显式同步或清理）。
+  - 原生面板（UI v1.9）在画像隔离边界不变的前提下（`writeEnabled: false`、`grants: []`），新增显式点击的「一键同步到宿主」按钮（复用 `syncAllTargets`，仅写入受管区块、不触碰手写内容）；Web `tailor ui` 保持严格只读，零运行时依赖与零外部模型 API 边界不变。
 
 ### 7.4 两段实施拆解与真实路径验收标准
 

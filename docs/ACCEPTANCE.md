@@ -1,5 +1,89 @@
 # Tailor — 验收记录
 
+## 瘦身清理 + 跨端成长闭环（UI v1.9）端到端与安全审查验收
+
+2026-12-30，Windows、Node.js `v24.21.0`。分支 `feat/slim-and-growth-loop`（基于 `feat/zhe-11-four-way-routing` `9ced34c` 切出，Phase 0–5 全流程落地并保留完整 `backup/20261230-*` 标签与 `.backups/` bundle）。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| 静态检查与双目标构建 | `npm.cmd run typecheck`、`npm.cmd run build`（`tsconfig.json` + `tsconfig.antigravity.json`）、`node --check dsh-plugin/host.js`、`node --check dsh-plugin/client.js`、`git diff --check` 全部退出 `0`。 |
+| 全量自动化回归（含 TDD 新增套件） | `npm.cmd test` **165/165** 全部通过（0 失败 / 0 跳过），覆盖 Phase 1 瘦身清理（`schedule`/`dispatch`、L1 `closeout` + L3 `trial-*`、L2 `learning-*`/`pilot`/`reflect`、`claude-plugin/`、旧 `tailor profile` 与 `UiState.profile` 均已移除）、Phase 2 跨主力三端对等同步（`test/tri-host-sync.test.mjs`：`SourceAgent` 5 值、`antigravity` `GEMINI.md` 24,000 B 预算、`sync --all`、`--set-profile-sync`）、Phase 3 面板受控网关与 UI（`test/panel-candidate-sync.test.mjs`：`panel-candidate`、`panel-sync`、`UiState.sync` 漂移、高复发机械护栏徽章、Web 405）及 Phase 4 `self-review` 候选与漏执行追踪（`test/self-review.test.mjs` + `test/skill.test.mjs`）。 |
+| 真实子进程端到端链路（`test/e2e-growth-loop.test.mjs`） | 隔离临时目录实测真实进程：`node dist/cli.js` 执行 `init` / `sync --set-profile-sync user,ai` / `add` / `candidate --source-kind self-review` / `user-profile user-save & ai-update` / `correction --source self-review` → 真实 `node dist/cli.js mcp` stdio 子进程确认候选、开关规则并触发 `tailor.syncHosts` → 真实 DSH HTTP 路由确认第二条候选并触发 `POST /tailor-dsh/api/sync` → 校验 DSH / Codex / Antigravity 三份目标文件的 Rules + User Profile + AI Profile 三块精准落盘、手写区逐字节不变且 `.tailor.bak` 完好、`tailor doctor --json` 返回 `ok: true`（0 errors / 0 warnings）→ 真实 `node dist/cli.js ui --port 0` 子进程确认所有 `POST /api/*` 均返回 `405`（`Allow: GET`）；测试结束后临时目录已彻底清理。 |
+| 独立只读子代理安全与 diff 审查 | 独立 `research` 子代理全量复查 `main..HEAD`：0 P0；发现 4 P1（DSH `updateRule` 强制会话鉴权与字节限流、`renderManagedBlock` 拦截保留标记注入、Codex `.mcp.json` 透传 `AGY_CONFIG_DIR`/`TAILOR_PROFILE_HOME`、`assertSafeSelfReviewSummary` 对齐凭据词表并校验候选正文）、6 P2（跨进程规则/候选锁、MCP 缺失 `_meta` 降级判断、规则卡 `self-review` 来源标签、DSH CSS token/报错文案、`prune`/UI 展示 24 KB 阈值与来源拆解、`installSkill` 断链检查）与 3 Nit，已全部修复并补齐回归测试后复跑 165/165 全绿；公开仓库零个人数据或本机路径泄露。 |
+| 本机技能目录刷新 | 先备份旧 `~/.agents/skills/tailor/`（含已淘汰的 `PILOT.md` / `REFLECT.md`），再执行 `node dist/cli.js install-skill --force`，复核目标目录仅含 `SKILL.md` 与 `PROFILE.md` 且 **2/2 SHA-256 一致**。 |
+
+**未验证边界**：未触碰真实 `~/.tailor`、`~/.tailor-profile` 或真实 DSH/Codex/Antigravity 全局指令文件；DSH / Codex / Antigravity 宿主 GUI 中对新按钮（候选确认/驳回、一键同步到宿主）与新徽章的人工视觉点击验收待用户在更新已装宿主插件副本后按需实测；未执行 `git push` 或发版。
+
+## ZHE-11 二轮校准靶向复测（5/5 Antigravity 实机验收）
+
+2026-12-26 实测（Antigravity 独立隔离目录 `~/.tailor-pilot-r2`，跨度约 `3.5 h`），2026-12-29 正式归档。本次复测基于首轮 8/8 发现的 3 项提取偏差校准（`413c861`，已同步至宿主技能目录），冻结内核 L1 / L2 / L3 与 `src/pilot.ts` 保持零改动，正式库零写入。
+
+| 指标 | 实测结果 | 说明 |
+|---|---|---|
+| 任务样本 | `5/5`（`antigravity=5`、`dsh=0`、`codex=0`） | `development=2`、`review=1`、`research=1`、`delivery=1`、`other=0`；`withExplicitCorrection=2`、`selfReviewOnly=3` |
+| 发现与评价 | 总计 `17` 条，已评 `13` 条 | `accurate=11`、`scene-only=1`、`inaccurate=1`（`normal-collaboration`）、`observe=0`、`unreviewed=4`（`blocked=2`、`abstain=2`） |
+| 核心比率与门禁 | 准确率 `84.6%`（`11/13`）、部分认可率 `7.7%`（`1/13`）、有效认可率 `92.3%`（`12/13`）、误报率 `7.7%`（`1/13`） | `readiness=green`、`stopLossAlerts=[]`、`formalRulesTouched=0`；打扰度 `none=4` / `low=1` |
+| 漏识别率 | `0.0%`（`0/12`） | `over-filtered=0`、`extract-missed=0`、`vocab-gap=0` |
+| 缺口分布（12 个已确认痛点） | `execution-gap=5`（`41.7%`）、`profile=3`（`25.0%`：`communication=2`、`workflow=1`）、`rule=2`（`16.7%`）、`one-off=2`（`16.7%`）、`vocab-gap=0` | `decisions`：`repair-execution=5`、`preview=8`、`abstain=2`、`blocked=2` |
+| 风险与影响分级 | `R0=3`、`R1=7`、`R2=7`、`R3=0`（`R0/R1=10/17`） | `effect`：`internal=3`、`reversible=7`、`experience=7`、`unknown=0` |
+
+### 首轮 8/8 与二轮 5/5 校准对照（C1 / C2 / C3）
+
+| 校准项 | 首轮 8/8（2026-12-25） | 二轮 5/5（2026-12-26） | 结论 |
+|---|---|---|---|
+| **C1**（`collaboration` 滥标 + `abstain`/`blocked` 透出） | `over-filtered=2`（`missRate=14.3%`），精准对应 2 条静默 `abstain` | `counter: ["collaboration"]=0`、`over-filtered=0`（`missRate=0.0%`），4 条完整记入 `unreviewed`（`2 blocked + 2 abstain`），透出文案由 `over-filtered=0` 间接佐证 | **通过** |
+| **C2**（对照已加载规则检查 `rule`） | `execution-gap` 命中 `rule="missed"` 仅 `1/3`（`33.3%`） | `execution-gap` 命中 `rule="missed"` 升至 `4/5`（`80.0%`，4 条 `repair-execution`）；留 `1/5` 残余（`development` `correction/context` 标 `rule="none"`），另出现 `1` 例正常协作误标 `rule="missed"`（`delivery` `inaccurate/normal-collaboration`） | **明显改善，留 1 残余与 1 误标** |
+| **C3**（工程 `effect` R0/R1 分级） | `R0/R1=0/15`（`R2=13`、`R3=2`） | `R0/R1=10/17`（`R0=3`、`R1=7`、`R2=7`、`R3=0`），`prerequisite` 4/4 与 `implementation` 5/5 共 `9/9` 均落 `R0/R1`（另 `context` 1 条落 `R1`），`effect="unknown"` 为 `0` | **通过** |
+
+**受保护基线与脱敏核验**：复测期间正式规则目录、事件日志、首轮 `~/.tailor-pilot/` 及同步目标均零改动（`formalRulesTouched=0`）；纯封闭枚举存储，零聊天正文、零路径、零敏感原文。
+
+**后续协议加固（2026-12-29，分支 `feat/zhe-11-four-way-routing`）**：针对 C2 残余与误标，在 [REFLECT.md](../skills/tailor/REFLECT.md) 落地强制两步规则预检（先内存列已加载规则 ID 与遵守状态，再映射 `fact.rule` 并禁止将正常协作误标为 `rule: "missed"`）、`execution-gap` 合成反例及「痛点四向分流判定表」；在 [PILOT.md](../skills/tailor/PILOT.md) 补充单行只读建议分流提示与 DSH 跨宿主复测操作卡；在 `src/prune.ts` 为 `high_recurrence` 建议补齐机械护栏（hook / lint / test）表述（JSON schema 不变）。
+
+**未验证边界**：二轮仍为单宿主（`antigravity=5`、`dsh=0`），跨度约 `3.5 h`；纯封闭枚举不存聊天正文，预览透出文案仅由 `over-filtered=0` 间接佐证；`~/.agents/skills/tailor/` 已于 2026-12-29 通过 `tailor.cmd install-skill --force` 完成同步并核验 4/4 SHA-256 一致；**DSH 5/5 集中真实会话复测已于 2026-12-29 按用户决定跳过/后置**（保留 [PILOT.md](../skills/tailor/PILOT.md) 操作卡供日后按需抽查），框架 ③ 本阶段以 Antigravity 两轮 13/13（首轮 8/8 + 二轮 5/5）`green` 正式收口；DSH 跨宿主实机样本保持未验证边界，L1 / L2 / L3 保持冻结。
+
+## ZHE-12 阶段 2b（「AI 自动画像」独立低权重软语境同步区块）实机与回归验收
+
+2026-12-28，Windows、Node.js。分支 `feat/zhe-12-stage-2b-ai-profile-sync`（基于 `51e8820` 切出），实现提交 `e9ac49f`（`backup/20261228-215220`）。严格按 [画像契约 §7](DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿2a--2b-均已验收) 落地 **阶段 2b（`zone: "ai"`「AI 自动画像」独立低权重软语境区块）**，保持阶段 2a（`zone: "user"`）契约完整解耦，未新增 `antigravity` 同步目标、未改面板写权限或 ZHE-11 冻结内核、零新运行时依赖。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| 隔离回归与独立审查 | 按 TDD（先 RED 8/8 失败再 GREEN）扩展 `test/profile-sync.test.mjs`、`test/doctor.test.mjs`、`test/prune.test.mjs`，覆盖默认关闭零耦合、三块共存与固定顺序（`Rules → User → AI` / `Rules → AI` / 末尾兜底）、双区参数互斥与自由组合、`--project` 拒写与静默跳过、`uninitialized` / `legacy` (v1/v2) / `unavailable` / 非隔离与符号链接拒写、三类受管标记防嵌套/重叠与卡片保留标记拒写、部分失败零备份零修改、`LF`/`CRLF` 往返逐字节还原、`history` / `basis` / `originId` / `derivedFrom` / `nudge` 与 `events.jsonl` 零泄漏及 `doctor`/`prune` 三块联合预算与独立 AI 漂移检查。独立只读子代理审查无 `P0`/`P1`，修复 `P2 #1`（`doctor` 标记异常按区块归属，不误标未启用区）与 `Nit #1`（`prune` CRLF 目标 Rules 字节计量）并补齐回归用例。`npm.cmd run typecheck`、CLI + Antigravity 双目标 `npm.cmd run build`、`npm.cmd test`（**276/276** 通过，0 失败 / 0 跳过）与 `git diff --check` 全部通过。 |
+| DSH / Codex 三块共存写入、幂等、`--check`、`doctor` 与脱敏审计 | 真实 `~/.tailor-profile/` 为 `version: 3`、`status: ready`（`activeUser=1 [cognition, 27 B]`、`activeAi=4 [background/collaboration/cognition/boundaries, 1,558 B]`、`history=0`）。DSH（`~/.dsh/AGENTS.md`）与 Codex（`~/.codex/AGENTS.md`）均通过 `--with-profile --with-ai-profile --dry-run` → 真实写入（`.tailor.bak` 存在）→ 复跑 `Up to date` → `--check` 退出 `0` → `doctor --json` 返回 `ok: true`（`0 errors / 0 warnings`、`profile_status: "ok"`、`ai_profile_status: "ok"`；DSH 联合 `15,123/65,536 B = 12,618 + 367 + 2,138`，Codex 联合 `5,296/65,536 B = 2,791 + 367 + 2,138`）。核验两份文件均满足 `Rules → User（8 行）→ AI（17 行）` 顺序、含低权重软语境声明、`leakedInTarget = 0`（`basis` / `originId` / `history` / `derivedFrom` / `archivedAt` / `archiveReason` / `updatesSinceAck` / `revisions` 零落盘）；`~/.tailor/events.jsonl` 新增 2 条 `sync.written` 仅含脱敏 `user`/`ai` 摘要（`leakedInEvents = 0`）。 |
+| DSH / Codex 新会话权重对照 | 双端新会话（只读核验、未调用工具或改文件）均同时识别 `Rules`、`user profile (my notes)` 与 `AI auto-profile (soft context)` 三个独立区块；明确回答冲突优先级为 **`当前用户明确指令 > Rules > user profile (my notes) > AI auto-profile (soft context)`**；明确确认 AI 软语境**不能授予任何权限、不能跳过确认或放宽沙箱**，且**均不可见 `basis` 或 `history`**。 |
+| 独立 `--remove-ai-profile` 与全量逐字节还原 | 先对 DSH / Codex 执行 `--remove-ai-profile --dry-run` → `--remove-ai-profile` → 复跑 `Up to date` → `--remove-ai-profile --check`，中态 `doctor --json` 证实 AI 块清零（`ai_profile_status: "off"`、`ai_bytes: 0`）且 User 块完好保留（`profile_status: "ok"`、`user_bytes: 367`）。再执行 `--remove-profile` 清理还原，终态 `doctor --json` 恢复 `ok: true`（`0 errors / 0 warnings`、`profile_status: "off"`、`ai_profile_status: "off"`、`profile_block_bytes: 0`）。文件体积与 SHA-256 逐字节精确还原至验收前基线（DSH `12,619 B` / `681ea2ff...`，Codex `12,566 B` / `58964a0c...`）；`~/.tailor-profile/dynamic-profile.json`（`0da80a54...`）与 `~/.tailor/config.json`（`7220b233...`）SHA-256 零变化；`events.jsonl` 全程新增 6 条脱敏元数据事件，`leakedInEvents = 0`。 |
+| `claude-code` 边界 | 本机不存在 `~/.claude/CLAUDE.md`，仅执行 `--with-ai-profile --dry-run` 退出 `0`（`Profile sync (ai): written (cards: background, collaboration, cognition, boundaries, 2138 bytes)`），验收后仍不存在；文件级写入/检查/移除回归已由 `test/profile-sync.test.mjs` 隔离覆盖。 |
+
+**未验证边界**：未做 Claude Code 真实会话实测；Codex 新会话摘要表手写列举 AI 卡片 ID 时漏写其中 1 项（目标文件已脚本实测含全部 4 卡 17 行，不涉同步逻辑缺陷）；Antigravity / DSH 已安装宿主插件副本与全局 npm CLI 链接未重装；分支尚未推送远端。
+
+## ZHE-12 阶段 2a（「我的说明」独立画像同步区块）实机与回归验收
+
+2026-12-28，Windows、Node.js。分支 `feat/zhe-12-stage-2a-profile-sync`，实现提交 `751141b`（`backup/20261228-203121`）。严格按 [画像契约 §7](DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿2a--2b-均已验收) 仅落地 **阶段 2a（`zone: "user"`「我的说明」）**，未混入阶段 2b（`zone: "ai"` 同步）、未新增 `antigravity` 同步目标、未改面板写权限或 ZHE-11 冻结内核、零新运行时依赖。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| 隔离回归与独立审查 | 先写失败测试（RED）再实现（GREEN），覆盖默认关闭零耦合、`uninitialized` / `ready` / `legacy` (v1/v2) / `unavailable` / 非隔离与符号链接拒写、三类受管标记不碰撞与防嵌套/重叠、卡片内保留标记拒写、`LF`/`CRLF` 保留、逐字节还原、零泄漏与联合预算边界；独立只读子代理审查（无 P0）后修复 1 P1（`UI_ASSETS` 补齐 `dynamic-profile.js`）、3 P2（`prune` 关闭态不读画像库、顶部区块移除多余空行、`--project --profile-home ""` 拒写）及 1 Nit（`blockDiff` 移除块空 `+ ` 行）。`npm.cmd run typecheck`、CLI + Antigravity 双目标 `npm.cmd run build`、`npm.cmd test`（**267/267** 通过，0 失败 / 0 跳过）与 `git diff --check` 全部通过。 |
+| 默认关闭与空区零泄漏预检 | 真实 `~/.tailor-profile/` 为 `version: 3`、`status: ready`；当 `activeUser=0 / activeAi=4 (1,558 B)` 时，对 `~/.dsh/AGENTS.md`、`~/.codex/AGENTS.md` 与缺失的 `~/.claude/CLAUDE.md` 执行 `sync --with-profile --dry-run` 均退出 `0` 并输出 `Profile sync (user): omitted (cards: none, 0 bytes)`，零泄漏 AI 区内容。 |
+| DSH / Codex 真实写入、幂等、`--check`、`doctor` 与脱敏审计 | 用户写入 1 张非敏感 `zone: "user"`（`cognition` 卡 `27 B`，渲染区块 `367 B`）后：DSH（`~/.dsh/AGENTS.md`）与 Codex（`~/.codex/AGENTS.md`）均通过 `--dry-run`（Rules 块无差异）→ 真实写入（`.tailor.bak` 备份存在）→ 二次同步 `Up to date` → `--with-profile --check` 通过 → `doctor --json` 返回 `ok: true`（`0 errors / 0 warnings`、`profile_status: "ok"`；DSH 联合 `12,985/65,536 B = 12,618 + 367`，Codex 联合 `3,158/65,536 B = 2,791 + 367`）。手写区与 Rules 块逐字节不变，目标文件与 `~/.tailor/events.jsonl` 新增 2 条 `sync.written` 均零泄漏（`leakedInTarget = 0`、`leakedInEvents = 0`，日志仅含 `status` / `cards` / `bytes` / `sha256`）。 |
+| DSH / Codex 新会话实测 | 双端新会话均正确读取 `zone: "user"` 的 `cognition` 说明，且未透出 4 条 `zone: "ai"` 内容；DSH 新会话明确区分 Rules / 旧版约定 / 宿主环境信息与 User profile 边界，并指出冲突时以当次直接指令为最高优先级。核验两份 `AGENTS.md` 内 `tailor-profile` 区块各仅 8 行、4 张 AI 卡片在区块内命中 `0/4`、`tailor-profile-ai` 区块数为 `0`。 |
+| `--remove-profile` 幂等清理与逐字节还原 | 对 DSH 与 Codex 执行 `--remove-profile --dry-run` → `--remove-profile` → 复跑 `Up to date` → `--remove-profile --check` → `doctor --json`（均恢复 `ok: true`、`0 errors / 0 warnings`、`profile_status: "off"`、`profile_block_bytes: 0`）。文件体积与 SHA-256 逐字节精确还原至同步前基线（DSH `12,619 B` / `681ea2ff...`，Codex `12,566 B` / `58964a0c...`）；`events.jsonl` 新增 2 条脱敏 `removed` 元数据（`leakedInEvents = 0`）。 |
+| `claude-code` 边界 | 本机不存在 `~/.claude/CLAUDE.md`，仅执行 `--with-profile --dry-run` 退出 `0`（`Profile sync (user): written (cards: cognition, 367 bytes)`），未新建真实文件；文件级写入/检查/移除回归已由 `test/profile-sync.test.mjs` 隔离覆盖。 |
+
+**未验证边界**：未在 DSH / Codex 新会话中额外追加反向指令对抗追问（用户确认不追问直接收尾）；未做 Claude Code 真实会话实测；阶段 2b（`zone: "ai"` 同步）尚未实现；Antigravity / DSH 已安装宿主插件副本未重装；分支尚未推送远端。
+
+## ZHE-12 v3 AI 自动画像提取协议与 P0 护栏修复验收
+
+2026-12-27，Windows、Node.js `v24.21.0`。提交 `e2061c7`（`backup/20261227-190238`）与 `b3577e1`（`backup/20261227-191452`）。借鉴 `mem0ai/mem0`（Apache-2.0，`main@01e7109`）核心四态提取与防串味思想，独立重构为 MIT 兼容的宿主侧本地协议（零外部 API、零新增运行时依赖）。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| 协议落盘与 P0 护栏修复 | 新增 [skills/tailor/PROFILE.md](../skills/tailor/PROFILE.md)，更新 [skills/tailor/SKILL.md](../skills/tailor/SKILL.md)（frontmatter 触发描述与路由入口）及 [docs/DYNAMIC_PROFILE.md](DYNAMIC_PROFILE.md) 交叉引用；修复 `src/dynamic-profile.ts` 三项 P0 缺陷：G-1 收紧 `IMPLICIT_AI_DIRECTIVE_VOICE` 单字 `应` 负向前瞻（消除 `AI 应用` / `AI 应对` / `AI 应急` 误杀）、G-2 `objectiveBasis` 校验 `SELF_EVIDENCE` 前补齐 `.normalize('NFKC')`、G-3 `EXPLICIT_DIRECTIVE_VOICE` 放行英文完成时 `has/have/had never run/read/put`。 |
+| 自动化回归与全局 CLI 冒烟 | `npm.cmd run typecheck`、`npm.cmd run build`（`tsconfig.json` + `tsconfig.antigravity.json`）、`npm.cmd test` **250/250** 通过（0 失败、0 跳过；含 `test/dynamic-profile.test.mjs` P0 正反回归与 `test/skill.test.mjs` `PROFILE.md` 样例闭环测试）。核验全局 `tailor.cmd`（`0.4.0`）直指本仓库 `dist/cli.js`，并在临时目录通过 G-1/G-2/G-3 实测冒烟。 |
+| Skill 同步 | 执行 `tailor.cmd install-skill --force` 同步至 `~/.agents/skills/tailor/`，复核 `PILOT.md` / `PROFILE.md` / `REFLECT.md` / `SKILL.md` **4/4** 文件名与 SHA-256 完全一致（无多余或缺失文件）。 |
+| 真实新会话隔离多轮观察 | 使用独立隔离目录 `--profile-home ~/.tailor-profile-obs`（验收后已清理），在全新会话中实测通过：① 跨会话读取与持久化；② `ADD` 客观陈述句与术语保真（保留 `AI 应用`、`Windows PowerShell 5.1`、`Kubernetes`）；③ `NONE` 同义防抖动与防回声（`background` 保持 `revision=1 / history=0`）；④ 红线过滤（指令与人格标签未写入 `boundaries`，仅落客观关注点 `51 B`）；⑤ `UPDATE` 过渡保留与防串味 `basis`（`background` 升至 `revision=2`、`history=1 ["ai-updated"]`、`189 B`，`basis` `143 B` 仅记本轮事实）；⑥ `nudge >= 3` 末尾轻提示与 `ack-nudge` 归零（`updatesSinceAck=0`、`lastNotifiedAt` 已记录）；⑦ 单句 `DELETE`（`PENDING_USER_CLEAR`，`boundaries` 保持 `revision=1 / history=0`，零 `ai-clear` 越权、零占位文案）。 |
+| 受保护基线零改动 | 终态核验 `ACTIVE_USER_ZERO=true`；`~/.tailor-profile/dynamic-profile.json`、`~/.tailor/rules/*`（`11/11`）与 `~/.agents/skills/tailor/*` SHA-256 零变化；观察期间 `~/.tailor/events.jsonl` 零新增（`delta=0`）。 |
+
+**未验证边界**：真实长段落触达 `600 B` 单区 / `1,800 B` AI 总池在线压缩与多句卡部分删除未在实机压测（字节硬顶与双池隔离已由 `250/250` 离线单测覆盖）；P1 护栏扩词表与阶段 2 `tailor sync` 画像同步区块未触碰。
+
 ## v0.4.0 发布验收与打包核验
 
 2026-12-26，Windows、Node.js `v24.21.0`。基于已合入 `origin/main` 的 PR #2（`ab654a0` / `18f03ce`），叠加 `f044b5b`、`671023b`、`bc58f96` 与本轮 `v0.4.0` 发布定稿提交，按方案 A 完成正式发布收尾。

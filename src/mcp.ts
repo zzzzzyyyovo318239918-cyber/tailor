@@ -8,8 +8,10 @@ import {
   DYNAMIC_PROFILE_PANEL_ACTIONS,
   PROFILE_CONFLICT,
 } from './dynamic-profile.js';
+import { setPanelCandidate } from './panel-candidate.js';
 import { setPanelProfile } from './panel-profile.js';
 import { setPanelRule } from './panel-rule.js';
+import { runPanelSync, type PanelSyncResult } from './panel-sync.js';
 import { VERSION } from './index.js';
 import { configPath } from './store.js';
 import { buildUiState, type UiState } from './ui.js';
@@ -100,8 +102,22 @@ function supportsFullPage(capabilities: unknown): boolean {
 // Antigravity rejects dots in tool names. Keep the Codex contract unchanged.
 function toolNames(antigravity: boolean) {
   return antigravity
-    ? { open: 'tailor_open', refresh: 'tailor_refresh', set: 'tailor_set_rule', setProfile: 'tailor_set_profile' }
-    : { open: 'tailor.open', refresh: 'tailor.refresh', set: 'tailor.setRule', setProfile: 'tailor.setProfile' };
+    ? {
+        open: 'tailor_open',
+        refresh: 'tailor_refresh',
+        set: 'tailor_set_rule',
+        setProfile: 'tailor_set_profile',
+        resolveCandidate: 'tailor_resolve_candidate',
+        syncHosts: 'tailor_sync_hosts',
+      }
+    : {
+        open: 'tailor.open',
+        refresh: 'tailor.refresh',
+        set: 'tailor.setRule',
+        setProfile: 'tailor.setProfile',
+        resolveCandidate: 'tailor.resolveCandidate',
+        syncHosts: 'tailor.syncHosts',
+      };
 }
 
 function dashboardTools(antigravity: boolean, resourceUri: string): Record<string, unknown>[] {
@@ -168,6 +184,43 @@ function dashboardTools(antigravity: boolean, resourceUri: string): Record<strin
           capability: { type: 'string' },
         },
         required: ['action', 'card', 'baseRevision', 'explicitConfirmation', 'capability'],
+        additionalProperties: false,
+      },
+      annotations: { ...readOnly, readOnlyHint: false },
+      _meta: { ui: { visibility: ['app'] } },
+    },
+    {
+      name: names.resolveCandidate,
+      title: 'Confirm or reject a pending candidate',
+      description: 'Confirm (with mandatory conflict decision when conflicts exist) or reject one pending candidate after explicit user confirmation.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['confirm', 'reject'] },
+          id: { type: 'string', pattern: '^c-[0-9]+$' },
+          updated: { type: 'string' },
+          explicitConfirmation: { type: 'boolean', const: true },
+          decision: { type: 'string', enum: ['supersede', 'keep-both'] },
+          targets: { type: 'array', items: { type: 'string', pattern: '^r-[0-9]+$' } },
+          capability: { type: 'string' },
+        },
+        required: ['action', 'id', 'updated', 'explicitConfirmation', 'capability'],
+        additionalProperties: false,
+      },
+      annotations: { ...readOnly, readOnlyHint: false },
+      _meta: { ui: { visibility: ['app'] } },
+    },
+    {
+      name: names.syncHosts,
+      title: 'Sync global host files',
+      description: 'Write Tailor managed blocks to configured global host instruction files after explicit user confirmation.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          explicitConfirmation: { type: 'boolean', const: true },
+          capability: { type: 'string' },
+        },
+        required: ['explicitConfirmation', 'capability'],
         additionalProperties: false,
       },
       annotations: { ...readOnly, readOnlyHint: false },
@@ -313,6 +366,49 @@ function bridgeScript(stateJson: string, version: string, antigravity = false, c
       throw new Error(failure);
     });
   };
+  window.__tailorResolveCandidate = function (change) {
+    if (!switchCapability || !change || change.explicitConfirmation !== true) {
+      return Promise.reject(new Error('Refresh to verify candidate status.'));
+    }
+    var args = Object.assign(Object.create(null), change, { capability: switchCapability });
+    return ensureInit().then(function () {
+      return request('tools/call', {
+        name: '${toolNames(antigravity).resolveCandidate}',
+        arguments: args
+      });
+    }).then(function (result) {
+      if (!result || result.isError || !result.structuredContent) {
+        var msg = result && result.content && result.content[0] && result.content[0].text;
+        throw new Error(msg || 'Refresh to verify candidate status.');
+      }
+      embeddedState = result.structuredContent;
+      return embeddedState;
+    });
+  };
+  window.__tailorSyncHosts = function () {
+    if (!switchCapability) {
+      return Promise.reject(new Error('Refresh before syncing hosts.'));
+    }
+    return ensureInit().then(function () {
+      return request('tools/call', {
+        name: '${toolNames(antigravity).syncHosts}',
+        arguments: { explicitConfirmation: true, capability: switchCapability }
+      });
+    }).then(function (result) {
+      if (!result || result.isError || !result.structuredContent) {
+        var msg = result && result.content && result.content[0] && result.content[0].text;
+        throw new Error(msg || 'Sync failed.');
+      }
+      embeddedState = result.structuredContent;
+      return {
+        state: embeddedState,
+        result: (result._meta && result._meta.syncResult) || {
+          ok: !(embeddedState && embeddedState.sync && embeddedState.sync.needsSync),
+          targets: []
+        }
+      };
+    });
+  };
   window.__tailorLoadState = function () {
     return ensureInit().then(function () {
       return request('tools/call', { name: '${toolNames(antigravity).refresh}', arguments: {} });
@@ -389,7 +485,7 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
             serverInfo: { name: MCP_SERVER_NAME, version },
             instructions: antigravity
               ? (dashboard ? 'Open the Tailor dashboard from Plugins.' : fallback)
-              : 'Open and refresh are read-only. The dashboard supports rule switches and user-confirmed profile card actions.',
+              : 'Open and refresh are read-only. The dashboard supports explicit rule switches, candidate confirmation/rejection, isolated profile edits, and one-click global host sync.',
           },
         };
       }
@@ -403,7 +499,14 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
         if (typeof name !== 'string' || name === '') {
           return errorResponse(id, -32602, 'tools/call requires a tool name.');
         }
-        if (name !== names.open && name !== names.refresh && name !== names.set && name !== names.setProfile) {
+        if (
+          name !== names.open &&
+          name !== names.refresh &&
+          name !== names.set &&
+          name !== names.setProfile &&
+          name !== names.resolveCandidate &&
+          name !== names.syncHosts
+        ) {
           return errorResponse(id, -32602, `Unknown tool "${name}".`);
         }
         if (params.arguments !== undefined && !isRecord(params.arguments)) {
@@ -415,6 +518,7 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
           return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: 'Tailor dashboard.' }] } };
         }
         try {
+          let syncResult: PanelSyncResult | undefined;
           if (name === names.set) {
             const args = params.arguments;
             if (!capability || !isRecord(args) || args.capability !== capability || Object.keys(args).length !== 4) {
@@ -431,6 +535,24 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
             }
             const { capability: _, ...payload } = args;
             setPanelProfile(options.env, options.cwd, payload, Date.now(), options.home);
+          } else if (name === names.resolveCandidate) {
+            const args = params.arguments;
+            if (!capability || !isRecord(args) || args.capability !== capability) {
+              return errorResponse(id, -32602, 'Invalid candidate request. Reopen the dashboard.');
+            }
+            if (Buffer.byteLength(JSON.stringify(args)) > 4096) {
+              return errorResponse(id, -32602, 'Candidate request too large.');
+            }
+            const { capability: _, ...payload } = args;
+            setPanelCandidate(options.home, payload);
+          } else if (name === names.syncHosts) {
+            const args = params.arguments;
+            if (!capability || !isRecord(args) || args.capability !== capability || Object.keys(args).length !== 2) {
+              return errorResponse(id, -32602, 'Invalid sync request. Reopen the dashboard.');
+            }
+            syncResult = runPanelSync(options.home, options.env, options.cwd, {
+              explicitConfirmation: args.explicitConfirmation,
+            });
           }
           const state = readState();
           const refreshSession = !antigravity && name === names.refresh;
@@ -442,7 +564,11 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
               content: [{ type: 'text', text: summarizeState(state) }],
               structuredContent: state,
               isError: false,
-              _meta: { ui: { resourceUri }, ...(refreshSession && { switchCapability: capability }) },
+              _meta: {
+                ui: { resourceUri },
+                ...(refreshSession && { switchCapability: capability }),
+                ...(syncResult !== undefined && { syncResult }),
+              },
             },
           };
         } catch (error) {

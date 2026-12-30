@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { homeDir } from './store.js';
 
 export const SKILL_NAME = 'tailor';
+export const SKILL_FILES = ['SKILL.md', 'PROFILE.md'] as const;
 
 export interface InstallSkillOptions {
   env: NodeJS.ProcessEnv;
@@ -17,6 +18,7 @@ export interface InstallSkillResult {
   target: string;
   source: string;
   replaced: boolean;
+  files: string[];
 }
 
 export function bundledSkillDir(): string {
@@ -38,8 +40,14 @@ export function installSkill(options: InstallSkillOptions): InstallSkillResult {
       `Bundled Tailor skill was not found at ${sourceDir}. Build or reinstall the package, then retry.`,
     );
   }
+  const filesToInstall = SKILL_FILES.filter((file) => fs.existsSync(path.join(sourceDir, file)));
+  if (!filesToInstall.includes('SKILL.md')) {
+    throw new Error(
+      `Bundled Tailor skill was not found at ${sourceDir}. Build or reinstall the package, then retry.`,
+    );
+  }
   const target = path.join(resolveAgentsHome(options.env, options.cwd), 'skills', SKILL_NAME);
-  const existed = fs.existsSync(target);
+  const existed = fs.lstatSync(target, { throwIfNoEntry: false }) !== undefined;
   if (existed && options.force !== true) {
     throw new Error(
       `Tailor skill is already installed at ${target}. Use "tailor install-skill --force" to replace it.`,
@@ -47,9 +55,12 @@ export function installSkill(options: InstallSkillOptions): InstallSkillResult {
   }
   fs.mkdirSync(path.dirname(target), { recursive: true });
   if (existed) fs.rmSync(target, { recursive: true, force: true });
-  fs.cpSync(sourceDir, target, { recursive: true });
+  fs.mkdirSync(target, { recursive: true });
+  for (const file of filesToInstall) {
+    fs.copyFileSync(path.join(sourceDir, file), path.join(target, file));
+  }
   if (!fs.existsSync(path.join(target, 'SKILL.md'))) {
     throw new Error(`Failed to install the Tailor skill at ${target}: SKILL.md is missing after copying.`);
   }
-  return { target, source: sourceDir, replaced: existed };
+  return { target, source: sourceDir, replaced: existed, files: [...filesToInstall] };
 }

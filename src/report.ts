@@ -49,6 +49,11 @@ export interface GrowthData {
   corrections_total: number;
   recurrences: number;
   recurrence_rate: number | null;
+  by_source: {
+    user_corrections: number;
+    user_recurrences: number;
+    self_review_gaps: number;
+  };
   previous_window: {
     corrections_total: number;
     recurrences: number;
@@ -158,6 +163,9 @@ export function buildReport(options: BuildReportOptions): ReportData {
   const syncMap = new Map<string, SyncTargetSummary>();
   let correctionsTotal = 0;
   let recurrences = 0;
+  let userCorrections = 0;
+  let userRecurrences = 0;
+  let selfReviewGaps = 0;
   let previousCorrections = 0;
   let previousRecurrences = 0;
   const recurrenceByRule = new Map<string, number>();
@@ -171,8 +179,15 @@ export function buildReport(options: BuildReportOptions): ReportData {
 
     if (type === 'correction.observed') {
       const ruleId = typeof event.rule_id === 'string' && event.rule_id.trim() !== '' ? event.rule_id : null;
+      const isSelfReview = event.source === 'self-review';
       if (inWindow) {
         correctionsTotal += 1;
+        if (isSelfReview) {
+          selfReviewGaps += 1;
+        } else {
+          userCorrections += 1;
+          if (ruleId !== null) userRecurrences += 1;
+        }
         if (ruleId !== null) {
           recurrences += 1;
           recurrenceByRule.set(ruleId, (recurrenceByRule.get(ruleId) ?? 0) + 1);
@@ -306,6 +321,11 @@ export function buildReport(options: BuildReportOptions): ReportData {
     corrections_total: correctionsTotal,
     recurrences,
     recurrence_rate: recurrenceRate,
+    by_source: {
+      user_corrections: userCorrections,
+      user_recurrences: userRecurrences,
+      self_review_gaps: selfReviewGaps,
+    },
     previous_window: {
       corrections_total: previousCorrections,
       recurrences: previousRecurrences,
@@ -399,6 +419,9 @@ export function formatReportMarkdown(report: ReportData): string {
   lines.push(`> ${report.growth.scope_note}`);
   lines.push('');
   lines.push(`- Corrections recorded in window: ${report.growth.corrections_total}`);
+  lines.push(
+    `- Breakdown: ${report.growth.by_source.user_corrections} user correction(s) (${report.growth.by_source.user_recurrences} recurring) · ${report.growth.by_source.self_review_gaps} AI self-review execution gap(s)`,
+  );
   lines.push(`- Recurrences (correction matched an active rule id): ${report.growth.recurrences}`);
   lines.push(
     `- Recurrence rate: ${

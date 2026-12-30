@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import {
   listCandidates,
   listLegacy,
@@ -9,7 +10,17 @@ import {
   samePath,
   scopeKey,
 } from './store.js';
-import { BLOCK_BUDGET_BYTES, renderManagedBlock, resolveTargetPath } from './sync.js';
+import {
+  AGY_BLOCK_BUDGET_BYTES,
+  BLOCK_BUDGET_BYTES,
+  renderManagedBlock,
+  resolveTargetPath,
+} from './sync.js';
+import {
+  inspectManagedBlocks,
+  loadProfileZonesForSync,
+  renderProfileBlock,
+} from './profile-sync.js';
 import type { Category, Scope } from './types.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -21,6 +32,8 @@ export const PRUNE_THRESHOLDS = {
   max_active_rules: 50,
   dsh_block_budget_bytes: BLOCK_BUDGET_BYTES,
   dsh_block_warn_bytes: Math.ceil(BLOCK_BUDGET_BYTES * 0.8),
+  antigravity_block_budget_bytes: AGY_BLOCK_BUDGET_BYTES,
+  antigravity_block_warn_bytes: Math.ceil(AGY_BLOCK_BUDGET_BYTES * 0.8),
 } as const;
 
 export const PRUNE_SCOPE_NOTE =
@@ -28,7 +41,7 @@ export const PRUNE_SCOPE_NOTE =
 
 const SUGGESTIONS = {
   high_recurrence:
-    'Review each rule with repeated corrections: rewrite or split it, or disable it with `tailor disable <rule-id>` after the user confirms.',
+    'Review each rule with repeated corrections: rewrite or split it, enforce it via a mechanical check (hook, lint, or test) instead of prose alone, or disable it with `tailor disable <rule-id>` after the user confirms.',
   pending_candidates:
     'Resolve stale candidates with `tailor confirm <candidate-id>` or `tailor reject <candidate-id>`.',
   near_duplicates:
@@ -71,7 +84,7 @@ export interface NearDuplicateSuggestion {
 }
 
 export interface BudgetSuggestion {
-  kind: 'active_rules' | 'dsh_global_block';
+  kind: 'active_rules' | 'dsh_global_block' | 'antigravity_global_block';
   current: number;
   threshold: number;
   message: string;
@@ -95,6 +108,8 @@ export interface PruneReport {
     max_active_rules: number;
     dsh_block_warn_bytes: number;
     dsh_block_budget_bytes: number;
+    antigravity_block_warn_bytes: number;
+    antigravity_block_budget_bytes: number;
   };
   high_recurrence: PruneBucket<RecurrenceSuggestion>;
   pending_candidates: PruneBucket<PendingCandidateSuggestion>;
@@ -108,6 +123,7 @@ export interface BuildPruneOptions {
   now?: Date;
   env?: NodeJS.ProcessEnv;
   cwd?: string;
+  profileHome?: string | null;
 }
 
 function normalizeForDuplicate(text: string): string {
@@ -142,7 +158,7 @@ function scopeLabel(scope: Scope, projectPath: string | null): string {
 }
 
 export function buildPruneReport(options: BuildPruneOptions): PruneReport {
-  loadConfig(options.home);
+  const config = loadConfig(options.home);
   const days = options.days ?? PRUNE_THRESHOLDS.default_candidate_days;
   if (!Number.isInteger(days) || days <= 0) {
     throw new Error('--days must be a positive integer.');
@@ -261,20 +277,85 @@ export function buildPruneReport(options: BuildPruneOptions): PruneReport {
       message: `Active rules: ${activeRules.length} (> ${PRUNE_THRESHOLDS.max_active_rules}). Consider folding or pruning redundant rules.`,
     });
   }
-  const dshTarget = resolveTargetPath(options.home, 'dsh', env, cwd);
   const globalRules = activeRules.filter((doc) => doc.meta.scope === 'global');
-  const globalLegacy = listLegacy(options.home).filter(
-    (pack) => pack.meta.scope === 'global' && !samePath(pack.meta.source_path, dshTarget),
-  );
-  const dshBlock = renderManagedBlock({ rules: globalRules, legacy: globalLegacy, env });
-  const dshBlockBytes = Buffer.byteLength(dshBlock, 'utf8');
-  if (dshBlockBytes >= PRUNE_THRESHOLDS.dsh_block_warn_bytes) {
-    const percent = ((dshBlockBytes / PRUNE_THRESHOLDS.dsh_block_budget_bytes) * 100).toFixed(1);
+  const allGlobalLegacy = listLegacy(options.home).filter((pack) => pack.meta.scope === 'global');
+  const checkUserProfile = config.profile_sync?.user === true;
+  const checkAiProfile = config.profile_sync?.ai === true;
+  const loadedProfile =
+    checkUserProfile || checkAiProfile
+      ? loadProfileZonesForSync({
+          profileHome: options.profileHome ?? null,
+          env,
+          cwd,
+          formalHome: options.home,
+        })
+      : null;
+
+  const measureGlobalBlockBytes = (target: 'dsh' | 'antigravity'): { file: string; bytes: number; exists: boolean } => {
+    const targetFile = resolveTargetPath(options.home, target, env, cwd, config);
+    const targetLegacy = allGlobalLegacy.filter((pack) => !samePath(pack.meta.source_path, targetFile));
+    let existingUserBytes = 0;
+    let existingAiBytes = 0;
+    let newline = '\n';
+    const exists = fs.existsSync(targetFile);
+    if (exists) {
+      try {
+        const raw = fs.readFileSync(targetFile, 'utf8');
+        newline = raw.includes('\r\n') ? '\r\n' : '\n';
+        const blocks = inspectManagedBlocks(raw, targetFile);
+        if (blocks.userProfile) existingUserBytes = Buffer.byteLength(blocks.userProfile.block, 'utf8');
+        if (blocks.aiProfile) existingAiBytes = Buffer.byteLength(blocks.aiProfile.block, 'utf8');
+      } catch {
+        // Keep prune strictly read-only and non-throwing on corrupt target markers.
+      }
+    }
+    const blockText = renderManagedBlock({ rules: globalRules, legacy: targetLegacy, env, newline });
+    const rulesBytes = Buffer.byteLength(blockText, 'utf8');
+    let userProfileBytes = existingUserBytes;
+    let aiProfileBytes = existingAiBytes;
+    if (loadedProfile && loadedProfile.status === 'ready') {
+      if (checkUserProfile) {
+        try {
+          const rendered = renderProfileBlock('user', loadedProfile.userCards, newline);
+          userProfileBytes = rendered !== null ? Buffer.byteLength(rendered, 'utf8') : existingUserBytes;
+        } catch {
+          userProfileBytes = existingUserBytes;
+        }
+      }
+      if (checkAiProfile) {
+        try {
+          const rendered = renderProfileBlock('ai', loadedProfile.aiCards, newline);
+          aiProfileBytes = rendered !== null ? Buffer.byteLength(rendered, 'utf8') : existingAiBytes;
+        } catch {
+          aiProfileBytes = existingAiBytes;
+        }
+      }
+    }
+    return { file: targetFile, bytes: rulesBytes + userProfileBytes + aiProfileBytes, exists };
+  };
+
+  const dshMeasure = measureGlobalBlockBytes('dsh');
+  if (dshMeasure.bytes >= PRUNE_THRESHOLDS.dsh_block_warn_bytes) {
+    const percent = ((dshMeasure.bytes / PRUNE_THRESHOLDS.dsh_block_budget_bytes) * 100).toFixed(1);
     budget.push({
       kind: 'dsh_global_block',
-      current: dshBlockBytes,
+      current: dshMeasure.bytes,
       threshold: PRUNE_THRESHOLDS.dsh_block_warn_bytes,
-      message: `DSH global managed block is ${dshBlockBytes} bytes (${percent}% of the ${PRUNE_THRESHOLDS.dsh_block_budget_bytes}-byte budget; warning at ${PRUNE_THRESHOLDS.dsh_block_warn_bytes} bytes).`,
+      message: `DSH global managed block is ${dshMeasure.bytes} bytes (${percent}% of the ${PRUNE_THRESHOLDS.dsh_block_budget_bytes}-byte budget; warning at ${PRUNE_THRESHOLDS.dsh_block_warn_bytes} bytes).`,
+    });
+  }
+
+  const agyMeasure = measureGlobalBlockBytes('antigravity');
+  if (
+    (agyMeasure.exists || config.sync_targets?.includes('antigravity')) &&
+    agyMeasure.bytes >= PRUNE_THRESHOLDS.antigravity_block_warn_bytes
+  ) {
+    const percent = ((agyMeasure.bytes / PRUNE_THRESHOLDS.antigravity_block_budget_bytes) * 100).toFixed(1);
+    budget.push({
+      kind: 'antigravity_global_block',
+      current: agyMeasure.bytes,
+      threshold: PRUNE_THRESHOLDS.antigravity_block_warn_bytes,
+      message: `Antigravity global managed block is ${agyMeasure.bytes} bytes (${percent}% of the ${PRUNE_THRESHOLDS.antigravity_block_budget_bytes}-byte budget; warning at ${PRUNE_THRESHOLDS.antigravity_block_warn_bytes} bytes).`,
     });
   }
 
@@ -291,6 +372,8 @@ export function buildPruneReport(options: BuildPruneOptions): PruneReport {
       max_active_rules: PRUNE_THRESHOLDS.max_active_rules,
       dsh_block_warn_bytes: PRUNE_THRESHOLDS.dsh_block_warn_bytes,
       dsh_block_budget_bytes: PRUNE_THRESHOLDS.dsh_block_budget_bytes,
+      antigravity_block_warn_bytes: PRUNE_THRESHOLDS.antigravity_block_warn_bytes,
+      antigravity_block_budget_bytes: PRUNE_THRESHOLDS.antigravity_block_budget_bytes,
     },
     high_recurrence: { items: highRecurrence, suggestion: SUGGESTIONS.high_recurrence },
     pending_candidates: { items: pendingCandidates, suggestion: SUGGESTIONS.pending_candidates },
@@ -328,7 +411,7 @@ export function formatPruneMarkdown(report: PruneReport): string {
   lines.push(`- Window: \`${report.window_start}\` → \`${report.window_end}\``);
   lines.push(`- Generated: \`${report.generated_at}\``);
   lines.push(
-    `- Thresholds: recurrence >= ${report.thresholds.recurrence_min}; stale candidates > ${report.thresholds.candidate_days} day(s); near-duplicate Jaccard >= ${report.thresholds.near_duplicate_jaccard}; active rules > ${report.thresholds.max_active_rules}; DSH global block warning >= ${report.thresholds.dsh_block_warn_bytes} bytes (${report.thresholds.dsh_block_budget_bytes}-byte budget)`,
+    `- Thresholds: recurrence >= ${report.thresholds.recurrence_min}; stale candidates > ${report.thresholds.candidate_days} day(s); near-duplicate Jaccard >= ${report.thresholds.near_duplicate_jaccard}; active rules > ${report.thresholds.max_active_rules}; DSH global block warning >= ${report.thresholds.dsh_block_warn_bytes} bytes (${report.thresholds.dsh_block_budget_bytes}-byte budget); Antigravity global block warning >= ${report.thresholds.antigravity_block_warn_bytes} bytes (${report.thresholds.antigravity_block_budget_bytes}-byte budget)`,
   );
   lines.push('');
 

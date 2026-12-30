@@ -1,6 +1,6 @@
 # Tailor 产品计划
 
-v0.4.0 已发布。Tailor 把用户确认的纠正整理成可审计、可迁移的个人规则。当前「成长性 AI」里程碑覆盖 ZHE-11 主动复盘（L1/L2/L3 冻结与首轮 8/8 只读试点已纳入 `v0.4.0`；校准后二轮复测待执行）和 ZHE-12 动态画像（v3 隔离双区画像已纳入 `v0.4.0`；阶段 2 同步区块契约已定稿待实现）。见[工作队列](ISSUES.md#当前规划)。
+v0.4.0 已发布，当前分支正在推进「**瘦身清理 + 跨端成长闭环**」（2026-12-30 用户批准契约）：① 清理 5 类非核心/休眠模块（`schedule`/`dispatch`、L1 `closeout` + L3 `trial-*`、L2 `learning-*`/`pilot`/`reflect`、`claude-plugin/`、旧 `tailor profile` 与 `UiState.profile`）；② 打通三端对等同步（扩展 `SourceAgent` 为 `manual|dsh|codex|antigravity|claude-code`，新增 `antigravity` 目标 `~/.gemini/config/GEMINI.md` 及 `24,000 B` 独立预算、`tailor sync --all` 与 `--set-profile-sync` 持久化开关）；③ 三端原生面板升级至 **UI v1.9**（新增「候选确认/驳回」与「一键同步到宿主」两项受控操作及高复发机械护栏提醒，Web `tailor ui` 严格只读）；④ 打通 ZHE-11 轻量收尾 `self-review` 四向分流（`RuleSource.kind` 扩展 `self-review`、`CorrectionSource` 扩展 `self-review`、在 `skills/tailor/SKILL.md` 内聚静默收尾协议）。见[工作队列](ISSUES.md#当前规划)。
 
 ## ZHE-11
 
@@ -648,7 +648,11 @@ tailor prune [--days 30] [--json]
 6. **不做**：任何写操作、自动刷新轮询、`tailor ui` 服务自动启动、额外命令/设置页面/侧栏入口、遥测、外部网络请求、桌面壳、新的数据/事件类型；与其它只读面板同属只读边界，任何写能力需另行评审。
 7. 验收：`claude plugin validate claude-plugin/plugins/tailor` 通过（Claude Code CLI `2.1.355`，装到临时目录验证）；`claude plugin test`（在 `claude-plugin/plugins/tailor` 下运行）13/13 通过——注册 `/tailor`、命令触发 `tailor ui --json` 并打开 Pane、band 入口按钮（terminal/desktop 渲染与提示文本、按 `open-tailor` 触发、宿主问卷让出 band、pre-2.1.323 共享 band 兼容）、terminal 面同一投影、desktop 面各标签图形（Svg 数量与 `alt` 摘要、SVG 内容含状态数据、规则搜索后图表随过滤更新、desktop 标签按钮 variant、总览行动按钮切页）、规则搜索/过滤、读取失败与重试、非法 JSON、Windows `cmd.exe` 回退、两条启动路径都失败时的提示；覆盖 terminal 与 desktop 两种 surface；夹具脱敏。Tailor 自身 `npm.cmd run build`、`npm test` 82/82 通过（含 `ui --json` 测试）。**真机**：2026-12-22 用户 Claude Desktop Code 标签页（自带 Claude Code `2.1.354`）真实会话验证了文字版 Pane 与 `7: 打开 Tailor 面板` 入口（用户截图）；图形化与滚动实测见[T-31 验收](ACCEPTANCE.md#t-31-claude-desktop-图形与滚动)。已知限制：需 `tailor` 在 PATH 且 `tailor ui --json` 可运行、终端/Desktop/VS Code 版本要求如上、`claude -p` 不绘制、band 在宿主问卷占用或被折叠时不显示入口；终端无 `Svg`，仍为文字布局。
 
-### 12.8 UI 需求基线（2026-12-22 定稿）
+### 12.8 UI 需求基线（2026-12-22 定稿，2026-12-30 升至 v1.9）
+
+**UI v1.9（2026-12-30，用户批准，P0，瘦身清理 + 跨端成长闭环）**。按 UI-R-12 登记：① 退役并移除已停更的 `claude-plugin/` 与撞名旧命令 `tailor profile` / `UiState.profile`，「个人 AI 说明书」页统一只展示 `dynamic_profile` 双区动态画像，冻结 SVG 图表复杂度；② 扩展跨主力三端对等同步（`SourceAgent` 含 `codex` / `antigravity` / `claude-code`，新增 `antigravity` 全局目标 `~/.gemini/config/GEMINI.md` 及 `24,000` UTF-8 字节预算、`tailor sync --all` 与持久化 `--set-profile-sync` 开关）；③ DSH、Codex、Antigravity 三端原生面板升级为「拍板 + 一键生效控制台」，在 T-34 规则开关和 ZHE-12 v3 双区画像之外，新增 **待定候选确认/驳回**（`src/panel-candidate.ts`，存在冲突必须显式裁决）与 **显式一键同步全局宿主**（`src/panel-sync.ts`，顶部显示同步漂移 `needsSync` 与漂移目标列表），并在窗口内复发/漏执行 ≥ 2 次的规则上标注机械护栏提醒；**Web 面板 `tailor ui` 保持严格只读（GET-only，POST 一律 405）**；④ 打通 ZHE-11 轻量收尾 `self-review` 四向分流（`RuleSource.kind` 与 `CorrectionSource` 均扩展 `self-review`，`SKILL.md` 内聚两步预检与四向分流，AI 仅能静默写入候选或漏执行事件，永不自动 `add`）。
+
+**UI v1.8（2026-12-28，用户确认，P1）**。按 UI-R-12 登记四端五页内联 SVG、独立配额分卡展示与同卡同区相邻版本 Diff，见[基线 §5.4–5.5](UI_REQUIREMENTS.md#54-图形化与回退ui-r-07ui-r-08)。仅消费现有 `UiState`，保留原文和本区草稿回退，不扩大写权限。Web 只读，Claude 冻结，四端实机另验。
 
 **T-34（v1.3，用户确认）** DSH、Codex、Antigravity 原生面板增加中英文选择和逐条规则开关。以下只读限制对这三端仅放开用户显式启停已确认规则及对应事件记录。同步仍单独执行，Web 保持只读。
 
@@ -660,7 +664,7 @@ tailor prune [--days 30] [--json]
 
 > 一句话：**Tailor 的 UI 必须原生地融入用户正在使用的每个 AI 宿主——打开即见、界面干净、图形化可读、只读可信，并最终做到装一份 Tailor 自动加载与宿主匹配的界面。**
 
-1. 全部面板与后续 UI 工作以 [docs/UI_REQUIREMENTS.md](UI_REQUIREMENTS.md)（v1.7，2026-12-26；v1.5/v1.6 已闭环，v1.7 已实现并通过三端实机验收）为需求基线。实现细节见 §12.1–§12.7 和 §12.9。两者不一致时先更新文档，再改实现。
+1. 全部面板与后续 UI 工作以 [docs/UI_REQUIREMENTS.md](UI_REQUIREMENTS.md)（v1.8，2026-12-28）为需求基线。实现细节见 §12.1–§12.7 和 §12.9。两者不一致时先更新文档，再改实现。
 2. 需求清单（编号、验收标准与来源追溯见需求文档 §4–§5、§5.9）：
    - **P0 必须**：UI-R-01 原生可见入口；UI-R-02 面板用户零手动启动；UI-R-03 干净嵌入（无宿主聊天输入条、无遮挡）；UI-R-04 长页面滚动到底、内容不截断；UI-R-05 统一五标签信息架构；UI-R-09 只读/本地/零外部资源/零新增依赖/无前端构建/不手改宿主配置；UI-R-10 单一 `UiState` 口径。
    - **P1 应当**：UI-R-06 搜索/过滤/刷新/重试/不轮询；UI-R-07 富界面图形化（KPI 卡、环图、条形/堆叠条、进度条等，带文字摘要）；UI-R-08 终端文字回退；UI-R-11 一份安装、跨宿主自动匹配（v1.1，T-30）；UI-R-12 需求变更管理。

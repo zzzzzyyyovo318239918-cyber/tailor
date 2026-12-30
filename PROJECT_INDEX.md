@@ -1,17 +1,17 @@
 # Tailor 项目入口
 
-Tailor 将用户确认的纠正整理成可追溯、可迁移的个人规则。先读 [固定约定](AGENTS.md)，再按任务打开专题。
+Tailor 将用户确认的纠正与 AI 自查候选整理成可追溯、可迁移的个人规则与双区动态画像，同步到主力多端 AI 宿主。先读 [固定约定](AGENTS.md)，再按任务打开专题。
 
-- 版本以 [package.json](package.json) 和 [CLI 版本常量](src/index.ts) 为准，当前为 `0.4.0`（v0.4.0 已发布）。包含原生面板、只读 Web 面板和本地调度预览。
-- **ZHE-11 的 L1/L2/L3 已冻结；8/8 最小真实只读观察已达 `green`。** L1 [验收与限制](docs/ACCEPTANCE.md#l1-结项)、[L2](docs/LEARNING.md#任务三验收与冻结)、[L3](docs/TRIAL.md#l3-05-评估与审计验收) 保持冻结。2026-12-25 在 Antigravity 完成 [8/8 只读试点](docs/PILOT.md#首轮实证结果2026-12-2588-antigravity)（准确率 92.3%、误报率 7.7%、漏识别率 14.3%、正式库零改动），接手读[当前任务](docs/context/NOW.md)和[规划顺序](docs/ISSUES.md#当前规划)。
-- 四端通过隔离安装。[T-33](docs/ACCEPTANCE.md#t-33-antigravity-app-全页插件) Windows 标准位置 agy 首装及重复验证通过，保留已有异版。DSH 侧栏和 Codex 设置页已通过 [T-32 交互回归](docs/ACCEPTANCE.md#t-32-三端面板交互)。
-- T-34 规则开关和双语界面已通过 [DSH、Antigravity 双端 v0.3.0 实机验收](docs/ACCEPTANCE.md#双端-v030-实机验收)，用户确认 Codex 设置页、规则启停和双语切换通过。开关仅更新本地规则与事件，同步单独执行。
-- [UI 需求基线](docs/UI_REQUIREMENTS.md) §6 记录宿主验证范围。Claude 插件 `0.2.1` 在 Windows Desktop 新会话通过图形与滚动[验收](docs/ACCEPTANCE.md#t-31-claude-desktop-图形与滚动)（专项已停止开发，冻结只读存量，不纳入后续实机验收）。
-- **当前里程碑 · [ZHE-12 v3 / UI v1.7](docs/PLAN.md#zhe-12)**。关闭旧 18 键枚举与候选审批流。改用四张双区选填文字卡片（「我的说明」用户手写 AI 永不覆盖 +「AI 自动画像」单段客观陈述句免审核更新、可编辑/清空/回退），配合 UTF-8 字节上限与双池独立配额。2026-12-26 已完成代码实现（`e09ea91` + `3c1dae7`）、**245/245** 隔离回归、Antigravity **21/21** 插件更新与 DSH / Codex / Antigravity **三端实机验收**（[验收记录](docs/ACCEPTANCE.md#zhe-12-v3ui-v17-三端实机验收)，**18/18** 正式库/试点库/同步目标零变化，`formalRulesTouched=0`，Web 与 Claude Code 严格只读）。**阶段 2（独立画像同步区块）契约已于 2026-12-26 评审定稿（`671023b`，见[画像契约 §7](docs/DYNAMIC_PROFILE.md#7-阶段-2--独立画像同步区块契约2026-12-26-评审定稿尚未实现)），尚未进入代码实现，未接入 `tailor sync`。**
-- 历史里程碑：阶段 1（v2 / UI v1.5）[三端实机验收](docs/ACCEPTANCE.md#zhe-12-v2-阶段-1-三端实机验收)与阶段 1.5（v2.1 / UI v1.6）[三端走查闭环](docs/ACCEPTANCE.md#zhe-12-v21-阶段-15-三端实机验收与体验结论)均已归档记录，详见[当前任务](docs/context/NOW.md)与[本月阶段记录](docs/context/history/2026-12.md)。
+- 版本以 [package.json](package.json) 和 [CLI 版本常量](src/index.ts) 为准，当前包版本 `0.4.0`。
+- **当前基线（2026-12-30，UI v1.9 · 瘦身清理 + 跨端成长闭环）**：
+  1. **五类包袱已移除**：清理 `schedule`/`dispatch`、L1 `closeout` + L3 `trial-*`、L2 `learning-*`/`pilot`/`reflect`（保留两步预检与四向分流进入 `SKILL.md`）、已停更的 `claude-plugin/`（保留 CLI `tailor sync --target claude-code` 同步 `CLAUDE.md` 能力）、以及撞名旧命令 `tailor profile` 与 `UiState.profile`（「说明书」页统一消费 `dynamic_profile` 双区画像）；历史背景保留在 `docs/` 与 Git `backup/*` 标签。
+  2. **跨主力三端对等同步**：`SourceAgent` 扩展为 `manual | dsh | codex | antigravity | claude-code`；新增 `antigravity` 同步目标（`~/.gemini/config/GEMINI.md`、`AGY_CONFIG_DIR`、`24,000` UTF-8 字节独立预算）；新增 `tailor sync --all`（默认同步 `dsh`、`codex`、`antigravity`，可由 `config.json` `sync_targets` 自定义）与 `tailor sync --set-profile-sync <user,ai|user|ai|none>` 持久化双区画像同步开关。
+  3. **三端原生面板升级（UI v1.9）**：DSH、Codex、Antigravity 原生面板在规则开关（T-34）和隔离双区画像（ZHE-12 v3）之外，新增 **待定候选确认/驳回**（`src/panel-candidate.ts`，冲突必选 `supersede` / `keep-both`）与 **一键同步到宿主**（`src/panel-sync.ts`，顶部显示漂移 `needsSync`），并对高复发/漏执行 ≥ 2 次规则展示机械护栏提醒；**Web `tailor ui` 保持严格只读（GET-only，POST 返回 405）**。
+  4. **ZHE-11 轻量收尾四向分流**：`RuleSource.kind` 与 `CorrectionSource` 均扩展 `self-review`（拦截凭据与敏感原话标签，严禁 AI 绕过确认直接 `add`），`report` Growth 区区分用户显式纠正与 AI 自查漏执行，`skills/tailor/SKILL.md` 内聚实质性任务静默四向分流协议（联动 `PROFILE.md`）。
+- **已验证与未验证边界**：`npm.cmd run typecheck`、CLI + Antigravity 双目标 `build`、JS 语法检查、`npm.cmd test`（**165/165**，含真实子进程 E2E 与独立只读安全审查修复）全部通过；本机 `~/.agents/skills/tailor/` 已同步（仅 `SKILL.md` 与 `PROFILE.md`）。宿主 GUI 人工点击新面板按钮与远端推送待用户确认。
 
 ## 按需阅读
 
 - 开发与交接见 [当前任务](docs/context/NOW.md) 和 [工作队列](docs/ISSUES.md)。
-- 产品契约见 [计划](docs/PLAN.md)，只读面板见 §12.1–12.5 与 §12.7（Claude Code mods），智能调度见 §12.6。
+- 产品契约见 [计划](docs/PLAN.md)，动态画像与同步契约见 [动态画像契约](docs/DYNAMIC_PROFILE.md)，面板基线见 [UI 需求基线](docs/UI_REQUIREMENTS.md)。
 - 运行与验收见 [中文使用说明](README.zh-CN.md)、[历史验收记录](docs/ACCEPTANCE.md) 和 [本月阶段记录](docs/context/history/2026-12.md)。

@@ -154,10 +154,6 @@ export const UI_PAGE = `<!doctype html>
   .finding:last-child { border-bottom: none; }
   .finding .msg { flex: 1 1 260px; overflow-wrap: anywhere; }
   .finding .where { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
-  .bar { height: 6px; border-radius: 4px; background: var(--muted-soft); overflow: hidden; min-width: 70px; margin-top: 3px; }
-  .bar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent-strong), var(--accent)); border-radius: 4px; }
-  .bar > span.warn { background: var(--warn); }
-  .bar > span.danger { background: var(--danger); }
   .subrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
   .top-recurring { display: flex; flex-direction: column; gap: 8px; }
   .recurring-item, .suggestion-item { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; background: var(--panel-2); }
@@ -167,10 +163,6 @@ export const UI_PAGE = `<!doctype html>
   .dup-side { border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; background: var(--panel); font-size: 13px; overflow-wrap: anywhere; }
   .dup-side .who { color: var(--muted); font-size: 11.5px; display: block; margin-bottom: 2px; }
   .dup-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .activity-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-  .activity-cell { background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; }
-  .activity-cell .num { font-size: 18px; font-weight: 700; }
-  .activity-cell .lab { color: var(--muted); font-size: 11.5px; }
   details.legacy { border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; background: var(--panel-2); margin-top: 7px; }
   details.legacy summary { cursor: pointer; font-size: 13px; overflow-wrap: anywhere; }
   .legacy-text { white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; margin-top: 7px; max-height: 240px; overflow: auto; color: var(--muted); }
@@ -221,7 +213,6 @@ export const UI_PAGE = `<!doctype html>
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (max-width: 1040px) {
     .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .activity-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
   @media (max-width: 760px) {
     .app { padding: 14px 12px 22px; }
@@ -229,7 +220,6 @@ export const UI_PAGE = `<!doctype html>
     .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .cols-2, .cols-3 { grid-template-columns: 1fr; }
     .dup-grid { grid-template-columns: 1fr; }
-    .activity-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   .app { container-type: inline-size; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .summary { display: grid; grid-template-columns: 1.12fr 1fr 1fr; gap: 12px; margin-bottom: 14px; }
@@ -244,31 +234,54 @@ export const UI_PAGE = `<!doctype html>
   .metrics .stat-value { font-size: 26px; margin: 3px 0; }
   .metrics .stat-sub, .metrics .stat-label { font-size: 12px; }
   .pulse { grid-template-columns: auto 1fr; gap: 14px; padding: 12px 16px; }
-  .rate-ring { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; corner-shape: round; color: var(--accent); background: conic-gradient(currentColor var(--rate), var(--line) 0); }
-  .rate-ring strong { display: grid; place-items: center; width: 62px; height: 62px; background: var(--panel); color: var(--ink); border-radius: 50%; corner-shape: round; font-size: 14px; font-weight: 700; }
+  .rate-ring { display: grid; place-items: center; width: 76px; height: 76px; color: var(--accent); }
+  .rate-ring strong { grid-area: 1 / 1; color: var(--ink); font-size: 14px; font-weight: 700; }
+  .plot { display: block; width: 100%; min-width: 0; height: 8px; border-radius: 3px; overflow: hidden; }
+  .rate-ring .plot { grid-area: 1 / 1; height: 100%; }
+  .plot-caption, .plot-key { display: flex; gap: 4px 12px; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; font-size: 12.5px; }
+  .plot-caption strong { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+  .plot-key { color: var(--muted); }
+  .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-inline-end: 5px; background: var(--accent); }
+  .swatch.ink { background: var(--ink); }
+  .swatch.muted { background: var(--muted); }
+  .swatch.warn { background: var(--warn); }
+  .swatch.danger { background: var(--danger); }
+  .plot-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 16px; }
+  .breakdown { display: grid; align-content: start; gap: 7px; min-width: 0; font-size: 13px; }
+  .plot-cats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 8px; margin-top: 10px; }
+  .plot-cat { display: grid; min-width: 0; gap: 7px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: none; font: inherit; color: var(--ink); }
+  button.plot-cat { cursor: pointer; }
+  button.plot-cat:hover, button.plot-cat:focus-visible { border-color: var(--accent); color: var(--accent); }
+  .plot-series { display: grid; gap: 8px; margin: 10px 0; }
+  .plot-row { display: grid; grid-template-columns: minmax(0, 32%) minmax(20px, 1fr) auto; gap: 10px; align-items: center; font-size: 13px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .target-meter { display: grid; gap: 6px; margin: 12px 0 4px; grid-template-columns: minmax(0, 1fr); }
+  .dp-budget-row { flex-wrap: wrap; margin-bottom: 6px; }
+  .dp-compare { min-height: 30px; overflow-wrap: anywhere; }
+  .sync-banner { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .guardrail-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); }
+  .cand-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .dp-diff-add { background: color-mix(in srgb, var(--ok) 16%, transparent); text-decoration: underline 2px var(--ok); text-underline-offset: 3px; }
+  .dp-diff-del { background: color-mix(in srgb, var(--danger) 15%, transparent); text-decoration: line-through 2px var(--danger); }
   .rate-ring.warn { color: var(--warn); }
   .rate-ring.danger { color: var(--danger); }
   .comparison { display: grid; grid-template-columns: auto minmax(20px, 1fr) auto; align-items: center; gap: 10px; font-size: 13px; margin: 8px 0; }
-  .comparison .bar { min-width: 0; height: 8px; margin: 0; }
   .comparison + .comparison { color: var(--muted); }
-  .comparison + .comparison .bar > span { background: var(--muted); }
   .cols-2 > .card { margin-bottom: 0; }
   .cols-2 .btn-link { margin-top: 10px; min-height: 32px; font-weight: 600; }
   .cols-2 .kv { margin: 8px 0; grid-template-columns: minmax(80px, 26%) 1fr; row-gap: 9px; }
-  .activity-cell .bar { min-width: 0; height: 4px; margin-top: 8px; }
   .rule-card.is-disabled { background: var(--panel-2); opacity: 0.84; }
   .rule-top .pill { white-space: normal; max-width: 100%; }
   .btn, .tab, .toolbar select, .toolbar input { min-height: 36px; }
   @container (max-width: 940px) {
     .summary { grid-template-columns: 1fr 1fr; }
     .shortcuts { grid-column: 1 / -1; }
-    .stats-grid, .activity-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
   @container (max-width: 700px) {
     .cols-2, .dup-grid { grid-template-columns: 1fr; }
     .tab { padding: 6px 8px; flex: 1; }
     .tabs { gap: 2px; }
-    .stats-grid, .activity-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @container (max-width: 550px) {
     .summary { grid-template-columns: 1fr; gap: 8px; }
@@ -283,13 +296,11 @@ export const UI_PAGE = `<!doctype html>
   @media (prefers-reduced-motion: no-preference) {
     .view > :first-child { animation: tailor-enter 180ms ease-out; }
     .tab, .btn, .jump { transition: background-color 140ms, box-shadow 140ms, color 140ms; }
-    .bar > span { transform-origin: left; animation: tailor-fill 250ms ease-out; }
   }
   @media (prefers-reduced-motion: reduce) {
     .spinner { animation: none; }
   }
   @keyframes tailor-enter { from { opacity: .65; transform: translateY(3px); } }
-  @keyframes tailor-fill { from { transform: scaleX(0); } }
 </style>
 </head>
 <body>
@@ -308,10 +319,12 @@ export const UI_PAGE = `<!doctype html>
       <label class="language">Language
         <select id="language"><option value="zh">简体中文</option><option value="en">English</option></select>
       </label>
+      <button id="sync-hosts" class="btn dp-primary" type="button" hidden>一键同步到宿主</button>
       <button id="refresh" class="btn" type="button">刷新数据</button>
     </div>
   </header>
   <div id="snapshot" role="status" hidden></div>
+  <div id="sync-banner" class="sync-banner" role="status" hidden></div>
   <div id="rule-feedback" role="status" hidden></div>
   <nav id="tabs" class="tabs" role="tablist" aria-label="视图"></nav>
   <main id="view" class="view" role="tabpanel"></main>
@@ -329,8 +342,11 @@ export const UI_PAGE = `<!doctype html>
   var language = document.getElementById('language');
   var writable = typeof window.__tailorSetRule === 'function';
   var profileWritable = typeof window.__tailorSetProfile === 'function';
+  var candidateWritable = typeof window.__tailorResolveCandidate === 'function';
+  var syncWritable = typeof window.__tailorSyncHosts === 'function';
   var saving = false;
   var profileSaving = false;
+  var syncing = false;
   var profileFeedback = '';
   var profileDrafts = Object.create(null);
   var tabsDef, CATS, CAT_LABELS, ACTIVITY;
@@ -349,11 +365,16 @@ export const UI_PAGE = `<!doctype html>
       ? t('个人 AI 规则', 'Personal AI rules')
       : t('个人 AI 规则 · 只读', 'Personal AI rules · Read-only');
     document.getElementById('scope').textContent = writable
-      ? t('开关会保存到本地规则库。运行 tailor sync 更新同步目标。', 'Switches save locally. Run tailor sync to update target files.')
+      ? t('原生控制台 · 仅在显式操作后修改本地数据或同步受管区块。', 'Native console. Writes local data or syncs managed blocks only on explicit action.')
       : t('只读面板 · 通过 CLI 或 DSH skill 修改规则。', 'Read-only dashboard. Use the CLI or DSH skill to change rules.');
     document.getElementById('tabs').setAttribute('aria-label', t('视图', 'Views'));
     var refresh = document.getElementById('refresh');
-    refresh.textContent = refresh.disabled && !saving && !profileSaving ? t('刷新中…', 'Refreshing…') : t('刷新数据', 'Refresh');
+    refresh.textContent = refresh.disabled && !saving && !profileSaving && !syncing ? t('刷新中…', 'Refreshing…') : t('刷新数据', 'Refresh');
+    var syncBtn = document.getElementById('sync-hosts');
+    if (syncBtn) {
+      syncBtn.hidden = !syncWritable;
+      syncBtn.textContent = syncing ? t('同步中…', 'Syncing…') : t('一键同步到宿主', 'Sync Hosts');
+    }
     var snapshot = document.getElementById('snapshot');
     if (!snapshot.hidden) snapshot.textContent = t('未能刷新，当前显示上次快照。请点击「刷新数据」重试。', 'Refresh failed. Showing the last snapshot. Select Refresh to try again.');
     tabsDef = [
@@ -482,8 +503,8 @@ export const UI_PAGE = `<!doctype html>
   function sourceText(src) {
     if (!src) return '';
     var parts = [];
-    parts.push((src.kind === 'correction' ? t('纠正', 'Correction') : t('手工', 'Manual')) + ' / ' + (src.agent || 'manual'));
-    if (src.quote) parts.push(t('原话：「', 'Quote “') + src.quote + t('」', '”'));
+    parts.push(sourceKindLabel(src.kind) + ' / ' + (src.agent || 'manual'));
+    if (src.quote) parts.push((src.kind === 'self-review' ? t('返工依据：「', 'Evidence “') : t('原话：「', 'Quote “')) + src.quote + t('」', '”'));
     if (src.at) parts.push(fmtTime(src.at));
     if (src.project) parts.push(t('项目 ', 'Project ') + src.project);
     return parts.join(' · ');
@@ -492,7 +513,7 @@ export const UI_PAGE = `<!doctype html>
   function sourceMeta(src) {
     if (!src) return '';
     var parts = [];
-    parts.push((src.kind === 'correction' ? t('纠正', 'Correction') : t('手工', 'Manual')) + ' / ' + (src.agent || 'manual'));
+    parts.push(sourceKindLabel(src.kind) + ' / ' + (src.agent || 'manual'));
     if (src.at) parts.push(fmtTime(src.at));
     if (src.project) parts.push(t('项目 ', 'Project ') + src.project);
     return parts.join(' · ');
@@ -569,6 +590,143 @@ export const UI_PAGE = `<!doctype html>
     return grid;
   }
 
+  // The small chart vocabulary uses native SVG nodes and plain text, like the DSH React view.
+  function h(tag, props, ...children) {
+    const svg = ['svg', 'title', 'circle', 'rect'].includes(tag);
+    const node = svg ? document.createElementNS('http://www.w3.org/2000/svg', tag) : el(tag);
+    for (const [name, value] of Object.entries(props || {})) {
+      if (name === 'key') continue;
+      if (name === 'onClick') node.addEventListener('click', value);
+      else if (name === 'className' && !svg) node.className = value;
+      else {
+        const attr = { className: 'class', strokeWidth: 'stroke-width', strokeDasharray: 'stroke-dasharray' };
+        node.setAttribute(attr[name] || name, value);
+      }
+    }
+    if (tag === 'title') node.textContent = children[0];
+    else add(node, ...children);
+    return node;
+  }
+
+  // Chart helpers are mirrored in both standalone clients. Values come from UiState.
+  function graphic(label, viewBox, ...children) {
+    return h('svg', { role: 'img', 'aria-label': label, viewBox, className: 'plot',
+      preserveAspectRatio: viewBox === '0 0 76 76' ? 'xMidYMid meet' : 'none' },
+      h('title', null, label), ...children);
+  }
+
+  function recurrenceRing(rate) {
+    const shape = { cx: 38, cy: 38, r: 31, fill: 'none', strokeWidth: 7 };
+    return graphic(t('复发率 ', 'Recurrence rate ') + fmtPct(rate), '0 0 76 76',
+      h('circle', { ...shape, stroke: 'var(--line)' }),
+      h('circle', { ...shape, pathLength: 100, stroke: 'currentColor', transform: 'rotate(-90 38 38)',
+        strokeDasharray: Math.min(1, Math.max(0, rate || 0)) * 100 + ' 100' }));
+  }
+
+  // Keep labels in HTML so they wrap instead of scaling down with narrow charts.
+  function meter(label, segments, limit, ticks = false) {
+    let x = 0;
+    const bars = segments.map(([value, tone], key) => {
+      const width = limit > 0 ? Math.min(1000 - x, Math.max(0, value || 0) / limit * 1000) : 0;
+      const bar = h('rect', { key, x, width, height: 10, fill: 'var(--' + tone + ')' });
+      x += width;
+      return bar;
+    });
+    return graphic(label, '0 0 1000 10',
+      h('rect', { width: 1000, height: 10, fill: 'var(--line)' }), ...bars,
+      ticks && h('rect', { x: 798, width: 4, height: 10, fill: 'var(--ink)' }),
+      ticks && h('rect', { x: 995, width: 5, height: 10, fill: 'var(--ink)' }));
+  }
+
+  function series(rows, limit = Math.max(1, ...rows.map(row => row[1] || 0))) {
+    return h('div', { className: 'plot-series' }, rows.map(([label, value, tone, detail], key) =>
+      h('div', { key, className: 'plot-row' }, h('span', null, label),
+        meter(label + ' · ' + (detail ?? value), [[value, tone || 'accent']], limit),
+        h('strong', null, detail ?? value))));
+  }
+
+  const tones = ['accent', 'ink', 'warn', 'muted'];
+  function breakdown(title, rows, total, name = title) {
+    const label = rows.map(([name, value]) => name + ' ' + value).join(' · ');
+    return h('div', { className: 'breakdown' },
+      title && h('strong', null, title),
+      meter((name ? name + ' · ' : '') + label + ' / ' + total,
+        rows.map((row, i) => [row[1], row[2] || tones[i]]), total),
+      h('div', { className: 'plot-key' }, rows.map(([name, value, tone], key) =>
+        h('span', { key }, h('i', { className: 'swatch ' + (tone || tones[key]) }), name + ' ' + value))));
+  }
+
+  function ruleSummary(rules, openCategory) {
+    const active = rules.filter(rule => rule.state === 'active').length;
+    const disabled = rules.filter(rule => rule.state === 'disabled').length;
+    return h('div', { className: 'card plot-rules' },
+      openCategory ? h('h2', { className: 'card-title' }, t('生效规则分类', 'Active rules by category'))
+        : breakdown(t('筛选结果', 'Filtered rules'), [
+            [t('生效', 'Active'), active], [t('已停用', 'Disabled'), disabled, 'muted'],
+          ], rules.length),
+      h('div', { className: 'plot-cats' }, CATS.map(cat => {
+        const count = rules.filter(rule => rule.category === cat).length;
+        const props = { key: cat, className: 'plot-cat' };
+        if (openCategory) {
+          props.type = 'button';
+          props['data-category'] = cat;
+          props.onClick = () => openCategory(cat);
+        }
+        return h(openCategory ? 'button' : 'div', props,
+          h('span', { className: 'plot-caption' }, catName(cat), h('strong', null, count + (openCategory ? ' ↗' : ''))),
+          meter(catName(cat) + ' · ' + count + ' / ' + rules.length, [[count, 'accent']], rules.length));
+      })));
+  }
+
+  function targetBudgets(targets) {
+    return h('section', { className: 'card' },
+      h('div', { className: 'card-head' },
+        h('h2', { className: 'card-title' }, t('同步目标注入预算', 'Sync target budgets')),
+        h('span', { className: 'card-note' }, t('参考线 80% / 100%', 'Guides at 80% / 100%'))),
+      !targets.length && empty(t('暂无同步目标。', 'No sync targets.')),
+      targets.map((target, key) => {
+        const { block_bytes: used, budget_bytes: max, status } = target;
+        const ratio = max > 0 ? used / max : null;
+        const detail = used + ' / ' + max + ' B · ' + fmtPct(ratio);
+        const name = target.target + ' · ' + scopeText(target.scope, target.project_path);
+        return h('div', { key, className: 'target-meter' },
+          h('div', { className: 'plot-caption' }, h('span', null, name), statusPill(status),
+            h('strong', null, detail)),
+          meter(name + ' · ' + detail, [[used, ratio >= 1 ? 'danger' : ratio >= 0.8 ? 'warn' : 'accent']], max, true));
+      }));
+  }
+
+  function rateComparison(growth) {
+    const past = growth.previous_window.recurrence_rate;
+    return series([
+      [t('本期', 'Current'), growth.recurrence_rate, 'accent', fmtPct(growth.recurrence_rate)],
+      [t('上期', 'Previous'), past, 'muted', fmtPct(past)],
+    ], 1);
+  }
+
+  function healthSummary(d, p) {
+    return h('div', { className: 'card plot-pair' },
+      breakdown(d.ok ? t('检查通过', 'Checks passed') : t('需要检查', 'Needs review'), [
+        [t('错误', 'Errors'), d.counts.errors, 'danger'],
+        [t('警告', 'Warnings'), d.counts.warnings, 'warn'],
+      ], d.counts.errors + d.counts.warnings),
+      breakdown(t('维护建议', 'Maintenance suggestions'), [
+        [t('高复发', 'Recurring'), p.high_recurrence.items.length],
+        [t('候选积压', 'Backlog'), p.pending_candidates.items.length],
+        [t('近似重复', 'Near duplicates'), p.near_duplicates.items.length],
+        [t('预算提醒', 'Budget alerts'), p.budget.items.length],
+      ], p.high_recurrence.items.length + p.pending_candidates.items.length + p.near_duplicates.items.length + p.budget.items.length));
+  }
+
+  function poolChart(dp, zone, label, max) {
+    const rows = dp.catalog.cards.map(card => {
+      const entry = dp.entries.find(e => e.card === card.card && e.zone === zone && e.state === 'active');
+      return [t(card.zh, card.en), entry ? utf8Bytes(entry.text) : 0];
+    });
+    return breakdown('', rows, max, label);
+  }
+  // End chart helpers
+
   function renderOverview(view) {
     var r = state.report;
     var g = r.growth;
@@ -590,7 +748,7 @@ export const UI_PAGE = `<!doctype html>
         el('strong', 'stat-value', value), el('span', 'stat-sub', sub));
     }
     var ring = el('div', 'rate-ring ' + rateTone);
-    ring.style.setProperty('--rate', (g.recurrence_rate || 0) * 100 + '%');
+    ring.appendChild(recurrenceRing(g.recurrence_rate));
     ring.appendChild(el('strong', '', fmtPct(g.recurrence_rate)));
     var summary = el('div', 'summary');
     add(summary,
@@ -605,6 +763,10 @@ export const UI_PAGE = `<!doctype html>
         stat(t('待定候选', 'Pending candidates'), state.counts.candidates, t('确认前不同步', 'Sync after confirmation'), state.counts.candidates ? 'warn' : ''),
         stat(t('事件总数', 'Total events'), r.totals.events_total, t('损坏行 ', 'Invalid rows ') + r.totals.invalid_events, r.totals.invalid_events ? 'danger' : '')));
     view.appendChild(summary);
+    view.appendChild(ruleSummary(state.rules.filter(rule => rule.state === 'active'), function (category) {
+      filters = { q: '', scope: 'all', category, state: 'active' };
+      goTab('rules');
+    }));
 
     var cols = el('div', 'grid cols-2');
 
@@ -612,10 +774,7 @@ export const UI_PAGE = `<!doctype html>
     var growthBody = el('div');
     growthBody.appendChild(el('div', 'card-note', fmtTime(r.window_start) + ' → ' + fmtTime(r.window_end)));
     function comparison(label, period) {
-      var bar = el('div', 'bar');
-      var fill = el('span');
-      fill.style.width = (period.recurrence_rate || 0) * 100 + '%';
-      bar.appendChild(fill);
+      var bar = meter(label + ' · ' + fmtPct(period.recurrence_rate), [[period.recurrence_rate, period === g ? 'accent' : 'muted']], 1);
       var detail = period.corrections_total
         ? period.recurrences + ' / ' + period.corrections_total + ' · ' + fmtPct(period.recurrence_rate)
         : t('无记录', 'No records');
@@ -667,6 +826,7 @@ export const UI_PAGE = `<!doctype html>
 
     add(cols, growthCard, healthCard);
     view.appendChild(cols);
+    view.appendChild(targetBudgets(d.targets));
 
     var syncCard = sectionCard(t('同步目标', 'Sync targets'), t('来自最近 sync 事件', 'Latest sync events'));
     if (r.sync_targets.length === 0) {
@@ -711,6 +871,118 @@ export const UI_PAGE = `<!doctype html>
     view.appendChild(pendingCard);
   }
 
+  function sourceKindLabel(kind) {
+    if (kind === 'correction') return t('纠正', 'Correction');
+    if (kind === 'self-review') return t('AI 自查', 'Self-review');
+    return t('手工', 'Manual');
+  }
+
+  function highRecurrenceMap() {
+    var map = Object.create(null);
+    var items = state && state.prune && state.prune.high_recurrence && state.prune.high_recurrence.items;
+    if (Array.isArray(items)) {
+      for (var i = 0; i < items.length; i += 1) map[items[i].rule_id] = items[i].count;
+    }
+    return map;
+  }
+
+  function guardrailBadge() {
+    return el(
+      'span',
+      'guardrail-badge',
+      t('文字提示词多次漏执行，建议精简或下沉为脚本/lint/hook', 'Prose prompt missed repeatedly — simplify or enforce via script/lint/hook')
+    );
+  }
+
+  function renderSyncBanner() {
+    var banner = document.getElementById('sync-banner');
+    var syncBtn = document.getElementById('sync-hosts');
+    if (syncBtn) {
+      syncBtn.hidden = !syncWritable;
+      syncBtn.disabled = syncing || saving || profileSaving || document.getElementById('refresh').disabled || !document.getElementById('snapshot').hidden;
+      syncBtn.textContent = syncing ? t('同步中…', 'Syncing…') : t('一键同步到宿主', 'Sync Hosts');
+    }
+    if (!banner || !state || !state.sync) return;
+    if (!state.sync.needsSync) {
+      banner.hidden = true;
+      banner.textContent = '';
+      return;
+    }
+    var drifted = (state.sync.driftedTargets || []).join(', ');
+    banner.hidden = false;
+    banner.textContent = syncWritable
+      ? t('检测到未同步变更（目标：' + drifted + '）。点击右上角「一键同步到宿主」使规则与已开启的画像生效。',
+          'Unsynced changes detected (targets: ' + drifted + '). Click Sync Hosts to update managed blocks.')
+      : t('检测到未同步变更（目标：' + drifted + '）。运行 tailor sync --all 同步到宿主。',
+          'Unsynced changes detected (targets: ' + drifted + '). Run tailor sync --all to update host files.');
+  }
+
+  async function triggerSyncHosts() {
+    if (!syncWritable || syncing || saving || profileSaving) return;
+    var refresh = document.getElementById('refresh');
+    if (refresh.disabled || !document.getElementById('snapshot').hidden) return;
+    var feedback = document.getElementById('rule-feedback');
+    syncing = true;
+    refresh.disabled = true;
+    feedback.hidden = true;
+    renderSyncBanner();
+    if (writable) updateSwitches();
+    try {
+      var response = await window.__tailorSyncHosts();
+      if (!response || !response.state) throw new Error('Sync failed');
+      state = response.state;
+      var targets = (response.result && response.result.targets) || [];
+      var summary = targets.map(function (item) {
+        var st = item.status === 'written' ? t('已写入', 'written') : item.status === 'unchanged' ? t('已是最新', 'up to date') : t('失败', 'failed');
+        return item.target + ': ' + st;
+      }).join(' · ');
+      feedback.textContent = (response.result && response.result.ok
+        ? t('宿主同步完成：', 'Host sync complete: ')
+        : t('部分宿主同步失败：', 'Host sync completed with errors: ')) + (summary || t('完成', 'done'));
+      render();
+    } catch (_) {
+      feedback.textContent = t('宿主同步失败，请刷新后核对健康检查页。', 'Host sync failed. Refresh and check the Health tab.');
+    } finally {
+      feedback.hidden = false;
+      syncing = false;
+      refresh.disabled = false;
+      renderSyncBanner();
+      if (writable) updateSwitches();
+    }
+  }
+
+  async function handleCandidate(c, action, decision, targets) {
+    if (!candidateWritable || saving || profileSaving || syncing) return;
+    var refresh = document.getElementById('refresh');
+    if (refresh.disabled || !document.getElementById('snapshot').hidden) return;
+    var feedback = document.getElementById('rule-feedback');
+    saving = true;
+    refresh.disabled = true;
+    feedback.hidden = true;
+    renderSyncBanner();
+    if (writable) updateSwitches();
+    try {
+      var payload = { action: action, id: c.id, updated: c.updated, explicitConfirmation: true };
+      if (decision) payload.decision = decision;
+      if (targets && targets.length) payload.targets = targets;
+      var next = await window.__tailorResolveCandidate(payload);
+      if (!next) throw new Error('Unconfirmed candidate action');
+      state = next;
+      feedback.textContent = action === 'confirm'
+        ? c.id + t(' 已确认启用。点击「一键同步到宿主」写入宿主文件。', ' confirmed and enabled. Click Sync Hosts to write target files.')
+        : c.id + t(' 已驳回。', ' rejected.');
+      render();
+    } catch (_) {
+      feedback.textContent = t('无法完成候选操作，请刷新后核对。', 'Could not resolve candidate. Refresh and try again.');
+    } finally {
+      feedback.hidden = false;
+      saving = false;
+      refresh.disabled = false;
+      renderSyncBanner();
+      if (writable) updateSwitches();
+    }
+  }
+
   function candidateCard(c) {
     var box = el('div', 'recurring-item');
     var head = el('div', 'row');
@@ -719,6 +991,7 @@ export const UI_PAGE = `<!doctype html>
       statePill(c.state),
       catPill(c.category, catName(c.category)),
       pill(scopeText(c.scope, c.project_path), 'scope'),
+      c.source && c.source.kind ? pill(sourceKindLabel(c.source.kind), c.source.kind === 'self-review' ? 'warn' : 'muted') : null,
       c.conflicts.length > 0 ? pill(t('冲突 ', 'Conflicts ') + c.conflicts.join(', '), 'danger') : null
     );
     add(box, head, el('div', 'text', c.text));
@@ -727,8 +1000,40 @@ export const UI_PAGE = `<!doctype html>
     add(box, meta);
     if (c.source && c.source.quote) {
       var quote = el('div', 'subrow');
-      add(quote, el('span', '', t('原话：「', 'Quote “') + c.source.quote + t('」', '”')));
+      var quoteLabel = c.source.kind === 'self-review' ? t('返工依据：「', 'Evidence “') : t('原话：「', 'Quote “');
+      add(quote, el('span', '', quoteLabel + c.source.quote + t('」', '”')));
       add(box, quote);
+    }
+    if (candidateWritable && document.getElementById('snapshot').hidden) {
+      var actRow = el('div', 'cand-actions');
+      var busy = saving || profileSaving || syncing || document.getElementById('refresh').disabled;
+      if (c.conflicts.length === 0) {
+        var confirmBtn = button(t('确认启用', 'Confirm & Enable'), function () {
+          handleCandidate(c, 'confirm');
+        }, 'dp-btn dp-primary');
+        confirmBtn.id = 'cand-confirm-' + c.id;
+        confirmBtn.disabled = busy;
+        actRow.appendChild(confirmBtn);
+      } else {
+        var superBtn = button(t('取代旧规则并启用', 'Confirm (Supersede)'), function () {
+          handleCandidate(c, 'confirm', 'supersede', c.conflicts);
+        }, 'dp-btn dp-primary');
+        superBtn.id = 'cand-supersede-' + c.id;
+        superBtn.disabled = busy;
+        var keepBtn = button(t('两者均保留并启用', 'Confirm (Keep Both)'), function () {
+          handleCandidate(c, 'confirm', 'keep-both', c.conflicts);
+        }, 'dp-btn');
+        keepBtn.id = 'cand-keep-' + c.id;
+        keepBtn.disabled = busy;
+        add(actRow, superBtn, keepBtn);
+      }
+      var rejectBtn = button(t('驳回', 'Reject'), function () {
+        handleCandidate(c, 'reject');
+      }, 'dp-btn');
+      rejectBtn.id = 'cand-reject-' + c.id;
+      rejectBtn.disabled = busy;
+      actRow.appendChild(rejectBtn);
+      box.appendChild(actRow);
     }
     return box;
   }
@@ -770,6 +1075,9 @@ export const UI_PAGE = `<!doctype html>
     });
     add(toolbar, search, scopeSel, catSel, stateSel, reset);
     view.appendChild(toolbar);
+    var charts = el('div');
+    charts.id = 'rules-charts';
+    view.appendChild(charts);
 
     var count = el('div', 'list-count');
     count.id = 'rules-count';
@@ -780,6 +1088,13 @@ export const UI_PAGE = `<!doctype html>
     list.id = 'rules-list';
     view.appendChild(list);
     renderRuleList();
+    if (state.candidates.length > 0) {
+      var pending = sectionCard(t('待定候选', 'Pending candidates'), state.candidates.length + t(' 条待确认', ' awaiting confirmation'));
+      for (var ci = 0; ci < state.candidates.length; ci += 1) {
+        pending.appendChild(candidateCard(state.candidates[ci]));
+      }
+      view.appendChild(pending);
+    }
   }
 
   function option(text, value) {
@@ -811,6 +1126,9 @@ export const UI_PAGE = `<!doctype html>
       return a.id.localeCompare(b.id);
     });
     count.textContent = t('显示 ', 'Showing ') + filtered.length + ' / ' + state.rules.length + t(' 条规则', ' rules');
+    var charts = document.getElementById('rules-charts');
+    clear(charts);
+    charts.appendChild(ruleSummary(filtered));
     if (filtered.length === 0) {
       list.appendChild(empty(state.rules.length ? t('没有匹配的规则。可清除筛选后重试。', 'No matching rules. Try clearing filters.') : t('规则库为空，确认规则后会显示在这里。', 'Confirmed rules will appear here.')));
       return;
@@ -840,7 +1158,9 @@ export const UI_PAGE = `<!doctype html>
       state = next;
       render();
       feedback.textContent = rule.id + (enabled ? t(' 已启用', ' enabled') : t(' 已停用', ' disabled'))
-        + t('。运行 tailor sync 更新同步目标。', '. Run tailor sync to update target files.');
+        + (syncWritable
+          ? t('。点击「一键同步到宿主」写入宿主文件。', '. Click Sync Hosts to update target files.')
+          : t('。运行 tailor sync --all 更新同步目标。', '. Run tailor sync --all to update target files.'));
     } catch (_) {
       feedback.textContent = t('无法确认更改，请刷新后核对。', 'Could not confirm the change. Refresh to check the rule.');
     } finally {
@@ -858,11 +1178,13 @@ export const UI_PAGE = `<!doctype html>
   function ruleCard(r) {
     var card = el('article', 'rule-card' + (r.state === 'disabled' ? ' is-disabled' : ''));
     var top = el('div', 'rule-top');
+    var highMap = highRecurrenceMap();
     add(top,
       el('span', 'mono rule-id', r.id),
       statePill(r.state),
       catPill(r.category, categoryLabel(r.category)),
-      pill(scopeText(r.scope, r.project_path), 'scope')
+      pill(scopeText(r.scope, r.project_path), 'scope'),
+      highMap[r.id] >= 2 ? guardrailBadge() : null
     );
     if (writable) {
       var control = button('', function () { changeRule(r, control); });
@@ -901,13 +1223,21 @@ export const UI_PAGE = `<!doctype html>
     ]));
 
     var noteCard = sectionCard(t('口径说明', 'How this is measured'), null);
+    add(view, add(sectionCard(t('复发率对比', 'Recurrence rates')), rateComparison(g)));
     var noteP = el('p', 'scope-note', g.scope_note);
     add(noteCard, noteP);
     var rangeP = el('p', 'scope-note', t('统计窗口：', 'Period ') + fmtTime(r.window_start) + ' → ' + fmtTime(r.window_end) + t(' · 事件类型：correction.observed', ' · Event type correction.observed'));
     add(noteCard, rangeP);
+    if (g.by_source) {
+      add(noteCard, el('p', 'scope-note', t(
+        '来源拆解：用户显式纠正 ' + g.by_source.user_corrections + ' 次（复发 ' + g.by_source.user_recurrences + ' 次）· AI 自查漏执行 ' + g.by_source.self_review_gaps + ' 次',
+        'Source breakdown: ' + g.by_source.user_corrections + ' user correction(s) (' + g.by_source.user_recurrences + ' recurring) · ' + g.by_source.self_review_gaps + ' AI self-review execution gap(s)'
+      )));
+    }
     view.appendChild(noteCard);
 
     var topCard = sectionCard(t('复发最多的规则（Top Recurring Rules）', 'Top recurring rules'), t('规则之后被停用仍会显示并标注状态', 'Includes rules disabled later, with current status'));
+    if (g.top_recurring.length) add(topCard, series(g.top_recurring.map(item => [item.rule_id, item.count])));
     if (g.top_recurring.length === 0) {
       topCard.appendChild(empty(t('当前窗口还没有复发记录。', 'No recurrences in this period.')));
     } else {
@@ -929,19 +1259,7 @@ export const UI_PAGE = `<!doctype html>
     view.appendChild(topCard);
 
     var actCard = sectionCard(t('窗口内活动', 'Activity this period'), t('最近 ', 'Last ') + r.days + t(' 天', ' days'));
-    var actGrid = el('div', 'activity-grid');
-    var peak = Math.max(1, ...ACTIVITY.map(function (def) { return r.activity[def[0]] || 0; }));
-    for (var a = 0; a < ACTIVITY.length; a += 1) {
-      var key = ACTIVITY[a][0];
-      var cell = el('div', 'activity-cell');
-      add(cell, el('div', 'num', String(r.activity[key] || 0)), el('div', 'lab', ACTIVITY[a][1]));
-      var bar = el('div', 'bar');
-      var fill = el('span');
-      fill.style.width = (r.activity[key] || 0) / peak * 100 + '%';
-      cell.appendChild(add(bar, fill));
-      actGrid.appendChild(cell);
-    }
-    actCard.appendChild(actGrid);
+    actCard.appendChild(series(ACTIVITY.map(([key, label]) => [label, r.activity[key] || 0])));
     view.appendChild(actCard);
 
     var highCard = sectionCard(t('高复发规则（只读建议）', 'Frequently recurring rules (read-only)'), t('窗口内复发 ≥ ', 'Recurrences ≥ ') + p.thresholds.recurrence_min + t(' 次', ' times'));
@@ -957,7 +1275,8 @@ export const UI_PAGE = `<!doctype html>
           el('span', 'mono', hi.rule_id),
           pill('× ' + hi.count, 'warn'),
           catPill(hi.category, catName(hi.category)),
-          pill(scopeText(hi.scope, hi.project_path), 'scope')
+          pill(scopeText(hi.scope, hi.project_path), 'scope'),
+          guardrailBadge()
         );
         add(hbox, hrow, el('div', 'text', hi.text));
         add(hbox, el('div', 'subrow', t('最近原话：「', 'Latest quote “') + hi.latest_quote + t('」 · ', '” · ') + fmtTime(hi.latest_at)));
@@ -991,9 +1310,10 @@ export const UI_PAGE = `<!doctype html>
 
   function statusPill(status) {
     if (status === 'ok') return pill(t('正常', 'Healthy'), 'ok');
-    if (status === 'missing') return pill(t('缺失', 'Missing'), 'warn');
+    if (status === 'missing') return pill(t('缺失', 'Missing'), 'muted');
     if (status === 'drift') return pill(t('漂移', 'Drift'), 'warn');
     if (status === 'unpaired') return pill(t('区块未配对', 'Unpaired block'), 'danger');
+    if (status === 'error') return pill(t('错误', 'Error'), 'danger');
     return pill(status, 'danger');
   }
 
@@ -1010,6 +1330,7 @@ export const UI_PAGE = `<!doctype html>
       [t('四桶建议', 'Suggestions'), p.high_recurrence.items.length + p.pending_candidates.items.length + p.near_duplicates.items.length + p.budget.items.length, t('只读，不自动修改', 'Read-only suggestions')]
     ]));
 
+    add(view, healthSummary(d, p));
     var docCard = sectionCard(t('Doctor 检查结果', 'Doctor findings'), t('只读检查，不修复', 'Diagnostics only'));
     if (d.findings.length === 0) {
       docCard.appendChild(empty(t('没有发现问题。', 'No issues found.')));
@@ -1030,6 +1351,7 @@ export const UI_PAGE = `<!doctype html>
       }
     }
     view.appendChild(docCard);
+    view.appendChild(targetBudgets(d.targets));
 
     var targetCard = sectionCard(t('同步目标检查', 'Sync target checks'), d.targets.length + t(' 个目标', ' targets'));
     if (d.targets.length === 0) {
@@ -1044,13 +1366,8 @@ export const UI_PAGE = `<!doctype html>
       for (var targetEntry = 0; targetEntry < d.targets.length; targetEntry += 1) {
         var tg = d.targets[targetEntry];
         var tr = el('tr');
-        var pct = tg.budget_bytes > 0 ? Math.min(100, Math.round((tg.block_bytes / tg.budget_bytes) * 100)) : 0;
-        var bar = el('div', 'bar');
-        var fill = el('span', pct >= 100 ? 'danger' : pct >= 80 ? 'warn' : '');
-        fill.style.width = pct + '%';
-        bar.appendChild(fill);
-        var sizeCell = el('td');
-        add(sizeCell, el('span', '', tg.block_bytes + ' / ' + tg.budget_bytes + ' bytes (' + pct + '%)'), bar);
+        var pct = fmtPct(tg.budget_bytes > 0 ? tg.block_bytes / tg.budget_bytes : null);
+        var sizeCell = el('td', '', tg.block_bytes + ' / ' + tg.budget_bytes + ' bytes (' + pct + ')');
         add(tr,
           el('td', 'mono', tg.target),
           el('td', '', scopeText(tg.scope, tg.project_path)),
@@ -1093,7 +1410,7 @@ export const UI_PAGE = `<!doctype html>
     }
     view.appendChild(dupCard);
 
-    var budgetCard = sectionCard(t('预算提醒（只读）', 'Budget alerts (read-only)'), 'active > ' + p.thresholds.max_active_rules + t(' 或 DSH 注入块 ≥ ', ' or DSH block ≥ ') + p.thresholds.dsh_block_warn_bytes + ' bytes');
+    var budgetCard = sectionCard(t('预算提醒（只读）', 'Budget alerts (read-only)'), 'active > ' + p.thresholds.max_active_rules + t(' · DSH ≥ ', ' · DSH ≥ ') + p.thresholds.dsh_block_warn_bytes + ' B · Antigravity ≥ ' + (p.thresholds.antigravity_block_warn_bytes || 19200) + ' B');
     if (p.budget.items.length === 0) {
       budgetCard.appendChild(empty(t('规则数量与注入块大小均在预算内。', 'Rule count and block size are within budget.')));
     } else {
@@ -1112,7 +1429,7 @@ export const UI_PAGE = `<!doctype html>
     var noteCard = sectionCard(t('只读与阈值说明', 'Thresholds and scope'), null);
     add(noteCard,
       el('p', 'scope-note', p.scope_note),
-      el('p', 'scope-note', t('阈值：复发 ≥ ', 'Recurrences ≥ ') + p.thresholds.recurrence_min + t(' 次；候选超过 ', ', candidates older than ') + p.thresholds.candidate_days + t(' 天；近似重复 Jaccard ≥ ', ' days, Jaccard ≥ ') + p.thresholds.near_duplicate_jaccard + t('；active 规则上限 ', ', active rule limit ') + p.thresholds.max_active_rules + t('；DSH 注入块告警 ', ', DSH block warning at ') + p.thresholds.dsh_block_warn_bytes + t(' bytes（预算 ', ' bytes (budget ') + p.thresholds.dsh_block_budget_bytes + t(' bytes）。', ' bytes).'))
+      el('p', 'scope-note', t('阈值：复发 ≥ ', 'Recurrences ≥ ') + p.thresholds.recurrence_min + t(' 次；候选超过 ', ', candidates older than ') + p.thresholds.candidate_days + t(' 天；近似重复 Jaccard ≥ ', ' days, Jaccard ≥ ') + p.thresholds.near_duplicate_jaccard + t('；active 规则上限 ', ', active rule limit ') + p.thresholds.max_active_rules + t('；DSH 注入块告警 ', ', DSH block warning at ') + p.thresholds.dsh_block_warn_bytes + t(' B（预算 ', ' B (budget ') + p.thresholds.dsh_block_budget_bytes + t(' B）；Antigravity 告警 ', ' B); Antigravity warning at ') + (p.thresholds.antigravity_block_warn_bytes || 19200) + t(' B（预算 ', ' B (budget ') + (p.thresholds.antigravity_block_budget_bytes || 24000) + t(' B）。', ' B).'))
     );
     view.appendChild(noteCard);
 
@@ -1202,11 +1519,111 @@ export const UI_PAGE = `<!doctype html>
     }
   }
 
+  // Keep the standalone DSH and inline Web/MCP algorithms in sync (test/ui-diff.test.mjs).
+  function diffTokens(text) {
+    return text.match(/[A-Za-z0-9_.-]+|\\s+|./gu) || [];
+  }
+
+  function profileDiff(before, after) {
+    const a = diffTokens(before);
+    const b = diffTokens(after);
+    let start = 0, endA = a.length, endB = b.length;
+    while (start < endA && start < endB && a[start] === b[start]) start++;
+    while (start < endA && start < endB && a[endA - 1] === b[endB - 1]) {
+      endA--;
+      endB--;
+    }
+    const m = endA - start, n = endB - start;
+    if (m * n > 120000) return null;
+    const stride = n + 1;
+    const lengths = new Uint16Array((m + 1) * stride);
+    for (let i = m - 1; i >= 0; i--) {
+      for (let j = n - 1; j >= 0; j--) {
+        const k = i * stride + j;
+        lengths[k] = a[start + i] === b[start + j]
+          ? 1 + lengths[k + stride + 1]
+          : Math.max(lengths[k + stride], lengths[k + 1]);
+      }
+    }
+    const parts = [];
+    function emit(kind, text) {
+      if (!text) return;
+      const last = parts[parts.length - 1];
+      if (last && last[0] === kind) last[1] += text;
+      else parts.push([kind, text]);
+    }
+    emit('equal', a.slice(0, start).join(''));
+    let i = 0, j = 0;
+    while (i < m || j < n) {
+      const k = i * stride + j;
+      if (i < m && j < n && a[start + i] === b[start + j]) {
+        emit('equal', a[start + i++]);
+        j++;
+      } else if (j === n || (i < m && lengths[k + stride] >= lengths[k + 1])) {
+        emit('del', a[start + i++]);
+      } else {
+        emit('add', b[start + j++]);
+      }
+    }
+    emit('equal', a.slice(endA).join(''));
+    return parts;
+  }
+  // End profile diff
+
+  // The v3 store validates revision order per card and zone, including clears and restores.
+  function predecessors(entries) {
+    const last = new Map(), previous = new Map();
+    for (const entry of entries) {
+      const slot = entry.card + ':' + entry.zone;
+      previous.set(entry, last.get(slot));
+      if (entry.state === 'history') last.set(slot, entry);
+    }
+    return previous;
+  }
+
+  // Bound the initial LCS work and node count even when the store is near 1 MiB.
+  const historyPreviewCount = 8;
+  function versionText(entry, previous, preview = false) {
+    const wrap = el('div');
+    const body = el('div', 'dp-text', entry.text);
+    const active = entry.state === 'active';
+    if (!previous) {
+      if (!active) add(wrap, pill(t('首次记录', 'Initial version'), 'muted'));
+      return add(wrap, body);
+    }
+    let parts;
+    let compare = preview;
+    const toggle = linkButton('', function () { compare = !compare; paint(); });
+    toggle.className += ' dp-compare';
+    function paint() {
+      if (compare && parts === undefined) parts = profileDiff(previous.text, entry.text);
+      if (parts === null) {
+        toggle.disabled = true;
+        toggle.textContent = t('差异过长，仅显示原文', 'Large change · Original text only');
+        return;
+      }
+      toggle.textContent = compare ? t('纯原文', 'Original text')
+        : active ? t('查看相对上一版改动', 'Show changes from previous version') : t('对比视图', 'Compare');
+      clear(body);
+      body.textContent = compare ? '' : entry.text;
+      if (compare) {
+        for (const [kind, value] of parts) {
+          if (kind === 'add') add(body, el('ins', 'dp-diff-add', value));
+          else if (kind === 'del') add(body, el('del', 'dp-diff-del', value));
+          else add(body, el('span', 'dp-diff-eq', value));
+        }
+      }
+    }
+    paint();
+    return add(wrap, toggle, body);
+  }
+
   function renderProfileCard(dp, definition, canWrite) {
     var key = definition.card;
     var title = t(definition.zh, definition.en);
     var revs = (dp.revisions && dp.revisions[key]) || { user: 0, ai: 0 };
     var entries = dp.entries.filter(function (item) { return item.card === key; });
+    var previous = predecessors(entries);
     var userActive = entries.find(function (item) { return item.zone === 'user' && item.state === 'active'; });
     var aiActive = entries.find(function (item) { return item.zone === 'ai' && item.state === 'active'; });
     var history = entries.filter(function (item) { return item.state === 'history'; }).reverse();
@@ -1286,7 +1703,7 @@ export const UI_PAGE = `<!doctype html>
       zoneBox.appendChild(zHead);
 
       if (activeEntry) {
-        zoneBox.appendChild(el('div', 'dp-text', activeEntry.text));
+        zoneBox.appendChild(versionText(activeEntry, previous.get(activeEntry)));
         if (zone === 'ai' && activeEntry.actor === 'ai' && activeEntry.basis) {
           zoneBox.appendChild(el('div', 'card-note', t('依据 · ', 'Basis · ') + activeEntry.basis));
         }
@@ -1385,7 +1802,7 @@ export const UI_PAGE = `<!doctype html>
     if (history.length) {
       var versions = el('details', 'dp-history');
       versions.appendChild(el('summary', '', t('历史记录', 'History') + ' (' + history.length + ')'));
-      history.forEach(function (item) {
+      history.forEach(function (item, index) {
         var rowBox = el('div', 'dp-history-item');
         var meta = el('div', 'dp-actions card-note');
         add(meta,
@@ -1393,7 +1810,7 @@ export const UI_PAGE = `<!doctype html>
           el('span', '', item.actor === 'ai' ? 'AI' : t('用户', 'User')),
           pill(reasons[item.archiveReason] || item.archiveReason || ''),
           el('span', '', fmtTime(item.archivedAt || item.createdAt) + ' UTC'));
-        add(rowBox, meta, el('div', 'dp-text', item.text));
+        add(rowBox, meta, versionText(item, previous.get(item), index < historyPreviewCount));
         if (item.basis) add(rowBox, el('div', 'card-note', t('依据 · ', 'Basis · ') + item.basis));
         if (canWrite && !profileDrafts[key + ':' + item.zone]) {
           rowBox.appendChild(add(el('div', 'dp-actions'),
@@ -1417,28 +1834,20 @@ export const UI_PAGE = `<!doctype html>
       totalActiveMaxBytes: 3600,
     };
     var wrap = el('div', 'dp-budget');
-    function item(label, used, max) {
-      var box = el('div', 'dp-budget-item');
-      var pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
-      var bar = el('div', 'bar');
-      var fill = el('span', pct >= 100 ? 'danger' : pct >= 80 ? 'warn' : '');
-      fill.style.width = pct + '%';
-      bar.appendChild(fill);
-      add(box,
+    function item(zone, label, used, max) {
+      return add(el('div', 'dp-budget-item'),
         add(el('div', 'dp-budget-row'),
-          el('span', '', label),
-          el('strong', 'mono', used + ' / ' + max + ' B')),
-        bar);
-      return box;
+          el('span', '', label), el('strong', 'mono', used + ' / ' + max + ' B')),
+        poolChart(dp, zone, label, max));
     }
     add(wrap,
-      item(t('我的说明', 'My notes'), budget.userPoolBytes, budget.userPoolMaxBytes),
-      item(t('AI 自动画像', 'AI auto-profile'), budget.aiPoolBytes, budget.aiPoolMaxBytes));
+      item('user', t('我的说明', 'My notes'), budget.userPoolBytes, budget.userPoolMaxBytes),
+      item('ai', t('AI 自动画像', 'AI auto-profile'), budget.aiPoolBytes, budget.aiPoolMaxBytes));
     return wrap;
   }
 
   function renderDynamicProfile(view, dp) {
-    var ready = dp.status === 'ready' || dp.status === 'uninitialized';
+    var ready = dp.version === 3 && (dp.status === 'ready' || dp.status === 'uninitialized');
     var canWrite = ready && profileWritable && document.getElementById('snapshot').hidden;
     var section = sectionCard(t('动态用户画像', 'User profile'), canWrite ? t('仅本地保存 · 不同步', 'Local only · No sync') : t('只读', 'Read-only'));
     view.appendChild(section);
@@ -1460,55 +1869,17 @@ export const UI_PAGE = `<!doctype html>
   }
 
   function renderProfile(view) {
-    var pr = state.profile;
-    add(view, statGrid([
-      [t('生效全局规则', 'Active global rules'), pr.totals.active_global_rules, t('仅 global + active', 'Global scope only')],
-      [t('来自纠正', 'From corrections'), pr.totals.corrections, t('correction 来源', 'Correction source')],
-      [t('来自手工', 'Added manually'), pr.totals.manual, t('manual 来源', 'Manual source')],
-      [t('带原话', 'With quotes'), pr.totals.with_quote, t('可追溯原话', 'Includes original wording')],
-      [t('项目规则', 'Project rules'), state.counts.active_rules - pr.totals.active_global_rules, t('不在此说明书，仅全局规则', 'Excluded from this global manual')],
-      [t('候选', 'Candidate'), state.counts.candidates, t('未确认，不进入说明书', 'Excluded until confirmed')]
-    ]));
-
-    var noteCard = sectionCard('Personal AI Manual (Tailor Profile)', t('只读', 'Read-only'));
-    add(noteCard, el('p', 'scope-note', pr.scope_note));
-    view.appendChild(noteCard);
-
-    if (state.dynamic_profile) renderDynamicProfile(view, state.dynamic_profile);
-
-    if (pr.totals.active_global_rules === 0) {
-      view.appendChild(empty(t('还没有 active 的全局规则。', 'No active global rules yet.')));
-      return;
-    }
-    for (var c = 0; c < CATS.length; c += 1) {
-      var cat = CATS[c];
-      var entries = pr.categories[cat] || [];
-      var card = sectionCard(categoryLabel(cat), entries.length + t(' 条', ' rules'));
-      if (entries.length === 0) {
-        card.appendChild(empty(t('该分类暂无规则。', 'No rules in this category.')));
-      } else {
-        for (var e = 0; e < entries.length; e += 1) {
-          var entry = entries[e];
-          var box = el('div', 'recurring-item');
-          var row = el('div', 'row');
-          add(row,
-            el('span', 'mono', entry.id),
-            catPill(entry.category, catName(entry.category)),
-            pill(entry.source_kind === 'correction' ? t('纠正来源', 'Correction') : t('手工来源', 'Manual'), entry.source_kind === 'correction' ? 'accent' : 'muted'),
-            entry.has_quote ? pill(t('含原话', 'With quote'), 'ok') : null
-          );
-          add(box, row, el('div', 'text', entry.text));
-          add(box, el('div', 'subrow', t('来源 agent：', 'Source agent ') + entry.source_agent));
-          card.appendChild(box);
-        }
-      }
-      view.appendChild(card);
+    if (state.dynamic_profile) {
+      renderDynamicProfile(view, state.dynamic_profile);
+    } else {
+      view.appendChild(empty(t('画像暂不可用。', 'Dynamic profile is unavailable.')));
     }
   }
 
   function render() {
     if (!state) return;
     renderMeta();
+    renderSyncBanner();
     renderTabs();
     var view = document.getElementById('view');
     clear(view);
@@ -1587,6 +1958,8 @@ export const UI_PAGE = `<!doctype html>
   }
 
   document.getElementById('refresh').addEventListener('click', function () { load(); });
+  var syncButtonNode = document.getElementById('sync-hosts');
+  if (syncButtonNode) syncButtonNode.addEventListener('click', function () { triggerSyncHosts(); });
   load();
 })();
 </script>
