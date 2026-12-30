@@ -157,6 +157,8 @@ test('prune reports high recurrence, stale candidates, near duplicates, and budg
     max_active_rules: 50,
     dsh_block_warn_bytes: 52429,
     dsh_block_budget_bytes: 65536,
+    antigravity_block_warn_bytes: 19200,
+    antigravity_block_budget_bytes: 24000,
   });
 
   // High recurrence: active rules with >= 2 corrections inside the window, sorted by count desc then id.

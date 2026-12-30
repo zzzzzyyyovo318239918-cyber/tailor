@@ -23,6 +23,7 @@ import {
   renderManagedBlock,
   resolveProjectTargetPath,
   resolveTargetPath,
+  targetBudgetBytes,
 } from './sync.js';
 import {
   hasProfileMarkers,
@@ -34,6 +35,7 @@ import {
 } from './profile-sync.js';
 import {
   CATEGORIES,
+  SOURCE_AGENTS,
   TARGET_NAMES,
   type CandidateMeta,
   type Category,
@@ -219,7 +221,7 @@ function validateSourceField(
     });
     valid = false;
   }
-  if (record.agent !== 'manual' && record.agent !== 'dsh') {
+  if (typeof record.agent !== 'string' || !SOURCE_AGENTS.includes(record.agent as SourceAgent)) {
     addFinding(findings, 'error', 'invalid_enum', `Invalid source.agent "${String(record.agent)}".`, {
       path: file,
       id: expectedId,
@@ -298,20 +300,23 @@ function checkByteBudget(
   bytes: number,
   findings: DoctorFinding[],
 ): void {
-  if (bytes > BLOCK_BUDGET_BYTES) {
+  const budgetBytes = targetBudgetBytes(target);
+  const warningBytes = Math.floor(budgetBytes * 0.75);
+  const label = target === 'antigravity' ? '24 KB' : '64 KB';
+  if (bytes > budgetBytes) {
     addFinding(
       findings,
       'error',
       'block_size_exceeded',
-      `Managed block for ${target} is ${bytes} bytes, exceeding the 64 KB (${BLOCK_BUDGET_BYTES} bytes) budget.`,
+      `Managed block for ${target} is ${bytes} bytes, exceeding the ${label} (${budgetBytes} bytes) budget.`,
       { path: file },
     );
-  } else if (bytes >= BLOCK_WARNING_BYTES) {
+  } else if (bytes >= warningBytes) {
     addFinding(
       findings,
       'warning',
       'block_size_warning',
-      `Managed block for ${target} is ${bytes} bytes (>= 75% of the 64 KB / ${BLOCK_BUDGET_BYTES} bytes budget).`,
+      `Managed block for ${target} is ${bytes} bytes (>= 75% of the ${label} / ${budgetBytes} bytes budget).`,
       { path: file },
     );
   }
@@ -698,7 +703,7 @@ export function runDoctor(options: DoctorOptions): DoctorReport {
     } else {
       for (const t of TARGET_NAMES) {
         const file = resolveTargetPath(options.home, t, options.env, options.cwd, config);
-        if (t === config.default_target || fs.existsSync(file)) {
+        if (t === config.default_target || fs.existsSync(file) || config.sync_targets?.includes(t)) {
           checkList.push({ target: t, file, scope: 'global', projectPath: null });
         }
       }
@@ -870,7 +875,7 @@ export function runDoctor(options: DoctorOptions): DoctorReport {
           ai_profile_block_bytes: aiEval.bytes,
           profile_status: userEval.status,
           ai_profile_status: aiEval.status,
-          budget_bytes: BLOCK_BUDGET_BYTES,
+          budget_bytes: targetBudgetBytes(entry.target),
         });
         addFinding(findings, 'warning', 'target_missing', `Target file does not exist yet: ${entry.file}`, {
           path: entry.file,
@@ -939,7 +944,7 @@ export function runDoctor(options: DoctorOptions): DoctorReport {
           ai_profile_block_bytes: aiBytes,
           profile_status: profileStatus,
           ai_profile_status: aiProfileStatus,
-          budget_bytes: BLOCK_BUDGET_BYTES,
+          budget_bytes: targetBudgetBytes(entry.target),
         });
         if (marker === null) {
           addFinding(findings, 'warning', 'target_drift', `Target file has no Tailor managed block yet: ${entry.file}`, {
@@ -972,7 +977,7 @@ export function runDoctor(options: DoctorOptions): DoctorReport {
           ai_profile_block_bytes: 0,
           profile_status: userStatus,
           ai_profile_status: aiStatus,
-          budget_bytes: BLOCK_BUDGET_BYTES,
+          budget_bytes: targetBudgetBytes(entry.target),
         });
         addFinding(findings, 'error', status === 'unpaired' ? 'unpaired_markers' : 'target_error', (error as Error).message, {
           path: entry.file,

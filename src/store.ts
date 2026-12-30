@@ -7,6 +7,7 @@ import { parseDocument, serializeDocument, type Frontmatter } from './frontmatte
 import {
   CATEGORIES,
   SCOPES,
+  SOURCE_AGENTS,
   TARGET_NAMES,
   type CandidateMeta,
   type Category,
@@ -31,6 +32,7 @@ export interface ProfileSyncConfig {
 export interface Config {
   version: number;
   default_target: TargetName;
+  sync_targets?: TargetName[];
   targets: Partial<Record<TargetName, TargetConfig>>;
   counters: { rule: number; candidate: number; legacy: number };
   profile_sync?: ProfileSyncConfig;
@@ -157,6 +159,21 @@ function normalizeConfig(raw: unknown): Config {
     }
     profileSync = normalized;
   }
+  let syncTargets: TargetName[] | undefined;
+  if (Object.hasOwn(record, 'sync_targets') && record.sync_targets !== undefined) {
+    const rawSyncTargets = record.sync_targets;
+    if (!Array.isArray(rawSyncTargets) || rawSyncTargets.length === 0) {
+      throw new Error('config.json "sync_targets" must be a non-empty array of valid target names');
+    }
+    const deduped: TargetName[] = [];
+    for (const item of rawSyncTargets) {
+      if (typeof item !== 'string' || !TARGET_NAMES.includes(item as TargetName)) {
+        throw new Error(`config.json "sync_targets" contains invalid target "${String(item)}"`);
+      }
+      if (!deduped.includes(item as TargetName)) deduped.push(item as TargetName);
+    }
+    syncTargets = deduped;
+  }
   const config: Config = {
     version: 1,
     default_target: TARGET_NAMES.includes(record.default_target as TargetName)
@@ -169,6 +186,9 @@ function normalizeConfig(raw: unknown): Config {
       legacy: nonNegativeInt(rawCounters.legacy),
     },
   };
+  if (syncTargets !== undefined) {
+    config.sync_targets = syncTargets;
+  }
   if (profileSync !== undefined) {
     config.profile_sync = profileSync;
   }
@@ -207,6 +227,13 @@ function writeAtomic(file: string, content: string): void {
 
 function writeConfig(home: string, config: Config): void {
   writeAtomic(configPath(home), `${JSON.stringify(config, null, 2)}\n`);
+}
+
+export function updateProfileSyncConfig(home: string, setting: { user: boolean; ai: boolean }): Config {
+  const config = loadConfig(home);
+  config.profile_sync = { user: setting.user, ai: setting.ai };
+  writeConfig(home, config);
+  return config;
 }
 
 export interface InitResult {
@@ -307,8 +334,8 @@ export function recordCorrection(home: string, input: RecordCorrectionInput): Co
     throw new Error('correction quote must not be empty');
   }
   const agent = input.agent ?? 'manual';
-  if (agent !== 'manual' && agent !== 'dsh') {
-    throw new Error('--agent must be "manual" or "dsh"');
+  if (!SOURCE_AGENTS.includes(agent)) {
+    throw new Error(`--agent must be one of: ${SOURCE_AGENTS.join(', ')}`);
   }
   const source = input.source ?? 'session';
   if (source !== 'session' && source !== 'retro') {
@@ -434,8 +461,8 @@ function validateSource(raw: unknown, file: string): RuleSource {
     throw new Error(`${file}: source.kind must be "correction" or "manual"`);
   }
   const agent = record.agent;
-  if (agent !== 'manual' && agent !== 'dsh') {
-    throw new Error(`${file}: source.agent must be "manual" or "dsh"`);
+  if (typeof agent !== 'string' || !SOURCE_AGENTS.includes(agent as SourceAgent)) {
+    throw new Error(`${file}: source.agent must be one of: ${SOURCE_AGENTS.join(', ')}`);
   }
   for (const key of ['quote', 'session', 'project'] as const) {
     if (!(key in record) || (record[key] !== null && typeof record[key] !== 'string')) {
@@ -680,8 +707,8 @@ export function createRuleDraft(
 ): { meta: RuleMeta; text: string } {
   const text = normalizeRuleText(input.text);
   const projectPath = makeProjectPath(input.scope, input.projectArg, input.cwd);
-  if (input.sourceAgent === 'dsh' && (!input.sourceQuote || input.sourceQuote.trim() === '')) {
-    throw new Error('--source-agent dsh requires --source-quote "<text>"');
+  if (input.sourceAgent !== 'manual' && (!input.sourceQuote || input.sourceQuote.trim() === '')) {
+    throw new Error(`--source-agent ${input.sourceAgent} requires --source-quote "<text>"`);
   }
   const now = nowIso();
   const id = allocateId(home, 'rule');
@@ -695,7 +722,7 @@ export function createRuleDraft(
     updated: now,
     tags: [],
     source: {
-      kind: input.sourceAgent === 'dsh' ? 'correction' : 'manual',
+      kind: input.sourceAgent === 'manual' ? 'manual' : 'correction',
       agent: input.sourceAgent,
       quote: input.sourceQuote && input.sourceQuote.trim() !== '' ? input.sourceQuote : null,
       session: null,
@@ -737,7 +764,7 @@ export function createCandidateDraft(
     updated: now,
     tags: [],
     source: {
-      kind: input.sourceAgent === 'dsh' ? 'correction' : 'manual',
+      kind: input.sourceAgent === 'manual' ? 'manual' : 'correction',
       agent: input.sourceAgent,
       quote: input.quote,
       session: null,

@@ -11,10 +11,13 @@ export type Category = (typeof CATEGORIES)[number];
 export const SCOPES = ['global', 'project'] as const;
 export type Scope = (typeof SCOPES)[number];
 
-export const TARGET_NAMES = ['dsh', 'codex', 'claude-code'] as const;
+export const TARGET_NAMES = ['dsh', 'codex', 'antigravity', 'claude-code'] as const;
 export type TargetName = (typeof TARGET_NAMES)[number];
 
-export type SourceAgent = 'manual' | 'dsh';
+export const PRIMARY_SYNC_TARGETS: readonly TargetName[] = ['dsh', 'codex', 'antigravity'] as const;
+
+export const SOURCE_AGENTS = ['manual', 'dsh', 'codex', 'antigravity', 'claude-code'] as const;
+export type SourceAgent = (typeof SOURCE_AGENTS)[number];
 
 export interface RuleSource {
   kind: 'correction' | 'manual';

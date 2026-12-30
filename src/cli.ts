@@ -6,6 +6,7 @@ import { VERSION } from './index.js';
 import {
   CATEGORIES,
   SCOPES,
+  SOURCE_AGENTS,
   TARGET_NAMES,
   type CandidateMeta,
   type Category,
@@ -37,6 +38,7 @@ import {
   resolveTailorHome,
   ruleText,
   scopeKey,
+  updateProfileSyncConfig,
   writeCandidate,
   writeRule,
   type CorrectionSource,
@@ -47,7 +49,13 @@ import {
 import { installSkill } from './skill.js';
 import { formatMatches, matchUi, parseHosts, type Match } from './install-ui.js';
 import { createInterface } from 'node:readline/promises';
-import { formatSyncOutput, syncTarget, type SyncResult } from './sync.js';
+import {
+  formatSyncAllOutput,
+  formatSyncOutput,
+  syncAllTargets,
+  syncTarget,
+  type SyncResult,
+} from './sync.js';
 import { formatDoctorReport, runDoctor } from './doctor.js';
 import { buildReport, formatReportMarkdown, writeReportFile } from './report.js';
 import { renderRuleCard } from './card.js';
@@ -86,10 +94,10 @@ Usage:
   tailor install-ui [--dry-run | --apply dsh,codex,antigravity] [--dsh-profile desktop|web] [--json]
   tailor import <file> [--scope global|project] [--project <dir>]
   tailor add "<rule>" [--category <cat>] [--scope global|project] [--project <dir>]
-             [--source-agent manual|dsh] [--source-quote "<text>"]
+             [--source-agent manual|dsh|codex|antigravity|claude-code] [--source-quote "<text>"]
              [--conflicts-with <ids>] [--supersede <ids>] [--keep-both]
   tailor candidate "<rule>" [--category <cat>] [--scope global|project] [--project <dir>]
-             --quote "<text>" [--agent manual|dsh] [--conflicts-with <ids>]
+             --quote "<text>" [--agent manual|dsh|codex|antigravity|claude-code] [--conflicts-with <ids>]
   tailor candidates [--json]
   tailor confirm <candidate-id> [--supersede <ids>] [--keep-both]
   tailor reject <candidate-id>
@@ -97,13 +105,14 @@ Usage:
   tailor show <id> [--json]
   tailor disable <rule-id>
   tailor enable <rule-id>
-  tailor sync [--target dsh|codex|claude-code] [--project <dir>] [--dry-run] [--check]
+  tailor sync [--target dsh|codex|antigravity|claude-code | --all] [--project <dir>] [--dry-run] [--check]
               [--with-profile | --no-profile | --remove-profile]
               [--with-ai-profile | --no-ai-profile | --remove-ai-profile] [--profile-home <dir>]
-  tailor doctor [--target dsh|codex|claude-code] [--project <dir>] [--profile-home <dir>] [--json]
+  tailor sync --set-profile-sync <user,ai|user|ai|none>
+  tailor doctor [--target dsh|codex|antigravity|claude-code] [--project <dir>] [--profile-home <dir>] [--json]
   tailor report [--days <n>] [--out <file>] [--json]
   tailor card [--project <dir>] [--out <file>]
-  tailor correction "<quote>" [--rule <rule-id>] [--agent manual|dsh]
+  tailor correction "<quote>" [--rule <rule-id>] [--agent manual|dsh|codex|antigravity|claude-code]
                     [--source session|retro] [--project <dir>] [--json]
   tailor prune [--days <n>] [--profile-home <dir>] [--json]
   tailor user-profile status|snapshot [--profile-home <dir>] [--json]
@@ -123,8 +132,14 @@ Data (default ~/.tailor):
 Targets for sync:
   dsh         global: $DSH_HOME/AGENTS.md; project: <project>/AGENTS.md
   codex       global: $CODEX_HOME/AGENTS.md; project: <project>/AGENTS.md
+  antigravity global: ~/.gemini/config/GEMINI.md (or $AGY_CONFIG_DIR/GEMINI.md, 24,000-byte budget);
+              project: <project>/AGENTS.md
   claude-code global: ~/.claude/CLAUDE.md (or $CLAUDE_CONFIG_DIR/CLAUDE.md);
               project: <project>/CLAUDE.md
+
+--all syncs primary hosts in order (default: dsh, codex, antigravity; customizable via
+config.json sync_targets), creating missing parent directories safely. --set-profile-sync
+persists profile_sync in config.json (user,ai | user | ai | none) for future global syncs.
 
 Sync writes only the <!-- tailor:begin ... --> managed block and never edits content
 outside it. Optional global-only user profile sync (off by default, enabled via
@@ -429,13 +444,15 @@ function cmdAdd(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   }
   const projectPath = scope === 'project' ? path.resolve(ctx.cwd, projectArg as string) : null;
   const agentValue = args.values['source-agent'] ?? 'manual';
-  if (agentValue !== 'manual' && agentValue !== 'dsh') {
-    throw new CliUsageError(`Invalid source agent "${agentValue}". Expected "manual" or "dsh".`);
+  if (!SOURCE_AGENTS.includes(agentValue as SourceAgent)) {
+    throw new CliUsageError(
+      `Invalid source agent "${agentValue}". Expected one of: ${SOURCE_AGENTS.join(', ')}.`,
+    );
   }
   const sourceAgent = agentValue as SourceAgent;
   const quote = args.values['source-quote'] ?? null;
-  if (sourceAgent === 'dsh' && (!quote || quote.trim() === '')) {
-    throw new CliUsageError('--source-agent dsh requires --source-quote "<text>".');
+  if (sourceAgent !== 'manual' && (!quote || quote.trim() === '')) {
+    throw new CliUsageError(`--source-agent ${sourceAgent} requires --source-quote "<text>".`);
   }
   const supersedeIds = parseIdList(args.values.supersede);
   const conflictIds = [...new Set([...parseIdList(args.values['conflicts-with']), ...supersedeIds])];
@@ -512,8 +529,8 @@ function cmdCandidate(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   }
   const projectPath = scope === 'project' ? path.resolve(ctx.cwd, projectArg as string) : null;
   const agentValue = args.values.agent ?? 'dsh';
-  if (agentValue !== 'manual' && agentValue !== 'dsh') {
-    throw new CliUsageError(`Invalid agent "${agentValue}". Expected "manual" or "dsh".`);
+  if (!SOURCE_AGENTS.includes(agentValue as SourceAgent)) {
+    throw new CliUsageError(`Invalid agent "${agentValue}". Expected one of: ${SOURCE_AGENTS.join(', ')}.`);
   }
   const sourceAgent = agentValue as SourceAgent;
   const conflicts = parseIdList(args.values['conflicts-with']);
@@ -847,23 +864,65 @@ function cmdImport(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   };
 }
 
+function parseProfileSyncSetting(raw: string): { user: boolean; ai: boolean } {
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'none') return { user: false, ai: false };
+  const tokens = normalized
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item !== '');
+  if (tokens.length === 0 || tokens.some((item) => item !== 'user' && item !== 'ai') || new Set(tokens).size !== tokens.length) {
+    throw new CliUsageError(
+      `Invalid --set-profile-sync value "${raw}". Expected one of: user,ai, user, ai, none.`,
+    );
+  }
+  return {
+    user: tokens.includes('user'),
+    ai: tokens.includes('ai'),
+  };
+}
+
 function cmdSync(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   const home = requireHome(args.values.home, ctx.env, ctx.cwd);
   const config = loadConfig(home);
-  let target: TargetName;
-  if (args.values.target) {
-    if (!TARGET_NAMES.includes(args.values.target as TargetName)) {
-      throw new CliUsageError(`Invalid target "${args.values.target}". Expected one of: ${TARGET_NAMES.join(', ')}`);
+  const setProfileSync = args.values['set-profile-sync'];
+  if (setProfileSync !== undefined) {
+    const hasOtherSyncFlags =
+      args.values.target !== undefined ||
+      args.values.project !== undefined ||
+      args.values['profile-home'] !== undefined ||
+      args.booleans.all === true ||
+      args.booleans['dry-run'] === true ||
+      args.booleans.check === true ||
+      args.booleans['with-profile'] === true ||
+      args.booleans['no-profile'] === true ||
+      args.booleans['remove-profile'] === true ||
+      args.booleans['with-ai-profile'] === true ||
+      args.booleans['no-ai-profile'] === true ||
+      args.booleans['remove-ai-profile'] === true;
+    if (hasOtherSyncFlags || args.positionals.length > 0) {
+      throw new CliUsageError('--set-profile-sync cannot be combined with sync target or execution flags.');
     }
-    target = args.values.target as TargetName;
-  } else {
-    target = config.default_target;
+    const setting = parseProfileSyncSetting(setProfileSync);
+    updateProfileSyncConfig(home, setting);
+    appendEvent(home, {
+      type: 'config.profile_sync.updated',
+      profile_sync: setting,
+    });
+    const enabled = [setting.user ? 'user' : null, setting.ai ? 'ai' : null].filter(Boolean);
+    return {
+      exitCode: 0,
+      stdout: `Updated profile_sync in config.json: ${enabled.length > 0 ? enabled.join(',') : 'none'} (user=${setting.user}, ai=${setting.ai}).\n`,
+      stderr: '',
+    };
   }
-  const result: SyncResult = syncTarget({
+  if (args.booleans.all === true && args.values.target !== undefined) {
+    throw new CliUsageError('--all and --target are mutually exclusive.');
+  }
+  const commonSyncOptions = {
     home,
     env: ctx.env,
     cwd: ctx.cwd,
-    target,
     project: args.values.project ?? null,
     dryRun: args.booleans['dry-run'] === true,
     check: args.booleans.check === true,
@@ -874,6 +933,23 @@ function cmdSync(args: ParsedArgs, ctx: CliEnvironment): CliResult {
     noAiProfile: args.booleans['no-ai-profile'] === true,
     removeAiProfile: args.booleans['remove-ai-profile'] === true,
     profileHome: args.values['profile-home'] ?? null,
+  };
+  if (args.booleans.all === true) {
+    const summary = syncAllTargets(commonSyncOptions);
+    return { exitCode: summary.exitCode, stdout: formatSyncAllOutput(summary), stderr: '' };
+  }
+  let target: TargetName;
+  if (args.values.target) {
+    if (!TARGET_NAMES.includes(args.values.target as TargetName)) {
+      throw new CliUsageError(`Invalid target "${args.values.target}". Expected one of: ${TARGET_NAMES.join(', ')}`);
+    }
+    target = args.values.target as TargetName;
+  } else {
+    target = config.default_target;
+  }
+  const result: SyncResult = syncTarget({
+    ...commonSyncOptions,
+    target,
   });
   return { exitCode: result.exitCode, stdout: formatSyncOutput(result), stderr: '' };
 }
@@ -1253,8 +1329,9 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         parsed = parseArgs(
           rest,
           specFor(
-            ['target', 'project', 'profile-home'],
+            ['target', 'project', 'profile-home', 'set-profile-sync'],
             [
+              'all',
               'dry-run',
               'check',
               'with-profile',
