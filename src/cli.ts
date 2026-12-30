@@ -97,7 +97,8 @@ Usage:
              [--source-agent manual|dsh|codex|antigravity|claude-code] [--source-quote "<text>"]
              [--conflicts-with <ids>] [--supersede <ids>] [--keep-both]
   tailor candidate "<rule>" [--category <cat>] [--scope global|project] [--project <dir>]
-             --quote "<text>" [--agent manual|dsh|codex|antigravity|claude-code] [--conflicts-with <ids>]
+             (--quote "<text>" | --basis "<summary>") [--source-kind correction|self-review]
+             [--agent manual|dsh|codex|antigravity|claude-code] [--conflicts-with <ids>]
   tailor candidates [--json]
   tailor confirm <candidate-id> [--supersede <ids>] [--keep-both]
   tailor reject <candidate-id>
@@ -113,7 +114,7 @@ Usage:
   tailor report [--days <n>] [--out <file>] [--json]
   tailor card [--project <dir>] [--out <file>]
   tailor correction "<quote>" [--rule <rule-id>] [--agent manual|dsh|codex|antigravity|claude-code]
-                    [--source session|retro] [--project <dir>] [--json]
+                    [--source session|retro|self-review] [--project <dir>] [--json]
   tailor prune [--days <n>] [--profile-home <dir>] [--json]
   tailor user-profile status|snapshot [--profile-home <dir>] [--json]
   tailor user-profile list [--card <card>] [--zone <user|ai>] [--state <active|history>] [--profile-home <dir>] [--json]
@@ -511,9 +512,26 @@ function cmdCandidate(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   if (text === '') {
     throw new CliUsageError('Missing candidate text. Usage: tailor candidate "<rule>" --quote "<text>"');
   }
-  const quote = args.values.quote;
+  const rawSourceKind = args.values['source-kind'];
+  if (rawSourceKind !== undefined && rawSourceKind !== 'correction' && rawSourceKind !== 'self-review') {
+    throw new CliUsageError(
+      `Invalid --source-kind "${rawSourceKind}". Expected "correction" or "self-review".`,
+    );
+  }
+  const sourceKind = rawSourceKind as 'correction' | 'self-review' | undefined;
+  if (args.values.quote !== undefined && args.values.basis !== undefined) {
+    throw new CliUsageError('Provide either --quote or --basis, not both.');
+  }
+  if (args.values.basis !== undefined && sourceKind !== 'self-review') {
+    throw new CliUsageError('--basis is only valid with --source-kind self-review.');
+  }
+  const quote = args.values.quote ?? args.values.basis;
   if (!quote || quote.trim() === '') {
-    throw new CliUsageError('--quote "<text>" is required for candidates.');
+    throw new CliUsageError(
+      sourceKind === 'self-review'
+        ? '--quote "<summary>" or --basis "<summary>" is required for self-review candidates.'
+        : '--quote "<text>" is required for candidates.',
+    );
   }
   const home = requireHome(args.values.home, ctx.env, ctx.cwd);
   loadConfig(home);
@@ -549,6 +567,7 @@ function cmdCandidate(args: ParsedArgs, ctx: CliEnvironment): CliResult {
     projectArg,
     category,
     sourceAgent,
+    sourceKind,
     quote,
     conflicts,
     cwd: ctx.cwd,
@@ -1280,7 +1299,10 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
       case 'candidate':
         parsed = parseArgs(
           rest,
-          specFor(['category', 'scope', 'project', 'agent', 'quote', 'conflicts-with'], []),
+          specFor(
+            ['category', 'scope', 'project', 'agent', 'quote', 'basis', 'source-kind', 'conflicts-with'],
+            [],
+          ),
         );
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdCandidate(parsed, ctx);

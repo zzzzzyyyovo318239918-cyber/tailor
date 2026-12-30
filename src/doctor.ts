@@ -35,6 +35,7 @@ import {
 } from './profile-sync.js';
 import {
   CATEGORIES,
+  RULE_SOURCE_KINDS,
   SOURCE_AGENTS,
   TARGET_NAMES,
   type CandidateMeta,
@@ -42,6 +43,7 @@ import {
   type LegacyMeta,
   type RuleMeta,
   type RuleSource,
+  type RuleSourceKind,
   type Scope,
   type SourceAgent,
   type TargetName,
@@ -214,7 +216,7 @@ function validateSourceField(
   }
   const record = raw as Record<string, unknown>;
   let valid = true;
-  if (record.kind !== 'correction' && record.kind !== 'manual') {
+  if (typeof record.kind !== 'string' || !RULE_SOURCE_KINDS.includes(record.kind as RuleSourceKind)) {
     addFinding(findings, 'error', 'invalid_enum', `Invalid source.kind "${String(record.kind)}".`, {
       path: file,
       id: expectedId,
@@ -246,7 +248,7 @@ function validateSourceField(
   }
   if (!valid) return null;
   return {
-    kind: record.kind as 'correction' | 'manual',
+    kind: record.kind as RuleSourceKind,
     agent: record.agent as SourceAgent,
     quote: record.quote as string | null,
     session: record.session as string | null,

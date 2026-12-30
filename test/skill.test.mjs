@@ -39,13 +39,23 @@ test('install-skill copies only bundled skill files (SKILL.md and PROFILE.md) to
   const text = fs.readFileSync(skillFile, 'utf8');
   assert.match(text, /^---\nname: tailor\n/);
   assert.match(text, /记下来/);
-  // v0.2 growth loop flow is bundled and installed with the skill.
-  assert.match(text, /tailor correction "<exact quote>" --rule <rule-id> --agent dsh/);
-  assert.match(text, /tailor correction "<exact quote>" --agent dsh/);
+  // Multi-host attribution, tri-host sync --all, and growth loop flows are bundled.
+  assert.match(text, /--agent <dsh\|codex\|antigravity\|claude-code>/);
+  assert.match(text, /tailor sync --all/);
+  assert.match(text, /tailor correction "<exact quote>" --rule <rule-id> --agent <host>/);
+  assert.match(text, /tailor correction "<exact quote>" --agent <host>/);
   assert.match(text, /Record each correction once/);
   assert.match(text, /tailor report --days 7/);
   assert.match(text, /tailor prune/);
   assert.match(text, /weekly review/i);
+  // Silent four-way closeout routing protocol (two-step pre-check + self-review candidate + execution-gap)
+  assert.match(text, /实质性任务收尾静默四向分流协议/);
+  assert.match(text, /Step 1 \(loaded-rule inventory\)/);
+  assert.match(text, /Step 2 \(separate execution-gap from ordinary collaboration\)/);
+  assert.match(text, /Do not mislabel ordinary requirement scoping.*collaboration.*missed/i);
+  assert.match(text, /tailor candidate .*--source-kind self-review/);
+  assert.match(text, /tailor correction .*--rule <id> --agent <host> --source self-review/);
+  assert.match(text, /mechanical guardrail \(hook \/ lint \/ test \/ script\)/i);
   assert.match(text, /PROFILE\.md/);
   const profileProtocol = fs.readFileSync(path.join(skillDir, 'PROFILE.md'), 'utf8');
   assert.match(profileProtocol, /tailor user-profile ai-update/);

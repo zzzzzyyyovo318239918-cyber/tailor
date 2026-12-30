@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { parseDocument, serializeDocument, type Frontmatter } from './frontmatter.js';
 import {
   CATEGORIES,
+  RULE_SOURCE_KINDS,
   SCOPES,
   SOURCE_AGENTS,
   TARGET_NAMES,
@@ -14,6 +15,7 @@ import {
   type LegacyMeta,
   type RuleMeta,
   type RuleSource,
+  type RuleSourceKind,
   type Scope,
   type SourceAgent,
   type StoreKind,
@@ -306,7 +308,36 @@ export function readEvents(home: string): ReadEventsResult {
   return { events, invalid };
 }
 
-export type CorrectionSource = 'session' | 'retro';
+export const CORRECTION_SOURCES = ['session', 'retro', 'self-review'] as const;
+export type CorrectionSource = (typeof CORRECTION_SOURCES)[number];
+
+const SECRET_PATTERNS = [
+  /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,})\b/,
+  /\bBearer\s+[A-Za-z0-9._~+/-]{12,}\b/i,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  /\b(?:password|passwd|secret|api[_-]?key|access[_-]?token)\s*[:=]\s*\S+/i,
+  /\bhttps?:\/\/[^/\s:@]+:[^/\s@]+@[^\s/]+/i,
+];
+
+const RAW_QUOTE_LABEL_PATTERNS = [
+  /(?:用户)?原话\s*[:：]/,
+  /逐字引用\s*[:：]/,
+  /\b(?:verbatim|exact\s+quote|raw\s+quote)\s*[:：]/i,
+];
+
+export function assertSafeSelfReviewSummary(text: string): void {
+  const normalized = text.normalize('NFKC');
+  for (const pattern of SECRET_PATTERNS) {
+    if (pattern.test(normalized)) {
+      throw new Error('Self-review summary must not contain secrets, tokens, or credentials.');
+    }
+  }
+  for (const pattern of RAW_QUOTE_LABEL_PATTERNS) {
+    if (pattern.test(normalized)) {
+      throw new Error('Self-review summary must be a desensitized rework summary, not a labeled verbatim user quote.');
+    }
+  }
+}
 
 export interface CorrectionEvent {
   at: string;
@@ -338,11 +369,17 @@ export function recordCorrection(home: string, input: RecordCorrectionInput): Co
     throw new Error(`--agent must be one of: ${SOURCE_AGENTS.join(', ')}`);
   }
   const source = input.source ?? 'session';
-  if (source !== 'session' && source !== 'retro') {
-    throw new Error('--source must be "session" or "retro"');
+  if (!CORRECTION_SOURCES.includes(source)) {
+    throw new Error(`--source must be one of: ${CORRECTION_SOURCES.join(', ')}`);
   }
   let ruleId: string | null = null;
   const rawRuleId = input.ruleId && input.ruleId.trim() !== '' ? input.ruleId.trim() : null;
+  if (source === 'self-review') {
+    if (rawRuleId === null) {
+      throw new Error('--source self-review requires --rule <rule-id> referencing an existing active rule.');
+    }
+    assertSafeSelfReviewSummary(quote);
+  }
   if (rawRuleId !== null) {
     if (!/^r-\d{4,}$/.test(rawRuleId)) {
       throw new Error(`--rule must reference an active rule id (r-NNNN); got "${rawRuleId}"`);
@@ -457,8 +494,8 @@ function validateSource(raw: unknown, file: string): RuleSource {
   }
   const record = raw as Record<string, unknown>;
   const kind = record.kind;
-  if (kind !== 'correction' && kind !== 'manual') {
-    throw new Error(`${file}: source.kind must be "correction" or "manual"`);
+  if (typeof kind !== 'string' || !RULE_SOURCE_KINDS.includes(kind as RuleSourceKind)) {
+    throw new Error(`${file}: source.kind must be one of: ${RULE_SOURCE_KINDS.join(', ')}`);
   }
   const agent = record.agent;
   if (typeof agent !== 'string' || !SOURCE_AGENTS.includes(agent as SourceAgent)) {
@@ -471,7 +508,7 @@ function validateSource(raw: unknown, file: string): RuleSource {
   }
   const at = validateTimestamp(record as Frontmatter, 'at', file);
   return {
-    kind,
+    kind: kind as RuleSourceKind,
     agent: agent as SourceAgent,
     quote: record.quote as string | null,
     session: record.session as string | null,
@@ -742,6 +779,7 @@ export function createCandidateDraft(
     projectArg?: string | null;
     category: Category;
     sourceAgent: SourceAgent;
+    sourceKind?: 'correction' | 'self-review';
     quote: string;
     conflicts: string[];
     cwd: string;
@@ -750,7 +788,12 @@ export function createCandidateDraft(
   const text = normalizeRuleText(input.text);
   const projectPath = makeProjectPath(input.scope, input.projectArg, input.cwd);
   if (input.quote.trim() === '') {
-    throw new Error('--quote "<text>" is required for candidates');
+    throw new Error('--quote "<text>" (or --basis "<summary>" for self-review) is required for candidates');
+  }
+  const kind: RuleSourceKind =
+    input.sourceKind ?? (input.sourceAgent === 'manual' ? 'manual' : 'correction');
+  if (kind === 'self-review') {
+    assertSafeSelfReviewSummary(input.quote);
   }
   const now = nowIso();
   const id = allocateId(home, 'candidate');
@@ -764,7 +807,7 @@ export function createCandidateDraft(
     updated: now,
     tags: [],
     source: {
-      kind: input.sourceAgent === 'manual' ? 'manual' : 'correction',
+      kind,
       agent: input.sourceAgent,
       quote: input.quote,
       session: null,

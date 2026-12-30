@@ -19,8 +19,11 @@ export const PRIMARY_SYNC_TARGETS: readonly TargetName[] = ['dsh', 'codex', 'ant
 export const SOURCE_AGENTS = ['manual', 'dsh', 'codex', 'antigravity', 'claude-code'] as const;
 export type SourceAgent = (typeof SOURCE_AGENTS)[number];
 
+export const RULE_SOURCE_KINDS = ['correction', 'manual', 'self-review'] as const;
+export type RuleSourceKind = (typeof RULE_SOURCE_KINDS)[number];
+
 export interface RuleSource {
-  kind: 'correction' | 'manual';
+  kind: RuleSourceKind;
   agent: SourceAgent;
   quote: string | null;
   session: string | null;
