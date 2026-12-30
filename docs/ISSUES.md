@@ -2,7 +2,14 @@
 
 ## 当前规划
 
-2026-12-29 更新。Linear「成长性 AI」里程碑下 ZHE-11 与 ZHE-12 均已标记为 `Done`；仓库内如实追踪后续实测与迭代：`v0.4.0` 已发布（含 ZHE-12 v3 隔离画像、ZHE-11 冻结内核与首轮只读试点及 `18f03ce` 审查修复）；ZHE-12 阶段 2a（`751141b`/`51e8820`）与阶段 2b（`e9ac49f`/`2ad05e6`）均已完成实现、DSH/Codex 实机验收并清理还原（尚未合入 `main` / 推送远端）；**ZHE-11 Antigravity 二轮 5/5 已正式归档，四向分流校准已完成且本机技能目录已同步，按 2026-12-29 用户决定跳过 DSH 5/5 集中试点收口（DSH 实机样本保持未验证边界，操作卡保留按需使用）**；另 [T-35 UI v1.8](context/history/2026-12.md#t-35--ui-v18-四端图形与历史对比) 已完成本地实现与隔离验证、待四端用户实机视觉验收。
+2026-12-30 更新（分支 `feat/slim-and-growth-loop`）：启动「**瘦身清理 + 打通跨端成长闭环**」端到端重构（UI 基线升至 **v1.9**）：
+1. **Phase 1 瘦身清理**：移除 5 类无助于日常成长的休眠/包袱模块——`schedule`/`dispatch`、L1 `closeout` + L3 `trial-*`、L2 `learning-*`/`pilot`/`reflect`（保留 `REFLECT.md` 的两步预检与四向分流规则进 `SKILL.md`）、已停更的 `claude-plugin/`（保留 `tailor sync --target claude-code` 同步 `CLAUDE.md` 能力）、以及撞名旧命令 `tailor profile` 与 `UiState.profile` 字段；冻结 UI 图表复杂度。
+2. **Phase 2 跨主力三端对等同步**：扩展 `SourceAgent`（`manual|dsh|codex|antigravity|claude-code`）；新增 `antigravity` 同步目标（`~/.gemini/config/GEMINI.md`、`AGY_CONFIG_DIR`、`24,000` UTF-8 字节预算）；新增 `tailor sync --all`（默认 `['dsh', 'codex', 'antigravity']`，可由 `config.json` `sync_targets` 自定义）及 `--set-profile-sync` 持久化画像同步开关。
+3. **Phase 3 三端原生面板升级（UI v1.9）**：新增受控写网关 `src/panel-candidate.ts`（确认含冲突必选裁决 / 驳回）与 `src/panel-sync.ts`（显式一键同步全局宿主），`UiState` 投影同步漂移 `needsSync`，规则高复发/漏执行 ≥ 2 次显示机械护栏提醒；Web `tailor ui` 保持严格只读（POST → 405）。
+4. **Phase 4 ZHE-11 轻量收尾四向分流**：`RuleSource.kind` 与 `CorrectionSource` 扩展 `self-review`（脱敏返工/漏执行摘要、拦截密钥与敏感原话标签、禁止 AI 自动 `add`），升级 `skills/tailor/SKILL.md` 联动 `PROFILE.md`。
+5. **Phase 5 全量验证与本地收口**：全套单测、真实子进程端到端验证、独立只读安全审查、文档对齐、刷新本机技能目录并本地合入 `main`（不 push）。
+
+历史记录（2026-12-29）：Linear「成长性 AI」里程碑下 ZHE-11 与 ZHE-12 均已标记为 `Done`；`v0.4.0` 已发布；ZHE-12 阶段 2a（`751141b`/`51e8820`）与阶段 2b（`e9ac49f`/`2ad05e6`）已完成实现与 DSH/Codex 实机验收并清理还原；ZHE-11 Antigravity 二轮 5/5 归档收口。
 
 | 顺序 | Linear | 工作范围 | 优先级 |
 |---|---|---|---|
