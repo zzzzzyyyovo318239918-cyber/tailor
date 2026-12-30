@@ -521,16 +521,6 @@ window.__ModuleLoader__.load({
           ], p.high_recurrence.items.length + p.pending_candidates.items.length + p.near_duplicates.items.length + p.budget.items.length));
       }
 
-      function sources(totals) {
-        const total = totals.active_global_rules;
-        return h('div', { className: 'card plot-pair' },
-          breakdown(t('全局生效规则来源', 'Active global rule sources'), [
-            [t('纠正', 'Corrections'), totals.corrections], [t('手工', 'Manual'), totals.manual, 'muted'],
-          ], total),
-          breakdown(t('带原话 ', 'With quotes ') + fmtPct(total ? totals.with_quote / total : null),
-            [[t('带原话', 'Quoted'), totals.with_quote]], total));
-      }
-
       function poolChart(dp, zone, label, max) {
         const rows = dp.catalog.cards.map(card => {
           const entry = dp.entries.find(e => e.card === card.card && e.zone === zone && e.state === 'active');
@@ -1121,7 +1111,6 @@ window.__ModuleLoader__.load({
 
       function ProfileView(props) {
         const data = props.data;
-        const pr = data.profile;
         const dp = data.dynamic_profile;
         const available = dp?.catalog?.cards && dp.revisions;
         const isLegacy = dp?.status === 'legacy' || (!!dp && (dp.version === 1 || dp.version === 2));
@@ -1141,7 +1130,7 @@ window.__ModuleLoader__.load({
               h('strong', { className: 'mono' }, used + ' / ' + max + ' B')),
             poolChart(dp, zone, label, max));
         }
-        const dpCard = card(t('动态用户画像', 'Dynamic user profile'),
+        return card(t('动态用户画像', 'Dynamic user profile'),
           writable ? t('仅本地保存 · 不同步', 'Local only · No sync') : t('只读', 'Read-only'),
           h(React.Fragment, null,
             h('p', { className: 'scope-note' },
@@ -1159,36 +1148,6 @@ window.__ModuleLoader__.load({
             ready && h('div', { className: 'grid cols-2 dp-grid' },
               dp.catalog.cards.map(topic => profileTopic(topic, props)))),
           'dynamic-profile');
-        const cards = [];
-        if (pr.totals.active_global_rules > 0) {
-          for (const cat of CATS) {
-            const entries = pr.categories[cat] || [];
-            cards.push(card(english ? catName(cat) : catName(cat) + ' · ' + cat, entries.length + t(' 条', ' rules'),
-              entries.length === 0
-                ? empty(t('该分类暂无规则。', 'No rules in this category.'))
-                : entries.map((entry, i) => h('div', { className: 'recurring-item', key: entry.id + ':' + i },
-                    h('div', { className: 'row' },
-                      h('span', { className: 'mono' }, entry.id),
-                      catPill(entry.category, catName(entry.category)),
-                      pill(entry.source_kind === 'correction' ? t('纠正来源', 'From corrections') : t('手工来源', 'Manual entry'), entry.source_kind === 'correction' ? 'accent' : 'muted'),
-                      entry.has_quote ? pill(t('含原话', 'With quote'), 'ok') : null),
-                    h('div', { className: 'text' }, entry.text),
-                    h('div', { className: 'subrow' }, t('来源 agent：', 'Agent: ') + entry.source_agent))), cat));
-          }
-        }
-        return h(React.Fragment, null,
-          statGrid([
-            [t('生效全局规则', 'Active global rules'), pr.totals.active_global_rules, t('仅 global + active', 'Global and active')],
-            [t('来自纠正', 'From corrections'), pr.totals.corrections, t('correction 来源', 'Correction source')],
-            [t('来自手工', 'Manual entries'), pr.totals.manual, t('manual 来源', 'Manual source')],
-            [t('带原话', 'With quotes'), pr.totals.with_quote, t('可追溯原话', 'Original quotes available')],
-            [t('项目规则', 'Project rules'), data.counts.active_rules - pr.totals.active_global_rules, t('不在此说明书，仅全局规则', 'Excluded from the global manual')],
-            [t('候选', 'Candidate'), data.counts.candidates, t('未确认，不进入说明书', 'Pending confirmation')],
-          ]),
-          card(t('Personal AI Manual（Tailor Profile）', 'Personal AI Manual'), t('只读', 'Read-only'), h('p', { className: 'scope-note' }, pr.scope_note)),
-          sources(pr.totals),
-          dpCard,
-          pr.totals.active_global_rules === 0 ? empty(t('还没有 active 的全局规则。', 'No active global rules yet.')) : cards);
       }
 
       return { t, TABS, fmtTime, OverviewView, RulesView, GrowthView, HealthView, ProfileView };

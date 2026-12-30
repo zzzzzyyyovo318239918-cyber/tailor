@@ -11,12 +11,10 @@ const fallback = 'tailor ui --port 0';
 export const UI_ASSETS: Record<Host, readonly string[]> = {
   dsh: ['package.json', 'cordis.patch.yml', 'host.js', 'index.js', 'client.js', '../dist/ui.js',
     '../dist/panel-rule.js', '../dist/panel-profile.js', '../dist/dynamic-profile.js', '../dist/profile-sync.js'],
-  'claude-code': ['.claude-plugin/marketplace.json', 'plugins/tailor/.claude-plugin/plugin.json',
-    'plugins/tailor/hooks/hooks.json', 'plugins/tailor/hooks/register.js', 'plugins/tailor/hooks/graphics.js'],
   codex: ['.agents/plugins/marketplace.json', 'plugins/tailor/.codex-plugin/plugin.json', 'plugins/tailor/.mcp.json'],
   antigravity: ['plugin.json', 'mcp_config.json', 'package.json', 'assets/tailor.svg', 'server.mjs',
     'dist/mcp.js', 'dist/store.js', 'dist/ui.js', 'dist/ui-page.js', 'dist/doctor.js', 'dist/frontmatter.js',
-    'dist/index.js', 'dist/panel-rule.js', 'dist/panel-profile.js', 'dist/dynamic-profile.js', 'dist/profile-sync.js', 'dist/profile.js', 'dist/prune.js',
+    'dist/index.js', 'dist/panel-rule.js', 'dist/panel-profile.js', 'dist/dynamic-profile.js', 'dist/profile-sync.js', 'dist/prune.js',
     'dist/report.js', 'dist/sync.js', 'dist/types.js'],
 };
 type Profile = 'desktop' | 'web';
@@ -52,13 +50,12 @@ function sameFolder(a: string, b: string): boolean {
   return path.relative(fs.realpathSync(a), fs.realpathSync(b)) === '';
 }
 
-function registerMarketplace(host: 'claude-code' | 'codex', source: string, run: Manager) {
-  const codex = host === 'codex';
+function registerCodexMarketplace(source: string, run: Manager) {
   function hasSource() {
     const markets = rows(run('marketplace', 'list', '--json'), 'marketplaces');
     const match = markets.find(m => m.name === marketplace);
     if (!match) return false;
-    const folder = codex ? match.root : match.path;
+    const folder = match.root;
     if (typeof folder !== 'string' || !path.isAbsolute(folder) || !fs.existsSync(folder) ||
         !sameFolder(folder, source)) {
       throw new Error('tailor-local has a different source. Review the marketplace in the host before retrying.');
@@ -66,8 +63,8 @@ function registerMarketplace(host: 'claude-code' | 'codex', source: string, run:
     return true;
   }
   function installed() {
-    const output = codex ? run('list', '--marketplace', marketplace, '--json') : run('list', '--json');
-    const match = rows(output, 'installed').find(row => (codex ? row.pluginId : row.id) === pluginId);
+    const output = run('list', '--marketplace', marketplace, '--json');
+    const match = rows(output, 'installed').find(row => row.pluginId === pluginId);
     if (!match) return undefined;
     if (match.enabled !== true || match.installed === false) {
       throw new Error('Tailor is disabled or unavailable. Review it in the plugin manager.');
@@ -81,8 +78,7 @@ function registerMarketplace(host: 'claude-code' | 'codex', source: string, run:
   }
   const existing = installed();
   if (existing) return { status: 'existing', projectEnabled: existing.projectEnabled } as const;
-  if (codex) run('add', pluginId, '--json');
-  else run('install', pluginId, '--scope', 'user');
+  run('add', pluginId, '--json');
   const added = installed();
   if (!added) throw new Error('The plugin manager did not confirm an enabled Tailor plugin.');
   return { status: 'installed', projectEnabled: added.projectEnabled } as const;
@@ -160,9 +156,9 @@ function registerDsh(source: string, profile: Profile, run: Manager, ctx: Contex
 }
 
 export function parseHosts(value: string): Host[] {
-  const ids = value.split(',').map(s => s === 'claude' ? 'claude-code' : s);
+  const ids = value.split(',');
   if (ids.some(id => !Object.hasOwn(hosts, id)) || new Set(ids).size !== ids.length) {
-    throw new Error('Expected unique hosts: dsh,claude-code,codex,antigravity.');
+    throw new Error('Expected unique hosts: dsh,codex,antigravity.');
   }
   return ids as Host[];
 }
@@ -211,10 +207,9 @@ export function matchUi(ctx: Context, apply?: Host[], profile: Profile = 'deskto
         match.status = registerDsh(match.source, profile, run, ctx);
         match.message = 'Reopen DSH (' + profile + ').';
       } else {
-        const registration = registerMarketplace(host, match.source, run);
+        const registration = registerCodexMarketplace(match.source, run);
         match.status = registration.status;
-        match.message = host === 'claude-code' ? 'Start a new Claude Code session.'
-          : 'Restart Codex if the settings entry is missing.';
+        match.message = 'Restart Codex if the settings entry is missing.';
         if (registration.projectEnabled === false) {
           match.message = 'Registered, but not enabled for this project. Check project permissions in the host.';
           match.fallback = fallback;

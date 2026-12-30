@@ -273,7 +273,8 @@ test('state route serves read-only UI state, health, 405 and 404', async () => {
     assert.equal(state.home, t.home);
     assert.equal(state.counts.active_rules, 0);
     assert.equal(state.rules.length, 0);
-    assert.ok(state.report && state.prune && state.doctor && state.profile);
+    assert.ok(state.report && state.prune && state.doctor && state.dynamic_profile);
+    assert.equal('profile' in state, false);
 
     const post = await fetch(`${server.base}${STATE_PATH}`, { method: 'POST' });
     assert.equal(post.status, 405);

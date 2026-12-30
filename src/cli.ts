@@ -50,14 +50,8 @@ import { createInterface } from 'node:readline/promises';
 import { formatSyncOutput, syncTarget, type SyncResult } from './sync.js';
 import { formatDoctorReport, runDoctor } from './doctor.js';
 import { buildReport, formatReportMarkdown, writeReportFile } from './report.js';
-import { buildProfile, formatProfileMarkdown } from './profile.js';
 import { renderRuleCard } from './card.js';
 import { buildPruneReport, formatPruneMarkdown } from './prune.js';
-import { formatSchedule, previewSchedule } from './schedule.js';
-import { previewReflection } from './reflection.js';
-import { learningCommand } from './learning-cli.js';
-import { resolvePilotHome } from './pilot.js';
-import { pilotCommand } from './pilot-cli.js';
 import { DYNAMIC_PROFILE_MAX_INPUT_BYTES, resolveDynamicProfileHome } from './dynamic-profile.js';
 import { dynamicProfileCommand } from './dynamic-profile-cli.js';
 import { buildUiState, startUiServer, type UiLaunchOptions } from './ui.js';
@@ -89,7 +83,7 @@ const HELP_TEXT = `tailor ${VERSION} — make every AI suit you
 Usage:
   tailor init [--git]
   tailor install-skill [--force]
-  tailor install-ui [--dry-run | --apply dsh,claude-code,codex,antigravity] [--dsh-profile desktop|web] [--json]
+  tailor install-ui [--dry-run | --apply dsh,codex,antigravity] [--dsh-profile desktop|web] [--json]
   tailor import <file> [--scope global|project] [--project <dir>]
   tailor add "<rule>" [--category <cat>] [--scope global|project] [--project <dir>]
              [--source-agent manual|dsh] [--source-quote "<text>"]
@@ -108,20 +102,13 @@ Usage:
               [--with-ai-profile | --no-ai-profile | --remove-ai-profile] [--profile-home <dir>]
   tailor doctor [--target dsh|codex|claude-code] [--project <dir>] [--profile-home <dir>] [--json]
   tailor report [--days <n>] [--out <file>] [--json]
-  tailor profile [--out <file>] [--json]
   tailor card [--project <dir>] [--out <file>]
   tailor correction "<quote>" [--rule <rule-id>] [--agent manual|dsh]
                     [--source session|retro] [--project <dir>] [--json]
   tailor prune [--days <n>] [--profile-home <dir>] [--json]
-  tailor reflect
-  tailor pilot status|record|list|summary|clear [--pilot-home <dir>] [--json]
   tailor user-profile status|snapshot [--profile-home <dir>] [--json]
   tailor user-profile list [--card <card>] [--zone <user|ai>] [--state <active|history>] [--profile-home <dir>] [--json]
   tailor user-profile ai-update|user-save|user-clear|ai-save|ai-clear|ack-nudge [--profile-home <dir>] [--json]
-  tailor learning status|enable|disable|record|list|clear --project <uuid> [--json]
-  tailor learning show|reject|forget <id> --project <uuid> [--json]
-  tailor schedule "<task>" [--project <dir> | --thread <uuid>] [--effort <level>]
-                  [--child "<subtask>" [--child-effort <level>]] [--json]
   tailor ui [--port <n>] [--json]
   tailor mcp
 
@@ -165,18 +152,10 @@ appends to events.jsonl and never edits rule files. The quote can be positional 
 prune is read-only: it lists suggestions for high recurrence, stale candidates,
 near-duplicate rules, and rule-set budget warnings, and never disables, merges, or deletes
 rules.
-learning is off by default. Pipe one structured observation to record. Proposals
-are inactive. Forget an evidence or rejection ID. Clear removes this project's L2 data.
 user-profile reads one JSON action from stdin for changes (8 KiB maximum).
 Only ai-update may be written by AI; ack-nudge resets the host nudge counter.
 User actions (user-save, user-clear, ai-save, ai-clear) require explicit user confirmation.
 Legacy v1 and v2 stores are protected read-only. There is no automatic migration or clear-all command.
-reflect previews L1 self-review. Pipe one JSON object with a facts array to stdin.
-It emits JSON only, reads no history or store, and never writes or authorizes actions.
-pilot stores isolated read-only observation verdicts in ~/.tailor-pilot (override with
---pilot-home or TAILOR_PILOT_HOME). It never reads or writes ~/.tailor or rules.
-schedule previews a new thread or a text-only queue message. Levels are auto (default),
-low, medium, high and xhigh. Existing thread effort stays unchanged. Nothing is sent.
 ui starts a local read-only web panel bound to 127.0.0.1 (default port 7575). It shows
 rules, growth, prune suggestions, doctor results, and the profile without modifying any
 data. Use --port 0 to pick a free port. --json prints the same read-only state projection
@@ -1015,26 +994,6 @@ function cmdPrune(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   return { exitCode: 0, stdout: output, stderr: '' };
 }
 
-function cmdProfile(args: ParsedArgs, ctx: CliEnvironment): CliResult {
-  if (args.positionals.length > 0) {
-    throw new CliUsageError('profile takes no positional arguments.');
-  }
-  const home = requireHome(args.values.home, ctx.env, ctx.cwd);
-  const profile = buildProfile(home);
-  const asJson = args.booleans.json === true;
-  const output = asJson ? `${JSON.stringify(profile, null, 2)}\n` : formatProfileMarkdown(profile);
-  const outArg = args.values.out;
-  if (outArg !== undefined && outArg.trim() !== '') {
-    const written = writeReportFile(path.resolve(ctx.cwd, outArg), output);
-    return {
-      exitCode: 0,
-      stdout: `Wrote ${asJson ? 'JSON' : 'Markdown'} profile to ${written}\n`,
-      stderr: '',
-    };
-  }
-  return { exitCode: 0, stdout: output, stderr: '' };
-}
-
 function cmdCard(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   if (args.positionals.length > 0) {
     throw new CliUsageError('card takes no positional arguments.');
@@ -1086,46 +1045,17 @@ function cmdInstallSkill(args: ParsedArgs, ctx: CliEnvironment): CliResult {
   };
 }
 
-const MAX_REFLECTION_BYTES = 64 * 1024;
-
-function readCommandInput(profile = false): string {
-  if (process.stdin.isTTY) throw new CliUsageError('Pipe current-task JSON to reflect.');
-  const buffer = Buffer.alloc((profile ? DYNAMIC_PROFILE_MAX_INPUT_BYTES : MAX_REFLECTION_BYTES) + 1);
+function readProfileInput(): string {
+  if (process.stdin.isTTY) throw new CliUsageError('Pipe one UTF-8 JSON object to user-profile.');
+  const buffer = Buffer.alloc(DYNAMIC_PROFILE_MAX_INPUT_BYTES + 1);
   let length = 0;
   while (length < buffer.length) {
     const count = fs.readSync(0, buffer, length, buffer.length - length, null);
     if (!count) break;
     length += count;
   }
-  if (profile) {
-    if (length > DYNAMIC_PROFILE_MAX_INPUT_BYTES) throw new CliUsageError('Profile input too large.');
-    return new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, length));
-  }
-  return buffer.toString('utf8', 0, length);
-}
-
-function cmdReflect(rest: string[], ctx: CliEnvironment): CliResult {
-  if (rest.length) throw new CliUsageError('reflect takes only JSON on stdin.');
-  const raw = ctx.readStdin?.() ?? '';
-  if (Buffer.byteLength(raw) > MAX_REFLECTION_BYTES) throw new CliUsageError('Reflection input exceeds 64 KiB.');
-  let input: unknown;
-  try {
-    input = JSON.parse(raw);
-  } catch {
-    throw new CliUsageError('Expected one JSON object on stdin for reflect.');
-  }
-  return { exitCode: 0, stdout: JSON.stringify(previewReflection(input)) + '\n', stderr: '' };
-}
-
-function cmdSchedule(args: ParsedArgs, ctx: CliEnvironment): CliResult {
-  if (args.positionals.length !== 1) throw new CliUsageError('schedule expects one quoted task.');
-  const { project, thread, effort, child } = args.values;
-  const plan = previewSchedule({
-    cwd: ctx.cwd, task: args.positionals[0], project, thread, effort, child,
-    childEffort: args.values['child-effort'],
-  });
-  const stdout = args.booleans.json ? JSON.stringify(plan, null, 2) + '\n' : formatSchedule(plan);
-  return { exitCode: 0, stdout, stderr: '' };
+  if (length > DYNAMIC_PROFILE_MAX_INPUT_BYTES) throw new CliUsageError('Profile input too large.');
+  return new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, length));
 }
 
 function cmdUi(args: ParsedArgs, ctx: CliEnvironment): CliResult {
@@ -1349,11 +1279,6 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdReport(parsed, ctx);
         break;
-      case 'profile':
-        parsed = parseArgs(rest, specFor(['out'], ['json']));
-        if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
-        result = cmdProfile(parsed, ctx);
-        break;
       case 'card':
         parsed = parseArgs(rest, specFor(['project', 'out'], []));
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
@@ -1369,49 +1294,6 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
         result = cmdPrune(parsed, ctx);
         break;
-      case 'learning':
-        try {
-          parsed = parseArgs(rest, { ...specFor(['project'], ['json']), strictValues: true });
-          const home = parsed.values.home ?? leadingHome;
-          if (home?.trim() === '' || (leadingHome !== undefined && parsed.values.home !== undefined) ||
-              argv.length - args.length > 2) throw new Error();
-          return learningCommand(requireHome(home, ctx.env, ctx.cwd), parsed.values.project,
-            parsed.positionals, !!parsed.booleans.json, environment.readStdin);
-        } catch (error) {
-          const message = error instanceof Error && error.message === 'Learning store busy or interrupted.'
-            ? error.message : 'Invalid learning request, unavailable data or unknown ID.';
-          return { exitCode: 1, stdout: '', stderr: rest.includes('--json')
-            ? JSON.stringify({ error: message }) + '\n' : message + '\n' };
-        }
-      case 'reflect':
-        result = cmdReflect(rest, environment);
-        break;
-      case 'pilot': {
-        const wantsJson = rest.includes('--json');
-        if (leadingHome !== undefined || rest.includes('--home') || rest.some(arg => arg.startsWith('--home='))) {
-          const message = 'pilot uses --pilot-home or TAILOR_PILOT_HOME to stay isolated from ~/.tailor.';
-          return {
-            exitCode: 1,
-            stdout: '',
-            stderr: (wantsJson ? JSON.stringify({ error: message }) : message) + '\n',
-          };
-        }
-        try {
-          parsed = parseArgs(rest, { values: ['pilot-home'], booleans: ['json'], strictValues: true });
-          const pilotHome = resolvePilotHome(parsed.values['pilot-home'], ctx.env, ctx.cwd);
-          return pilotCommand(pilotHome, ctx.env, ctx.cwd, parsed.positionals, !!parsed.booleans.json, environment.readStdin);
-        } catch (error) {
-          const message =
-            error instanceof Error && error.message === 'Pilot data path must stay isolated from Tailor home.'
-              ? error.message
-              : 'Invalid pilot request or unavailable pilot data.';
-          return {
-            exitCode: 1,
-            stdout: '',
-            stderr: (wantsJson ? JSON.stringify({ error: message }) : message) + '\n',
-          };
-        }
-      }
       case 'user-profile': {
         const wantsJson = rest.includes('--json');
         if (leadingHome !== undefined || rest.includes('--home') || rest.some(arg => arg.startsWith('--home='))) {
@@ -1449,13 +1331,6 @@ export function runCli(argv: string[], environment: CliEnvironment): CliResult {
           };
         }
       }
-      case 'schedule':
-        parsed = parseArgs(rest, {
-          ...specFor(['project', 'thread', 'effort', 'child', 'child-effort'], ['json']),
-          strictValues: true,
-        });
-        result = cmdSchedule(parsed, ctx);
-        break;
       case 'ui':
         parsed = parseArgs(rest, specFor(['port'], ['json']));
         if (leadingHome && !parsed.values.home) parsed.values.home = leadingHome;
@@ -1480,7 +1355,7 @@ export function main(argv: string[], io: MainIO = {}): number {
   const result = runCli(argv, {
     env: io.env ?? process.env,
     cwd: io.cwd ?? process.cwd(),
-    readStdin: io.readStdin ?? (() => readCommandInput(argv[0] === 'user-profile')),
+    readStdin: io.readStdin ?? (() => readProfileInput()),
   });
   if (result.stdout !== '') {
     const write = io.stdout ?? ((line: string) => console.log(line.replace(/\n$/, '')));

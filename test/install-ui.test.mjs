@@ -13,7 +13,7 @@ const windows = process.platform === 'win32';
 const pkg = fileURLToPath(new URL('../', import.meta.url));
 const dshSource = path.join(pkg, 'dsh-plugin');
 const id = 'tailor@tailor-local';
-function fixture(bins = ['dsh', 'claude', 'codex', 'agy', 'tailor']) {
+function fixture(bins = ['dsh', 'codex', 'agy', 'tailor']) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'tailor panel 测试 '));
   const env = { PATH: cwd, HOME: cwd, USERPROFILE: cwd, LOCALAPPDATA: cwd,
     DSH_HOME: path.join(cwd, 'dsh-home'), TAILOR_HOME: path.join(cwd, 'tailor-home'),
@@ -32,17 +32,16 @@ test('discovery maps all panels from another cwd without running managers or ini
   const before = fs.readdirSync(f.cwd);
   const result = f.run('--json');
   assert.equal(result.exitCode, 0);
-  const [dsh, claude, codex, ag] = JSON.parse(result.stdout);
+  const [dsh, codex, ag] = JSON.parse(result.stdout);
   assert.equal(dsh.source, dshSource);
   assert.match(dsh.panel, /sidebar/);
-  assert.match(claude.panel, /\/tailor/);
   assert.match(codex.panel, /Open settings/);
   assert.equal(codex.status, windows ? 'ready' : 'failed');
   assert.equal(ag.status, 'ready');
   assert.match(ag.cli, /agy(\.cmd)?$/);
   assert.equal(ag.source, path.join(pkg, 'antigravity-plugin'));
   assert.equal(f.run('--dry-run').installUi, undefined);
-  assert.equal(f.run().installUi.matches.length, 4);
+  assert.equal(f.run().installUi.matches.length, 3);
   const redirected = spawnSync(process.execPath, [path.join(pkg, 'dist/cli.js'), 'install-ui'],
     { cwd: f.cwd, env: f.env, input: 'yes\nyes\nyes\n', encoding: 'utf8' });
   assert.equal(redirected.status, 0);
@@ -52,8 +51,8 @@ test('discovery maps all panels from another cwd without running managers or ini
 
 test('unknown, ambiguous and duplicate approvals fail before any manager can run', () => {
   const f = fixture();
-  for (const args of [['--apply', 'dsh,all'], ['--apply', 'claude,claude-code'], ['--apply', ''],
-    ['--apply', 'dsh', '--dry-run'], ['--apply', 'dsh', '--apply', 'claude'], ['--apply', '--json'],
+  for (const args of [['--apply', 'dsh,all'], ['--apply', 'dsh,dsh'], ['--apply', 'claude-code'], ['--apply', ''],
+    ['--apply', 'dsh', '--dry-run'], ['--apply', 'dsh', '--apply', 'codex'], ['--apply', '--json'],
     ['--dsh-profile', '../other'], ['--apply', 'toString'], ['--yes'], ['codex']]) {
     assert.equal(f.run(...args).exitCode, 1, args.join(' '));
   }
@@ -69,20 +68,20 @@ test('Windows npm shims keep spaces and ampersands inside a single argument', { 
 });
 
 test('missing CLIs and desktop-only Antigravity give actionable fallback without execution', () => {
-  const f = fixture(['claude', 'antigravity']);
+  const f = fixture(['codex', 'antigravity']);
   if (windows) {
     const app = path.join(f.cwd, 'Programs/Antigravity/Antigravity.exe');
     fs.mkdirSync(path.dirname(app), { recursive: true });
     fs.writeFileSync(app, '');
   }
   if (process.platform === 'darwin') f.env.TAILOR_DSH_BIN = 'invalid';
-  const result = f.run('--apply', 'dsh,claude,antigravity', '--json');
+  const result = f.run('--apply', 'dsh,codex,antigravity', '--json');
   assert.equal(result.exitCode, 1);
   const rows = JSON.parse(result.stdout);
   assert.deepEqual(rows.map(m => m.status), [process.platform === 'darwin' ? 'failed' : 'missing', 'failed', 'missing']);
   if (windows) assert.match(rows[2].message, /Desktop app detected/);
   assert.match(rows[2].message, /TAILOR_AGY_BIN.*antigravity-plugin/);
-  assert.match(rows[1].message, /PATH/);
+  if (windows) assert.match(rows[1].message, /PATH/);
   assert.ok(rows.every(m => m.fallback === 'tailor ui --port 0'));
   assert.equal(fs.existsSync(path.join(f.cwd, 'sentinel')), false);
 });
@@ -107,58 +106,55 @@ test('DSH uses only the selected profile and verifies the bundle plus its local 
   assert.equal(matchUi(f, ['dsh'], 'desktop', () => '')[0].status, 'failed');
 });
 
-for (const host of ['claude-code', 'codex']) {
-  const codex = host === 'codex';
-  test(host + ' registers a packaged marketplace once, checks enablement and skips a repeat', { skip: codex && !windows }, () => {
-    const f = fixture();
-    const source = path.join(pkg, codex ? 'codex-plugin' : 'claude-plugin');
-    let market = false;
-    let installed = false;
-    const writes = [];
-    const manager = (file, args) => {
-      if (args[1] === 'marketplace' && args[2] === 'list') {
-        const markets = market ? [{ name: 'tailor-local', [codex ? 'root' : 'path']: source }] : [];
-        return JSON.stringify(codex ? { marketplaces: markets } : markets);
-      }
-      if (args[1] === 'list') {
-        const list = installed ? [{ [codex ? 'pluginId' : 'id']: id, enabled: true }] : [];
-        return JSON.stringify(codex ? { installed: list } : list);
-      }
-      writes.push(args);
-      if (args[1] === 'marketplace') market = true;
-      else installed = true;
-      return '';
-    };
-    const run = () => matchUi(f, [host], 'desktop', manager)[0];
-    assert.equal(run().status, 'installed');
-    assert.equal(run().status, 'existing');
-    assert.deepEqual(writes, [
-      ['plugin', 'marketplace', 'add', source],
-      codex ? ['plugin', 'add', id, '--json'] : ['plugin', 'install', id, '--scope', 'user'],
-    ]);
-  });
-}
-
-test('Claude user registration and project enablement are reported separately', () => {
+test('codex registers a packaged marketplace once, checks enablement and skips a repeat', { skip: !windows }, () => {
   const f = fixture();
-  const [result] = matchUi(f, ['claude-code'], 'desktop', (file, args) => {
+  const source = path.join(pkg, 'codex-plugin');
+  let market = false;
+  let installed = false;
+  const writes = [];
+  const manager = (file, args) => {
+    if (args[1] === 'marketplace' && args[2] === 'list') {
+      const markets = market ? [{ name: 'tailor-local', root: source }] : [];
+      return JSON.stringify({ marketplaces: markets });
+    }
+    if (args[1] === 'list') {
+      const list = installed ? [{ pluginId: id, enabled: true }] : [];
+      return JSON.stringify({ installed: list });
+    }
+    writes.push(args);
+    if (args[1] === 'marketplace') market = true;
+    else installed = true;
+    return '';
+  };
+  const run = () => matchUi(f, ['codex'], 'desktop', manager)[0];
+  assert.equal(run().status, 'installed');
+  assert.equal(run().status, 'existing');
+  assert.deepEqual(writes, [
+    ['plugin', 'marketplace', 'add', source],
+    ['plugin', 'add', id, '--json'],
+  ]);
+});
+
+test('Codex user registration and project enablement are reported separately', { skip: !windows }, () => {
+  const f = fixture();
+  const [result] = matchUi(f, ['codex'], 'desktop', (file, args) => {
     assert.ok(args.includes('list'));
-    if (args[1] === 'marketplace') return JSON.stringify([{ name: 'tailor-local', path: path.join(pkg, 'claude-plugin') }]);
-    return JSON.stringify([{ id, enabled: true, projectEnabled: false }]);
+    if (args[1] === 'marketplace') return JSON.stringify({ marketplaces: [{ name: 'tailor-local', root: path.join(pkg, 'codex-plugin') }] });
+    return JSON.stringify({ installed: [{ pluginId: id, enabled: true, projectEnabled: false }] });
   });
   assert.equal(result.status, 'existing');
   assert.match(result.message, /not enabled for this project/);
   assert.ok(result.fallback);
 });
 
-test('another marketplace source, a disabled plugin and invalid manager replies never trigger installation', () => {
+test('another marketplace source, a disabled plugin and invalid manager replies never trigger installation', { skip: !windows }, () => {
   const f = fixture();
   const calls = [];
-  for (const [source, plugins] of [[f.cwd, []], [path.join(pkg, 'claude-plugin'), [{ id, enabled: false }]], [null, []]]) {
-    const [result] = matchUi(f, ['claude-code'], 'desktop', (file, args) => {
+  for (const [source, plugins] of [[f.cwd, []], [path.join(pkg, 'codex-plugin'), [{ pluginId: id, enabled: false }]], [null, []]]) {
+    const [result] = matchUi(f, ['codex'], 'desktop', (file, args) => {
       calls.push(args);
       if (!source) return 'not JSON';
-      return JSON.stringify(args[1] === 'marketplace' ? [{ name: 'tailor-local', path: source }] : plugins);
+      return JSON.stringify(args[1] === 'marketplace' ? { marketplaces: [{ name: 'tailor-local', root: source }] } : { installed: plugins });
     });
     assert.equal(result.status, 'failed');
   }
@@ -168,9 +164,9 @@ test('another marketplace source, a disabled plugin and invalid manager replies 
 test('one broken manager cannot abort other hosts, and an unconfirmed install is reported as failed', () => {
   const f = fixture();
   let attempted = false;
-  const results = matchUi(f, ['dsh', 'claude-code', 'antigravity'], 'desktop', (file, args) => {
+  const results = matchUi(f, ['dsh', 'codex', 'antigravity'], 'desktop', (file, args) => {
     if (args[1] === '--profile') throw new Error('profile in use');
-    if (args[1] === 'marketplace') return JSON.stringify([{ name: 'tailor-local', path: path.join(pkg, 'claude-plugin') }]);
+    if (args[1] === 'marketplace') return JSON.stringify({ marketplaces: [{ name: 'tailor-local', root: path.join(pkg, 'codex-plugin') }] });
     if (args[1] === 'install') attempted = true;
     return '[]';
   });
@@ -178,7 +174,6 @@ test('one broken manager cannot abort other hosts, and an unconfirmed install is
   assert.deepEqual(results.map(m => m.status), ['failed', 'failed', 'failed']);
   assert.match(results[2].message, /did not confirm/);
   assert.match(results[0].message, /fully quit/);
-  assert.match(results[1].message, /did not confirm/);
 });
 
 test('Windows agy discovery honors a pin, prefers the user install over PATH and never runs a preview', { skip: !windows }, () => {

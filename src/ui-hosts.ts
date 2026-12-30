@@ -4,7 +4,6 @@ import { spawnSync } from 'node:child_process';
 
 export const hosts = {
   dsh: { bin: 'dsh', panel: 'DSH sidebar > Tailor', folder: 'dsh-plugin' },
-  'claude-code': { bin: 'claude', panel: 'Claude Code > /tailor (graphics or terminal text)', folder: 'claude-plugin' },
   codex: { bin: 'codex', panel: 'Codex > Plugins > Tailor > Open settings', folder: 'codex-plugin' },
   antigravity: { bin: 'agy', panel: 'Antigravity App 2.34+ > Plugins > Tailor', folder: 'antigravity-plugin' },
 } as const;
@@ -92,19 +91,6 @@ export function findHost(host: Host, env: NodeJS.ProcessEnv): string | undefined
   }
   if (process.platform === 'win32' && local && path.isAbsolute(local)) {
     const programs = path.join(local, 'Programs');
-    if (host === 'claude-code') {
-      const candidates = [path.join(programs, 'Claude Code', 'claude.exe')];
-      if (env.USERPROFILE) candidates.push(path.join(env.USERPROFILE, '.local', 'bin', 'claude.exe'));
-      for (const product of ['Claude', 'Claude-3p']) {
-        const root = path.join(local, product, 'claude-code');
-        for (const version of subdirs(root).filter(v => /^\d+\.\d+\.\d+$/.test(v))) {
-          for (const build of subdirs(path.join(root, version))) {
-            candidates.push(path.join(root, version, build, 'claude.exe'));
-          }
-        }
-      }
-      return candidates.find(executable);
-    }
     const relative = {
       dsh: 'DeepSeek Harness/resources/runtime/cli/bin/dsh.cmd',
       codex: 'Codex/app/resources/codex.exe',
@@ -117,7 +103,6 @@ export function findHost(host: Host, env: NodeJS.ProcessEnv): string | undefined
     const files = {
       dsh: '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh',
       codex: '/Applications/Codex.app/Contents/Resources/codex',
-      'claude-code': '/Applications/Claude.app/Contents/Resources/claude',
     };
     if (executable(files[host])) return files[host];
   }

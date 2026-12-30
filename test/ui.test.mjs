@@ -193,7 +193,7 @@ test('ui validates initialized store, positional args, and --port', () => {
   assert.match(help.stdout, /tailor ui \[--port <n>\]/);
 });
 
-test('buildUiState combines rules, candidates, legacy, report, prune, doctor, and profile', () => {
+test('buildUiState combines rules, candidates, legacy, report, prune, doctor, and dynamic_profile', () => {
   const t = makeEnv();
   const run = (argv) => t.run(argv);
   seed(t.home, run, t.root);
@@ -238,10 +238,8 @@ test('buildUiState combines rules, candidates, legacy, report, prune, doctor, an
   assert.ok(Array.isArray(state.prune.near_duplicates.items));
   assert.ok(Array.isArray(state.prune.budget.items));
 
-  assert.equal(state.profile.totals.active_global_rules, 1);
-  assert.equal(state.profile.totals.corrections, 0);
-  assert.equal(state.profile.totals.manual, 1);
-  assert.equal(state.profile.categories.workflow.length, 1);
+  assert.equal('profile' in state, false);
+  assert.equal(state.dynamic_profile.version, 3);
 
   assert.equal(typeof state.doctor.ok, 'boolean');
   assert.ok(Array.isArray(state.doctor.findings));
@@ -274,7 +272,8 @@ test('ui --json prints the read-only state projection and never writes the store
   assert.equal(state.counts.candidates, 1);
   assert.equal(state.rules[0].id, 'r-0001');
   assert.equal(typeof state.doctor.ok, 'boolean');
-  assert.equal(state.profile.totals.active_global_rules, 1);
+  assert.equal('profile' in state, false);
+  assert.equal(state.dynamic_profile.version, 3);
   assert.equal(state.report.growth.corrections_total, 1);
   assert.ok(state.prune && state.prune.thresholds);
   assert.deepEqual(homeSnapshot(t.home), before);
@@ -336,7 +335,8 @@ test('ui server serves the read-only dashboard with security headers and host ch
     assert.equal(data.candidates.length, 1);
     assert.equal(data.legacy.length, 1);
     assert.equal(data.report.growth.corrections_total, 1);
-    assert.ok(data.prune && data.doctor && data.profile);
+    assert.ok(data.prune && data.doctor && data.dynamic_profile);
+    assert.equal('profile' in data, false);
     assert.deepEqual(data.counts, data.doctor.counts);
 
     const favicon = await fetch(`${handle.url}/favicon.ico`);

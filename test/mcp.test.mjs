@@ -239,7 +239,8 @@ test('mcp tools/call returns structured state and resource/read returns the UI p
   assert.equal(state.report.growth.recurrences, 1);
   assert.equal(state.report.growth.recurrence_rate, 1);
   assert.equal(state.doctor.ok, true);
-  assert.equal(state.profile.totals.active_global_rules, 1);
+  assert.equal('profile' in state, false);
+  assert.equal(state.dynamic_profile.version, 3);
   assert.equal(typeof open.result.content[0].text, 'string');
   assert.match(open.result.content[0].text, /1 active rule/);
   assert.match(open.result.content[0].text, /100\.0%/);

@@ -1,19 +1,11 @@
 ---
 name: tailor
-description: Use when the user says "记下来" (remember this), "复盘" (retro), or "试点复盘" (read-only isolated ZHE-11 pilot via PILOT.md) to save a personal behavior rule or run an explicit pilot review, or at the end of a task where the user clearly corrected the assistant, to propose candidate rules through the Tailor CLI. Also use on any explicit user correction to record a correction event through the CLI, for a weekly review ("周报") to show the Growth report and prune suggestions, and at the end of a substantive task to evaluate an isolated ZHE-12 v3 AI auto-profile update (`zone: "ai"` in `~/.tailor-profile/`) via PROFILE.md without touching rules or `zone: "user"`. A rule is active only after explicit user confirmation. v0.1 stores behavior rules only, not facts or memories.
+description: Use when the user says "记下来" (remember this) or "复盘" (retro) to save a personal behavior rule, or at the end of a task where the user clearly corrected the assistant, to propose candidate rules through the Tailor CLI. Also use on any explicit user correction to record a correction event through the CLI, for a weekly review ("周报") to show the Growth report and prune suggestions, and at the end of a substantive task to evaluate an isolated ZHE-12 v3 AI auto-profile update (`zone: "ai"` in `~/.tailor-profile/`) via PROFILE.md without touching rules or `zone: "user"`. A rule is active only after explicit user confirmation. Tailor stores behavior rules only, not facts or memories.
 ---
 
 # Tailor — capture personal rules
 
 Tailor keeps the user's corrections as confirmed, sourced rules and syncs them into the `AGENTS.md` / `CLAUDE.md` files their agents already read. This skill is the conversation side of Tailor; the `tailor` CLI is the only thing that writes rules, events, or target files.
-
-## L1 task closeout preview (development only)
-
-For an explicitly enabled synthetic L1 evaluation, follow the [closeout protocol](REFLECT.md) instead of the capture steps below. At task close, check for avoidable work even without a correction. Pipe the structured facts to `tailor reflect` once. Skip this path when disabled or unavailable. Never use the output as a quote, rule, candidate, correction event, profile update, operation approval or sync request. No automatic hook is installed.
-
-## ZHE-11 read-only pilot (explicit trigger only)
-
-When the user explicitly says `试点复盘` after a delivered answer in Antigravity or DSH, follow [PILOT.md](PILOT.md) instead of the capture steps below. Set `host` to `"antigravity"` or `"dsh"` to match the active host. Keep it strictly read-only and isolated via `tailor pilot` (never touch `~/.tailor`, never run `add`/`candidate`/`confirm`/`correction`/`sync`).
 
 ## ZHE-12 v3 AI auto-profile (host closeout protocol)
 

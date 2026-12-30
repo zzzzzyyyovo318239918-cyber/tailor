@@ -705,16 +705,6 @@ export const UI_PAGE = `<!doctype html>
       ], p.high_recurrence.items.length + p.pending_candidates.items.length + p.near_duplicates.items.length + p.budget.items.length));
   }
 
-  function sources(totals) {
-    const total = totals.active_global_rules;
-    return h('div', { className: 'card plot-pair' },
-      breakdown(t('全局生效规则来源', 'Active global rule sources'), [
-        [t('纠正', 'Corrections'), totals.corrections], [t('手工', 'Manual'), totals.manual, 'muted'],
-      ], total),
-      breakdown(t('带原话 ', 'With quotes ') + fmtPct(total ? totals.with_quote / total : null),
-        [[t('带原话', 'Quoted'), totals.with_quote]], total));
-  }
-
   function poolChart(dp, zone, label, max) {
     const rows = dp.catalog.cards.map(card => {
       const entry = dp.entries.find(e => e.card === card.card && e.zone === zone && e.state === 'active');
@@ -1703,50 +1693,10 @@ export const UI_PAGE = `<!doctype html>
   }
 
   function renderProfile(view) {
-    var pr = state.profile;
-    add(view, statGrid([
-      [t('生效全局规则', 'Active global rules'), pr.totals.active_global_rules, t('仅 global + active', 'Global scope only')],
-      [t('来自纠正', 'From corrections'), pr.totals.corrections, t('correction 来源', 'Correction source')],
-      [t('来自手工', 'Added manually'), pr.totals.manual, t('manual 来源', 'Manual source')],
-      [t('带原话', 'With quotes'), pr.totals.with_quote, t('可追溯原话', 'Includes original wording')],
-      [t('项目规则', 'Project rules'), state.counts.active_rules - pr.totals.active_global_rules, t('不在此说明书，仅全局规则', 'Excluded from this global manual')],
-      [t('候选', 'Candidate'), state.counts.candidates, t('未确认，不进入说明书', 'Excluded until confirmed')]
-    ]));
-
-    view.appendChild(sources(pr.totals));
-    var noteCard = sectionCard('Personal AI Manual (Tailor Profile)', t('只读', 'Read-only'));
-    add(noteCard, el('p', 'scope-note', pr.scope_note));
-    view.appendChild(noteCard);
-
-    if (state.dynamic_profile) renderDynamicProfile(view, state.dynamic_profile);
-
-    if (pr.totals.active_global_rules === 0) {
-      view.appendChild(empty(t('还没有 active 的全局规则。', 'No active global rules yet.')));
-      return;
-    }
-    for (var c = 0; c < CATS.length; c += 1) {
-      var cat = CATS[c];
-      var entries = pr.categories[cat] || [];
-      var card = sectionCard(categoryLabel(cat), entries.length + t(' 条', ' rules'));
-      if (entries.length === 0) {
-        card.appendChild(empty(t('该分类暂无规则。', 'No rules in this category.')));
-      } else {
-        for (var e = 0; e < entries.length; e += 1) {
-          var entry = entries[e];
-          var box = el('div', 'recurring-item');
-          var row = el('div', 'row');
-          add(row,
-            el('span', 'mono', entry.id),
-            catPill(entry.category, catName(entry.category)),
-            pill(entry.source_kind === 'correction' ? t('纠正来源', 'Correction') : t('手工来源', 'Manual'), entry.source_kind === 'correction' ? 'accent' : 'muted'),
-            entry.has_quote ? pill(t('含原话', 'With quote'), 'ok') : null
-          );
-          add(box, row, el('div', 'text', entry.text));
-          add(box, el('div', 'subrow', t('来源 agent：', 'Source agent ') + entry.source_agent));
-          card.appendChild(box);
-        }
-      }
-      view.appendChild(card);
+    if (state.dynamic_profile) {
+      renderDynamicProfile(view, state.dynamic_profile);
+    } else {
+      view.appendChild(empty(t('画像暂不可用。', 'Dynamic profile is unavailable.')));
     }
   }
 
