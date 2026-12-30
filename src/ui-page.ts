@@ -257,7 +257,7 @@ export const UI_PAGE = `<!doctype html>
   .target-meter { display: grid; gap: 6px; margin: 12px 0 4px; grid-template-columns: minmax(0, 1fr); }
   .dp-budget-row { flex-wrap: wrap; margin-bottom: 6px; }
   .dp-compare { min-height: 30px; overflow-wrap: anywhere; }
-  .sync-banner { margin: 0 0 12px; padding: 10px 14px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .sync-banner { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   .guardrail-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); }
   .cand-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
   .dp-diff-add { background: color-mix(in srgb, var(--ok) 16%, transparent); text-decoration: underline 2px var(--ok); text-underline-offset: 3px; }
@@ -503,8 +503,8 @@ export const UI_PAGE = `<!doctype html>
   function sourceText(src) {
     if (!src) return '';
     var parts = [];
-    parts.push((src.kind === 'correction' ? t('纠正', 'Correction') : t('手工', 'Manual')) + ' / ' + (src.agent || 'manual'));
-    if (src.quote) parts.push(t('原话：「', 'Quote “') + src.quote + t('」', '”'));
+    parts.push(sourceKindLabel(src.kind) + ' / ' + (src.agent || 'manual'));
+    if (src.quote) parts.push((src.kind === 'self-review' ? t('返工依据：「', 'Evidence “') : t('原话：「', 'Quote “')) + src.quote + t('」', '”'));
     if (src.at) parts.push(fmtTime(src.at));
     if (src.project) parts.push(t('项目 ', 'Project ') + src.project);
     return parts.join(' · ');
@@ -513,7 +513,7 @@ export const UI_PAGE = `<!doctype html>
   function sourceMeta(src) {
     if (!src) return '';
     var parts = [];
-    parts.push((src.kind === 'correction' ? t('纠正', 'Correction') : t('手工', 'Manual')) + ' / ' + (src.agent || 'manual'));
+    parts.push(sourceKindLabel(src.kind) + ' / ' + (src.agent || 'manual'));
     if (src.at) parts.push(fmtTime(src.at));
     if (src.project) parts.push(t('项目 ', 'Project ') + src.project);
     return parts.join(' · ');
@@ -1158,7 +1158,9 @@ export const UI_PAGE = `<!doctype html>
       state = next;
       render();
       feedback.textContent = rule.id + (enabled ? t(' 已启用', ' enabled') : t(' 已停用', ' disabled'))
-        + t('。运行 tailor sync 更新同步目标。', '. Run tailor sync to update target files.');
+        + (syncWritable
+          ? t('。点击「一键同步到宿主」写入宿主文件。', '. Click Sync Hosts to update target files.')
+          : t('。运行 tailor sync --all 更新同步目标。', '. Run tailor sync --all to update target files.'));
     } catch (_) {
       feedback.textContent = t('无法确认更改，请刷新后核对。', 'Could not confirm the change. Refresh to check the rule.');
     } finally {
@@ -1226,6 +1228,12 @@ export const UI_PAGE = `<!doctype html>
     add(noteCard, noteP);
     var rangeP = el('p', 'scope-note', t('统计窗口：', 'Period ') + fmtTime(r.window_start) + ' → ' + fmtTime(r.window_end) + t(' · 事件类型：correction.observed', ' · Event type correction.observed'));
     add(noteCard, rangeP);
+    if (g.by_source) {
+      add(noteCard, el('p', 'scope-note', t(
+        '来源拆解：用户显式纠正 ' + g.by_source.user_corrections + ' 次（复发 ' + g.by_source.user_recurrences + ' 次）· AI 自查漏执行 ' + g.by_source.self_review_gaps + ' 次',
+        'Source breakdown: ' + g.by_source.user_corrections + ' user correction(s) (' + g.by_source.user_recurrences + ' recurring) · ' + g.by_source.self_review_gaps + ' AI self-review execution gap(s)'
+      )));
+    }
     view.appendChild(noteCard);
 
     var topCard = sectionCard(t('复发最多的规则（Top Recurring Rules）', 'Top recurring rules'), t('规则之后被停用仍会显示并标注状态', 'Includes rules disabled later, with current status'));
@@ -1402,7 +1410,7 @@ export const UI_PAGE = `<!doctype html>
     }
     view.appendChild(dupCard);
 
-    var budgetCard = sectionCard(t('预算提醒（只读）', 'Budget alerts (read-only)'), 'active > ' + p.thresholds.max_active_rules + t(' 或 DSH 注入块 ≥ ', ' or DSH block ≥ ') + p.thresholds.dsh_block_warn_bytes + ' bytes');
+    var budgetCard = sectionCard(t('预算提醒（只读）', 'Budget alerts (read-only)'), 'active > ' + p.thresholds.max_active_rules + t(' · DSH ≥ ', ' · DSH ≥ ') + p.thresholds.dsh_block_warn_bytes + ' B · Antigravity ≥ ' + (p.thresholds.antigravity_block_warn_bytes || 19200) + ' B');
     if (p.budget.items.length === 0) {
       budgetCard.appendChild(empty(t('规则数量与注入块大小均在预算内。', 'Rule count and block size are within budget.')));
     } else {
@@ -1421,7 +1429,7 @@ export const UI_PAGE = `<!doctype html>
     var noteCard = sectionCard(t('只读与阈值说明', 'Thresholds and scope'), null);
     add(noteCard,
       el('p', 'scope-note', p.scope_note),
-      el('p', 'scope-note', t('阈值：复发 ≥ ', 'Recurrences ≥ ') + p.thresholds.recurrence_min + t(' 次；候选超过 ', ', candidates older than ') + p.thresholds.candidate_days + t(' 天；近似重复 Jaccard ≥ ', ' days, Jaccard ≥ ') + p.thresholds.near_duplicate_jaccard + t('；active 规则上限 ', ', active rule limit ') + p.thresholds.max_active_rules + t('；DSH 注入块告警 ', ', DSH block warning at ') + p.thresholds.dsh_block_warn_bytes + t(' bytes（预算 ', ' bytes (budget ') + p.thresholds.dsh_block_budget_bytes + t(' bytes）。', ' bytes).'))
+      el('p', 'scope-note', t('阈值：复发 ≥ ', 'Recurrences ≥ ') + p.thresholds.recurrence_min + t(' 次；候选超过 ', ', candidates older than ') + p.thresholds.candidate_days + t(' 天；近似重复 Jaccard ≥ ', ' days, Jaccard ≥ ') + p.thresholds.near_duplicate_jaccard + t('；active 规则上限 ', ', active rule limit ') + p.thresholds.max_active_rules + t('；DSH 注入块告警 ', ', DSH block warning at ') + p.thresholds.dsh_block_warn_bytes + t(' B（预算 ', ' B (budget ') + p.thresholds.dsh_block_budget_bytes + t(' B）；Antigravity 告警 ', ' B); Antigravity warning at ') + (p.thresholds.antigravity_block_warn_bytes || 19200) + t(' B（预算 ', ' B (budget ') + (p.thresholds.antigravity_block_budget_bytes || 24000) + t(' B）。', ' B).'))
     );
     view.appendChild(noteCard);
 

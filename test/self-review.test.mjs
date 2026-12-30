@@ -82,6 +82,8 @@ test('self-review candidate and correction reject secrets, credentials, and raw 
     '原话：以后别再漏跑测试',
     'Verbatim: never skip tests again',
     'Connected via https://admin:s3cret@example.com/repo',
+    '密码：my-secret-pass',
+    '{"api_key": "secret123"}',
   ];
 
   for (const sample of forbiddenSamples) {
@@ -95,7 +97,19 @@ test('self-review candidate and correction reject secrets, credentials, and raw 
       '--quote',
       sample,
     ]);
-    assert.equal(cand.exitCode, 1, `self-review candidate must reject: ${sample}`);
+    assert.equal(cand.exitCode, 1, `self-review candidate must reject quote: ${sample}`);
+
+    const candInBody = t.run([
+      'candidate',
+      `Never leak ${sample}`,
+      '--source-kind',
+      'self-review',
+      '--agent',
+      'codex',
+      '--basis',
+      'Observed repeated secret exposure risk.',
+    ]);
+    assert.equal(candInBody.exitCode, 1, `self-review candidate must reject rule body: ${sample}`);
 
     const corr = t.run([
       'correction',

@@ -28,6 +28,7 @@ import {
   RULES_BEGIN_PATTERN,
   RULES_END_PATTERN,
   applyProfileBlock,
+  containsReservedMarker,
   findBlockByMarkers,
   inspectManagedBlocks,
   loadProfileZonesForSync,
@@ -224,6 +225,21 @@ export function renderManagedBlock(input: RenderInput): string {
   if (projectMode && globalRules.length > 0 && projectRules.length > 0) {
     lines.push('_Global rules below apply here; project rules in the next section take priority._');
     lines.push('');
+  }
+
+  for (const doc of [...globalRules, ...projectRules]) {
+    if (containsReservedMarker(ruleText(doc))) {
+      throw new ManagedBlockError(
+        `Rule ${doc.meta.id} contains a reserved Tailor managed-block marker and cannot be synced.`,
+      );
+    }
+  }
+  for (const pack of input.legacy) {
+    if (containsReservedMarker(pack.body)) {
+      throw new ManagedBlockError(
+        `Legacy pack ${pack.meta.id} contains a reserved Tailor managed-block marker and cannot be synced.`,
+      );
+    }
   }
 
   renderRuleGroups(lines, globalRules);

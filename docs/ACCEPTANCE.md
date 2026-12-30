@@ -1,5 +1,19 @@
 # Tailor — 验收记录
 
+## 瘦身清理 + 跨端成长闭环（UI v1.9）端到端与安全审查验收
+
+2026-12-30，Windows、Node.js `v24.21.0`。分支 `feat/slim-and-growth-loop`（基于 `feat/zhe-11-four-way-routing` `9ced34c` 切出，Phase 0–5 全流程落地并保留完整 `backup/20261230-*` 标签与 `.backups/` bundle）。
+
+| 验收项 | 证据及边界 |
+|---|---|
+| 静态检查与双目标构建 | `npm.cmd run typecheck`、`npm.cmd run build`（`tsconfig.json` + `tsconfig.antigravity.json`）、`node --check dsh-plugin/host.js`、`node --check dsh-plugin/client.js`、`git diff --check` 全部退出 `0`。 |
+| 全量自动化回归（含 TDD 新增套件） | `npm.cmd test` **165/165** 全部通过（0 失败 / 0 跳过），覆盖 Phase 1 瘦身清理（`schedule`/`dispatch`、L1 `closeout` + L3 `trial-*`、L2 `learning-*`/`pilot`/`reflect`、`claude-plugin/`、旧 `tailor profile` 与 `UiState.profile` 均已移除）、Phase 2 跨主力三端对等同步（`test/tri-host-sync.test.mjs`：`SourceAgent` 5 值、`antigravity` `GEMINI.md` 24,000 B 预算、`sync --all`、`--set-profile-sync`）、Phase 3 面板受控网关与 UI（`test/panel-candidate-sync.test.mjs`：`panel-candidate`、`panel-sync`、`UiState.sync` 漂移、高复发机械护栏徽章、Web 405）及 Phase 4 `self-review` 候选与漏执行追踪（`test/self-review.test.mjs` + `test/skill.test.mjs`）。 |
+| 真实子进程端到端链路（`test/e2e-growth-loop.test.mjs`） | 隔离临时目录实测真实进程：`node dist/cli.js` 执行 `init` / `sync --set-profile-sync user,ai` / `add` / `candidate --source-kind self-review` / `user-profile user-save & ai-update` / `correction --source self-review` → 真实 `node dist/cli.js mcp` stdio 子进程确认候选、开关规则并触发 `tailor.syncHosts` → 真实 DSH HTTP 路由确认第二条候选并触发 `POST /tailor-dsh/api/sync` → 校验 DSH / Codex / Antigravity 三份目标文件的 Rules + User Profile + AI Profile 三块精准落盘、手写区逐字节不变且 `.tailor.bak` 完好、`tailor doctor --json` 返回 `ok: true`（0 errors / 0 warnings）→ 真实 `node dist/cli.js ui --port 0` 子进程确认所有 `POST /api/*` 均返回 `405`（`Allow: GET`）；测试结束后临时目录已彻底清理。 |
+| 独立只读子代理安全与 diff 审查 | 独立 `research` 子代理全量复查 `main..HEAD`：0 P0；发现 4 P1（DSH `updateRule` 强制会话鉴权与字节限流、`renderManagedBlock` 拦截保留标记注入、Codex `.mcp.json` 透传 `AGY_CONFIG_DIR`/`TAILOR_PROFILE_HOME`、`assertSafeSelfReviewSummary` 对齐凭据词表并校验候选正文）、6 P2（跨进程规则/候选锁、MCP 缺失 `_meta` 降级判断、规则卡 `self-review` 来源标签、DSH CSS token/报错文案、`prune`/UI 展示 24 KB 阈值与来源拆解、`installSkill` 断链检查）与 3 Nit，已全部修复并补齐回归测试后复跑 165/165 全绿；公开仓库零个人数据或本机路径泄露。 |
+| 本机技能目录刷新 | 先备份旧 `~/.agents/skills/tailor/`（含已淘汰的 `PILOT.md` / `REFLECT.md`），再执行 `node dist/cli.js install-skill --force`，复核目标目录仅含 `SKILL.md` 与 `PROFILE.md` 且 **2/2 SHA-256 一致**。 |
+
+**未验证边界**：未触碰真实 `~/.tailor`、`~/.tailor-profile` 或真实 DSH/Codex/Antigravity 全局指令文件；DSH / Codex / Antigravity 宿主 GUI 中对新按钮（候选确认/驳回、一键同步到宿主）与新徽章的人工视觉点击验收待用户在更新已装宿主插件副本后按需实测；未执行 `git push` 或发版。
+
 ## ZHE-11 二轮校准靶向复测（5/5 Antigravity 实机验收）
 
 2026-12-26 实测（Antigravity 独立隔离目录 `~/.tailor-pilot-r2`，跨度约 `3.5 h`），2026-12-29 正式归档。本次复测基于首轮 8/8 发现的 3 项提取偏差校准（`413c861`，已同步至宿主技能目录），冻结内核 L1 / L2 / L3 与 `src/pilot.ts` 保持零改动，正式库零写入。

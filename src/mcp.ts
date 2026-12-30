@@ -402,7 +402,10 @@ function bridgeScript(stateJson: string, version: string, antigravity = false, c
       embeddedState = result.structuredContent;
       return {
         state: embeddedState,
-        result: (result._meta && result._meta.syncResult) || { ok: true, targets: [] }
+        result: (result._meta && result._meta.syncResult) || {
+          ok: !(embeddedState && embeddedState.sync && embeddedState.sync.needsSync),
+          targets: []
+        }
       };
     });
   };
@@ -482,7 +485,7 @@ export function createMcpHandler(options: McpServerOptions): McpHandler {
             serverInfo: { name: MCP_SERVER_NAME, version },
             instructions: antigravity
               ? (dashboard ? 'Open the Tailor dashboard from Plugins.' : fallback)
-              : 'Open and refresh are read-only. The dashboard supports rule switches and user-confirmed profile card actions.',
+              : 'Open and refresh are read-only. The dashboard supports explicit rule switches, candidate confirmation/rejection, isolated profile edits, and one-click global host sync.',
           },
         };
       }

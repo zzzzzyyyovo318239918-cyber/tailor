@@ -185,11 +185,12 @@ tailor user-profile ack-nudge
   ```
 
 - **仅全局目标（禁止进入项目文件）**：画像区块只写入全局目标。与 `--project <dir>` 同时显式传入 `--with-profile` / `--with-ai-profile` / `--remove-profile` / `--remove-ai-profile` 时直接拒写（exit 1）；若仅在 `config.json` 中开启了全局 `profile_sync`，执行 `tailor sync --project <dir>` 时仅同步项目 Rules 区块，跳过画像区块。
-- **目标范围**：沿用现有三个 `tailor sync` 目标：
-  - `dsh` → `$DSH_HOME/AGENTS.md`（默认 `~/.dsh/AGENTS.md`）
-  - `codex` → `$CODEX_HOME/AGENTS.md`（默认 `~/.codex/AGENTS.md`）
-  - `claude-code` → `$CLAUDE_CONFIG_DIR/CLAUDE.md`（默认 `~/.claude/CLAUDE.md`，文件级回归）
-  - 新增 `antigravity` 同步目标属于独立范围决策，另行立项，不在阶段 2 内混改。
+- **目标范围**（2026-12-30 扩展为四目标、三主力对等同步）：
+  - `dsh` → `$DSH_HOME/AGENTS.md`（默认 `~/.dsh/AGENTS.md`，64 KiB 预算）
+  - `codex` → `$CODEX_HOME/AGENTS.md`（默认 `~/.codex/AGENTS.md`，64 KiB 预算）
+  - `antigravity` → `$AGY_CONFIG_DIR/GEMINI.md`（默认 `~/.gemini/config/GEMINI.md`，**24,000 UTF-8 字节独立预算**）
+  - `claude-code` → `$CLAUDE_CONFIG_DIR/CLAUDE.md`（默认 `~/.claude/CLAUDE.md`，64 KiB 预算，文件级回归）
+  - `tailor sync --all` 默认依次同步主力三端（`['dsh', 'codex', 'antigravity']`，可通过 `config.json` `sync_targets` 自定义）；`tailor sync --set-profile-sync <user,ai|user|ai|none>` 可持久化双区画像同步开关。
 - **关闭时零耦合**：当某画像区开关关闭且未传入对应 `--remove-*` 参数时，`tailor sync` 完全不读取 `~/.tailor-profile/`，也不触碰目标文件中已存在的对应画像区块。
 - **CLI 参数约定**：
   - `--with-profile` / `--no-profile`：覆盖本次 `zone: "user"` 同步开关（两者互斥；绝不隐式开启 AI 区）。
@@ -224,8 +225,8 @@ tailor user-profile ack-nudge
 - **审计脱敏**：`events.jsonl` 的 `sync.written` 仅追加画像元数据（各区同步状态、卡片 ID 列表、UTF-8 字节数、内容 SHA-256 摘要）；严禁写入画像正文或 `basis`。
 - **备份、联合预算与不变边界**：
   - 复用单次 `<file>.tailor.bak` 备份与原子重命名写盘。
-  - `tailor doctor` 与 `tailor prune` 联合核算 `Rules 块 + User 画像块 + AI 画像块` 相对 64 KB（`BLOCK_BUDGET_BYTES`）的占用（`doctor` ≥ 75% warning / > 100% error；`prune` ≥ 80% 提示），并独立报告各画像区漂移与未配对标记（当 `config.profile_sync.*` 关闭且目标文件无对应块时不读画像库；若目标文件仍保留旧画像块，`doctor` 仍对照画像库报告漂移或库异常，引导显式同步或清理）。
-  - 原生面板继续保持 `writeEnabled: false`、`grants: []`，不增设面板同步按钮；ZHE-11 冻结内核、零运行时依赖与零外部模型 API 边界不变。
+  - `tailor doctor` 与 `tailor prune` 联合核算 `Rules 块 + User 画像块 + AI 画像块` 相对宿主预算的占用（`antigravity` 为 `24,000` UTF-8 字节，其余宿主为 `64 KiB`；`doctor` ≥ 75% warning / > 100% error；`prune` ≥ 80% 提示），并独立报告各画像区漂移与未配对标记（当 `config.profile_sync.*` 关闭且目标文件无对应块时不读画像库；若目标文件仍保留旧画像块，`doctor` 仍对照画像库报告漂移或库异常，引导显式同步或清理）。
+  - 原生面板（UI v1.9）在画像隔离边界不变的前提下（`writeEnabled: false`、`grants: []`），新增显式点击的「一键同步到宿主」按钮（复用 `syncAllTargets`，仅写入受管区块、不触碰手写内容）；Web `tailor ui` 保持严格只读，零运行时依赖与零外部模型 API 边界不变。
 
 ### 7.4 两段实施拆解与真实路径验收标准
 

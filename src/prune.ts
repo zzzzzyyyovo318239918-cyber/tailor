@@ -411,7 +411,7 @@ export function formatPruneMarkdown(report: PruneReport): string {
   lines.push(`- Window: \`${report.window_start}\` → \`${report.window_end}\``);
   lines.push(`- Generated: \`${report.generated_at}\``);
   lines.push(
-    `- Thresholds: recurrence >= ${report.thresholds.recurrence_min}; stale candidates > ${report.thresholds.candidate_days} day(s); near-duplicate Jaccard >= ${report.thresholds.near_duplicate_jaccard}; active rules > ${report.thresholds.max_active_rules}; DSH global block warning >= ${report.thresholds.dsh_block_warn_bytes} bytes (${report.thresholds.dsh_block_budget_bytes}-byte budget)`,
+    `- Thresholds: recurrence >= ${report.thresholds.recurrence_min}; stale candidates > ${report.thresholds.candidate_days} day(s); near-duplicate Jaccard >= ${report.thresholds.near_duplicate_jaccard}; active rules > ${report.thresholds.max_active_rules}; DSH global block warning >= ${report.thresholds.dsh_block_warn_bytes} bytes (${report.thresholds.dsh_block_budget_bytes}-byte budget); Antigravity global block warning >= ${report.thresholds.antigravity_block_warn_bytes} bytes (${report.thresholds.antigravity_block_budget_bytes}-byte budget)`,
   );
   lines.push('');
 

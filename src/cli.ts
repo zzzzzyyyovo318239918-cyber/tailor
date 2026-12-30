@@ -177,9 +177,9 @@ rules, growth, prune suggestions, doctor results, and the profile without modify
 data. Use --port 0 to pick a free port. --json prints the same read-only state projection
 that the panel serves from /api/state as a single JSON document and exits without starting
 a server; it cannot be combined with --port.
-mcp starts a stdio Model Context Protocol (MCP) server for the Codex plugin / MCP Apps
-host. It exposes tailor.open, tailor.refresh and an app-only tailor.setRule switch.
-Switches update local rules and events. Run sync separately to update targets.
+mcp starts a stdio Model Context Protocol (MCP) server for Codex / Antigravity MCP Apps
+hosts. It exposes open/refresh plus app-only capability-checked rule switch, candidate
+confirm/reject, isolated profile edit, and one-click global host sync tools.
 stdout is reserved for JSON-RPC frames.
 `;
 

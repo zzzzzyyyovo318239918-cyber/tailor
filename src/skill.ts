@@ -47,7 +47,7 @@ export function installSkill(options: InstallSkillOptions): InstallSkillResult {
     );
   }
   const target = path.join(resolveAgentsHome(options.env, options.cwd), 'skills', SKILL_NAME);
-  const existed = fs.existsSync(target);
+  const existed = fs.lstatSync(target, { throwIfNoEntry: false }) !== undefined;
   if (existed && options.force !== true) {
     throw new Error(
       `Tailor skill is already installed at ${target}. Use "tailor install-skill --force" to replace it.`,

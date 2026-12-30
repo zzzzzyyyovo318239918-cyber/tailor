@@ -214,16 +214,17 @@ test('DSH rule switch requires local same-origin JSON and returns current state'
   }
   const server = await startHandler({ ...t, cwd: t.root, tailorDir: REPO_DIR });
   try {
-    const headers = { origin: server.base, 'X-Tailor-Panel': 'rule', 'Content-Type': 'application/json' };
+    const snapshot = await fetch(server.base + STATE_PATH);
+    const session = snapshot.headers.get('X-Tailor-Session');
+    assert.ok(session);
+    const headers = { origin: server.base, 'X-Tailor-Panel': 'rule', 'Content-Type': 'application/json', 'X-Tailor-Session': session };
     const post = (rule, enabled, changes = {}) => fetch(server.base + ROUTE_PREFIX + '/api/rule', {
       method: 'POST', headers: { ...headers, ...changes },
       body: JSON.stringify({ id: rule.id, enabled, updated: rule.updated }),
     });
-    const snapshot = await fetch(server.base + STATE_PATH);
-    const session = snapshot.headers.get('X-Tailor-Session');
-    assert.ok(session);
     const [rule] = (await snapshot.json()).rules;
-    assert.equal((await post(rule, false, { origin: 'dsh-app://app' })).status, 403);
+    assert.equal((await post(rule, false, { 'X-Tailor-Session': '' })).status, 403);
+    assert.equal((await post(rule, false, { origin: 'dsh-app://app', 'X-Tailor-Session': '' })).status, 403);
     assert.equal((await post(rule, false, { origin: 'https://example.com' })).status, 403);
     assert.equal((await post(rule, false, { 'X-Tailor-Panel': '' })).status, 403);
     assert.equal((await post(rule, 'false')).status, 400);

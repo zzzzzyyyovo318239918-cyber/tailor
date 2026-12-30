@@ -10,6 +10,7 @@ import {
   loadConfig,
   nowIso,
   removeCandidate,
+  rulesDir,
   ruleText,
   scopeKey,
   writeRule,
@@ -79,24 +80,31 @@ export function setPanelCandidate(home: string, input: unknown): PanelCandidateR
   if (decision !== undefined && targetIds.length === 0) {
     throw new Error('Conflict decision requires target rule IDs.');
   }
-  if (decision === undefined && targetIds.length > 0) {
+  if (decision === undefined && targets !== undefined) {
     throw new Error('Conflict targets require an explicit decision ("supersede" or "keep-both").');
   }
 
   loadConfig(home);
   fs.mkdirSync(candidatesDir(home), { recursive: true });
-  const lock = path.join(candidatesDir(home), `${id}.panel-lock`);
-  try {
-    fs.mkdirSync(lock);
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === 'EEXIST') {
-      throw new Error('Candidate store is busy. Refresh and try again.');
+  fs.mkdirSync(rulesDir(home), { recursive: true });
+  const storeLock = path.join(home, '.panel-rules.lock');
+  const candLock = path.join(candidatesDir(home), `${id}.panel-lock`);
+  const acquiredLocks: string[] = [];
+  const acquireLock = (lockPath: string): void => {
+    try {
+      fs.mkdirSync(lockPath);
+      acquiredLocks.push(lockPath);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === 'EEXIST') {
+        throw new Error('Candidate store is busy. Refresh and try again.');
+      }
+      throw error;
     }
-    throw error;
-  }
-
+  };
   try {
+    acquireLock(storeLock);
+    acquireLock(candLock);
     const doc = findDoc(home, id);
     if (!doc || !id.startsWith('c-')) {
       throw new Error('Candidate not found.');
@@ -140,6 +148,12 @@ export function setPanelCandidate(home: string, input: unknown): PanelCandidateR
       const missing = conflicts.filter((conflictId) => !targetIds.includes(conflictId));
       if (missing.length > 0) {
         throw new Error(`Conflict targets must match all candidate conflicts (${conflicts.join(', ')}).`);
+      }
+    }
+
+    if (decision === 'supersede') {
+      for (const conflictId of [...conflicts].sort()) {
+        acquireLock(path.join(rulesDir(home), `${conflictId}.panel-lock`));
       }
     }
 
@@ -235,6 +249,12 @@ export function setPanelCandidate(home: string, input: unknown): PanelCandidateR
 
     return { action: 'confirm', candidateId: id, ruleId: ruleDoc.meta.id };
   } finally {
-    fs.rmdirSync(lock);
+    for (let i = acquiredLocks.length - 1; i >= 0; i -= 1) {
+      try {
+        fs.rmdirSync(acquiredLocks[i]);
+      } catch {
+        // Ignore cleanup failure for already-removed locks.
+      }
+    }
   }
 }

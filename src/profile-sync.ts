@@ -264,7 +264,7 @@ export function loadUserProfileForSync(options: {
   return { status: 'ready', cards: loaded.userCards };
 }
 
-function containsReservedMarker(text: string): boolean {
+export function containsReservedMarker(text: string): boolean {
   const normalized = text.replace(/\r\n?/g, '\n');
   for (const pattern of ALL_MARKER_PATTERNS) {
     if (freshRegex(pattern).test(normalized)) return true;

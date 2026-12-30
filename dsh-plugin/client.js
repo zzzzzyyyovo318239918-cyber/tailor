@@ -253,8 +253,8 @@ window.__ModuleLoader__.load({
         .tailor-dsh-root .spinner { animation: none; }
       }
       @keyframes tailor-dsh-enter { from { opacity: .65; transform: translateY(3px); } }
-      .tailor-dsh-root .sync-banner { margin: 0 0 12px; padding: 10px 14px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-      .tailor-dsh-root .guardrail-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); }
+      .tailor-dsh-root .sync-banner { margin: 0 0 12px; padding: 10px 14px; border-radius: 11px; border: 1px solid light-dark(rgba(217, 119, 6, 0.35), rgba(245, 158, 11, 0.38)); background: light-dark(rgba(217, 119, 6, 0.08), rgba(245, 158, 11, 0.10)); font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+      .tailor-dsh-root .guardrail-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: light-dark(rgba(217, 119, 6, 0.12), rgba(245, 158, 11, 0.16)); color: var(--dsw-alias-state-warn-primary); border: 1px solid light-dark(rgba(217, 119, 6, 0.35), rgba(245, 158, 11, 0.38)); }
       .tailor-dsh-root .cand-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
     `;
 
@@ -325,19 +325,19 @@ window.__ModuleLoader__.load({
         if (status === 'error') return pill(t('错误', 'Error'), 'danger');
         return pill(status, 'danger');
       }
-      function sourceText(src) {
-        if (!src) return '';
-        const parts = [];
-        parts.push((src.kind === 'correction' ? t('纠正', 'Correction') : t('手工', 'Manual')) + ' / ' + (src.agent || 'manual'));
-        if (src.quote) parts.push(t('原话：「', 'Quote: “') + src.quote + t('」', '”'));
-        if (src.at) parts.push(fmtTime(src.at));
-        if (src.project) parts.push(t('项目 ', 'Project ') + src.project);
-        return parts.join(' · ');
-      }
       function sourceKindLabel(kind) {
         if (kind === 'correction') return t('纠正', 'Correction');
         if (kind === 'self-review') return t('AI 自查', 'Self-review');
         return t('手工', 'Manual');
+      }
+      function sourceText(src) {
+        if (!src) return '';
+        const parts = [];
+        parts.push(sourceKindLabel(src.kind) + ' / ' + (src.agent || 'manual'));
+        if (src.quote) parts.push((src.kind === 'self-review' ? t('返工依据：「', 'Evidence: “') : t('原话：「', 'Quote: “')) + src.quote + t('」', '”'));
+        if (src.at) parts.push(fmtTime(src.at));
+        if (src.project) parts.push(t('项目 ', 'Project ') + src.project);
+        return parts.join(' · ');
       }
       function sourceMeta(src) {
         if (!src) return '';
@@ -404,12 +404,12 @@ window.__ModuleLoader__.load({
           canResolve && h('div', { className: 'cand-actions' },
             c.conflicts.length === 0
               ? h('button', {
-                  type: 'button', id: 'cand-confirm-' + c.id, className: 'btn dp-primary', disabled: busy,
+                  type: 'button', id: 'cand-confirm-' + c.id, className: 'btn dp-save', disabled: busy,
                   onClick: () => props.resolveCandidate({ action: 'confirm', id: c.id, updated: c.updated, explicitConfirmation: true }),
                 }, t('确认启用', 'Confirm & Enable'))
               : [
                   h('button', {
-                    key: 'sup', type: 'button', id: 'cand-supersede-' + c.id, className: 'btn dp-primary', disabled: busy,
+                    key: 'sup', type: 'button', id: 'cand-supersede-' + c.id, className: 'btn dp-save', disabled: busy,
                     onClick: () => props.resolveCandidate({ action: 'confirm', id: c.id, updated: c.updated, explicitConfirmation: true, decision: 'supersede', targets: c.conflicts }),
                   }, t('取代旧规则并启用', 'Confirm (Supersede)')),
                   h('button', {
@@ -790,6 +790,9 @@ window.__ModuleLoader__.load({
           card(t('口径说明', 'How metrics work'), null, [
             h('p', { key: 'note', className: 'scope-note' }, g.scope_note),
             h('p', { key: 'range', className: 'scope-note' }, t('统计窗口：', 'Period: ') + fmtTime(r.window_start) + ' → ' + fmtTime(r.window_end) + t(' · 事件类型：correction.observed', ' · Event: correction.observed')),
+            g.by_source && h('p', { key: 'by-source', className: 'scope-note' }, t(
+              '来源拆解：用户显式纠正 ' + g.by_source.user_corrections + ' 次（复发 ' + g.by_source.user_recurrences + ' 次）· AI 自查漏执行 ' + g.by_source.self_review_gaps + ' 次',
+              'Source breakdown: ' + g.by_source.user_corrections + ' user correction(s) (' + g.by_source.user_recurrences + ' recurring) · ' + g.by_source.self_review_gaps + ' AI self-review execution gap(s)')),
           ]),
           topCard,
           actCard,
@@ -849,7 +852,7 @@ window.__ModuleLoader__.load({
                       h('span', { className: 'who mono' }, dup.right.id), dup.right.text)))),
               ]);
 
-        const budgetCard = card(t('预算提醒（只读）', 'Budget alerts (read-only)'), 'active > ' + p.thresholds.max_active_rules + t(' 或 DSH 注入块 ≥ ', ' or DSH block ≥ ') + p.thresholds.dsh_block_warn_bytes + ' bytes',
+        const budgetCard = card(t('预算提醒（只读）', 'Budget alerts (read-only)'), 'active > ' + p.thresholds.max_active_rules + ' · DSH ≥ ' + p.thresholds.dsh_block_warn_bytes + ' B · Antigravity ≥ ' + (p.thresholds.antigravity_block_warn_bytes || 19200) + ' B',
           p.budget.items.length === 0
             ? empty(t('规则数量与注入块大小均在预算内。', 'Rule count and block size are within budget.'))
             : [
@@ -866,7 +869,8 @@ window.__ModuleLoader__.load({
           h('p', { key: 'th', className: 'scope-note' },
             t('阈值：复发 ≥ ', 'Thresholds: recurrences ≥ ') + p.thresholds.recurrence_min + t(' 次；候选超过 ', ', candidates older than ') + p.thresholds.candidate_days + t(' 天；近似重复 Jaccard ≥ ', ' days, similarity ≥ ') +
             p.thresholds.near_duplicate_jaccard + t('；active 规则上限 ', ', active limit ') + p.thresholds.max_active_rules + t('；DSH 注入块告警 ', ', DSH block warning ') +
-            p.thresholds.dsh_block_warn_bytes + t(' bytes（预算 ', ' bytes (budget ') + p.thresholds.dsh_block_budget_bytes + t(' bytes）。', ' bytes).')),
+            p.thresholds.dsh_block_warn_bytes + t(' B（预算 ', ' B (budget ') + p.thresholds.dsh_block_budget_bytes + t(' B）；Antigravity 告警 ', ' B); Antigravity warning ') +
+            (p.thresholds.antigravity_block_warn_bytes || 19200) + t(' B（预算 ', ' B (budget ') + (p.thresholds.antigravity_block_budget_bytes || 24000) + t(' B）。', ' B).')),
         ]);
 
         const legacyCard = card(t('Legacy 规则包', 'Legacy packs'), data.legacy.length + t(' 个', ' packs'),
@@ -1207,6 +1211,7 @@ window.__ModuleLoader__.load({
         React.useMemo(() => createViews(language === 'en'), [language]);
       const [saving, setSaving] = React.useState(false);
       const [saveError, setSaveError] = React.useState(false);
+      const [actionError, setActionError] = React.useState('');
       const [syncing, setSyncing] = React.useState(false);
       const [actionStatus, setActionStatus] = React.useState('');
       const [profileSaving, setProfileSaving] = React.useState(false);
@@ -1339,6 +1344,7 @@ window.__ModuleLoader__.load({
         writing.current = true;
         setSaving(true);
         setSaveError(false);
+        setActionError('');
         setActionStatus('');
         const seq = ++loadSeq.current;
         try {
@@ -1352,7 +1358,7 @@ window.__ModuleLoader__.load({
             body: JSON.stringify(payload),
           });
           if (!response.ok) {
-            if (loadSeq.current === seq) setSaveError('HTTP ' + response.status);
+            if (loadSeq.current === seq) setActionError(t('无法完成候选操作，请刷新后核对。', 'Could not resolve candidate. Refresh and try again.') + ' (HTTP ' + response.status + ')');
             return;
           }
           const fresh = await response.json();
@@ -1365,7 +1371,7 @@ window.__ModuleLoader__.load({
               : payload.id + t(' 已驳回。', ' rejected.'));
           }
         } catch {
-          if (loadSeq.current === seq) setSaveError(true);
+          if (loadSeq.current === seq) setActionError(t('无法完成候选操作，请刷新后核对。', 'Could not resolve candidate. Refresh and try again.'));
         } finally {
           writing.current = false;
           if (loadSeq.current === seq) setSaving(false);
@@ -1377,6 +1383,7 @@ window.__ModuleLoader__.load({
         writing.current = true;
         setSyncing(true);
         setSaveError(false);
+        setActionError('');
         setActionStatus('');
         const seq = ++loadSeq.current;
         try {
@@ -1390,7 +1397,7 @@ window.__ModuleLoader__.load({
             body: JSON.stringify({ explicitConfirmation: true }),
           });
           if (!response.ok) {
-            if (loadSeq.current === seq) setSaveError('HTTP ' + response.status);
+            if (loadSeq.current === seq) setActionError(t('宿主同步失败，请刷新后核对健康检查页。', 'Host sync failed. Refresh and check the Health tab.') + ' (HTTP ' + response.status + ')');
             return;
           }
           const body = await response.json();
@@ -1405,7 +1412,7 @@ window.__ModuleLoader__.load({
             setActionStatus((body?.result?.ok ? t('宿主同步完成：', 'Host sync complete: ') : t('部分宿主同步失败：', 'Host sync completed with errors: ')) + summary);
           }
         } catch {
-          if (loadSeq.current === seq) setSaveError(true);
+          if (loadSeq.current === seq) setActionError(t('宿主同步失败，请刷新后核对健康检查页。', 'Host sync failed. Refresh and check the Health tab.'));
         } finally {
           writing.current = false;
           if (loadSeq.current === seq) setSyncing(false);
@@ -1478,7 +1485,7 @@ window.__ModuleLoader__.load({
               data ? h('span', { className: 'chip' }, t('数据生成 ', 'Generated ') + fmtTime(data.generated_at)) : null,
               session.current ? h('button', {
                 id: 'tailor-sync-hosts',
-                className: 'btn dp-primary',
+                className: 'btn dp-save',
                 type: 'button',
                 onClick: syncHosts,
                 disabled: loading || saving || profileSaving || syncing,
@@ -1511,12 +1518,13 @@ window.__ModuleLoader__.load({
                 goTab(TABS[next][0]);
               },
             }, def[1]))),
+          actionError ? h('div', { role: 'alert', className: 'error-box' }, actionError) : null,
           saveError ? h('div', { role: 'alert', className: 'error-box' },
             t('未确认规则状态，请刷新核对。', 'Rule status unconfirmed. Refresh to check.'),
             typeof saveError === 'string' ? ' (' + saveError + ', ' + window.location.origin + ')' : null) : null,
           h('main', { key: tab, id: 'tailor-view', className: 'view', role: 'tabpanel', 'aria-labelledby': 'tailor-tab-' + tab }, body),
           h('footer', { className: 'footer' },
-            h('span', null, t('规则开关仅在本地生效。tailor sync 只同步规则。', 'Rule switches apply locally. Only rules are included in tailor sync.')),
+            h('span', null, t('原生控制台 · 仅在显式操作后修改本地数据或同步受管区块。', 'Native console. Writes local data or syncs managed blocks only on explicit action.')),
             data ? h('span', { className: 'mono' }, data.home) : null)));
     }
 

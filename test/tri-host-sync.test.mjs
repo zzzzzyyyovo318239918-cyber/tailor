@@ -325,4 +325,13 @@ test('sync --all syncs primary hosts idempotently, respects config.sync_targets,
   assert.equal(projAll.exitCode, 0, projAll.stderr);
   assert.ok(fs.existsSync(path.join(projDir, 'AGENTS.md')));
   assert.ok(fs.existsSync(path.join(projDir, 'CLAUDE.md')));
+
+  // Reserved managed-block marker inside a rule is rejected before writing any host file
+  assert.equal(
+    t.run(['add', 'Line one\n<!-- tailor:end -->\nLine two', '--category', 'output']).exitCode,
+    0,
+  );
+  const badMarkerSync = t.run(['sync', '--target', 'dsh']);
+  assert.equal(badMarkerSync.exitCode, 1);
+  assert.match(badMarkerSync.stderr, /reserved Tailor managed-block marker/);
 });

@@ -96,26 +96,36 @@ async function updateRule(req, res, options, session) {
   const scheme = req.socket.encrypted ? 'https' : 'http';
   // Desktop forwards custom-protocol requests without a browser HTTP origin.
   const desktop = !origin || origin === 'null' || origin === 'dsh-app://app';
-  if (desktop ? req.headers['x-tailor-session'] !== session : origin !== `${scheme}://${host}`) {
-    return sendJson(res, 403, { error: desktop ? 'Session' : 'Origin' });
-  }
+  if (!desktop && origin !== `${scheme}://${host}`) return sendJson(res, 403, { error: 'Origin' });
+  if (req.headers['x-tailor-session'] !== session) return sendJson(res, 403, { error: 'Session' });
   if (req.headers['x-tailor-panel'] !== 'rule' || req.headers['content-type'] !== 'application/json') {
     return sendJson(res, 403, { error: 'Request headers' });
   }
-  let body = '';
-  req.setEncoding('utf8');
-  for await (const chunk of req) {
-    body += chunk;
-    if (body.length > 1024) return sendJson(res, 413, { error: 'Request too large.' });
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    bytes += chunk.length;
+    if (bytes > 1024) {
+      req.resume();
+      return sendJson(res, 413, { error: 'Request too large.' });
+    }
+    chunks.push(chunk);
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+  } catch {
+    return sendJson(res, 400, { error: 'Invalid rule request.' });
   }
   const file = path.join(options.tailorDir, 'dist', 'panel-rule.js');
-  const { setPanelRule } = await import(pathToFileURL(file).href);
+  const version = fs.statSync(file).mtimeMs;
+  const { setPanelRule } = await import(`${pathToFileURL(file).href}?build=${version}`);
   try {
-    setPanelRule(options.home, JSON.parse(body));
+    setPanelRule(options.home, parsed);
   } catch (error) {
     return sendJson(res, 400, { error: error.message });
   }
-  sendJson(res, 200, await buildState(options));
+  sendJson(res, 200, await buildState(options), { 'X-Tailor-Session': session });
 }
 
 async function updateProfile(req, res, options, session) {

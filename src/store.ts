@@ -312,15 +312,15 @@ export const CORRECTION_SOURCES = ['session', 'retro', 'self-review'] as const;
 export type CorrectionSource = (typeof CORRECTION_SOURCES)[number];
 
 const SECRET_PATTERNS = [
-  /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,})\b/,
-  /\bBearer\s+[A-Za-z0-9._~+/-]{12,}\b/i,
+  /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9_-]{8,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,})\b/,
+  /\bBearer\s+\S+/i,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
-  /\b(?:password|passwd|secret|api[_-]?key|access[_-]?token)\s*[:=]\s*\S+/i,
-  /\bhttps?:\/\/[^/\s:@]+:[^/\s@]+@[^\s/]+/i,
+  /(?:password|passwd|secret|token|api[_ -]?key|access[_-]?token|密码|密钥|口令|令牌)["']?\s*[:=：]\s*\S+/i,
+  /\b(?:https?|ssh):\/\/[^/\s:@]+:[^/\s@]+@[^\s/]+/i,
 ];
 
 const RAW_QUOTE_LABEL_PATTERNS = [
-  /(?:用户)?原话\s*[:：]/,
+  /(?:用户)?(?:原话|原文)\s*[:：]/,
   /逐字引用\s*[:：]/,
   /\b(?:verbatim|exact\s+quote|raw\s+quote)\s*[:：]/i,
 ];
@@ -793,6 +793,7 @@ export function createCandidateDraft(
   const kind: RuleSourceKind =
     input.sourceKind ?? (input.sourceAgent === 'manual' ? 'manual' : 'correction');
   if (kind === 'self-review') {
+    assertSafeSelfReviewSummary(text);
     assertSafeSelfReviewSummary(input.quote);
   }
   const now = nowIso();
